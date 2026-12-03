@@ -3,6 +3,8 @@
 import { todayInTimeZone } from '@/features/growth/timeline';
 import { AmbientGlow } from '@/components/ui/AmbientGlow';
 import { RealToday } from './RealToday';
+import Link from 'next/link';
+import { ArrowRight, Plus } from 'lucide-react';
 
 /**
  * 页头那句日期以前是写死的 `WEDNESDAY, SEPTEMBER 16` —— 它印在**每一天**。
@@ -39,6 +41,10 @@ export function Today() {
     <div className="editorial-page today-page">
       <AmbientGlow />
       <Header greeting={greeting} dateLabel={dateLabel} dateLabelEn={dateLabelEn} />
+      <section className="today-global-intro" aria-label="首页入口">
+        <div><span className="eyebrow">YOUR DAY, ACROSS EVERY GOAL</span><strong>日视图、周视图与时间线会汇总你的正式安排。</strong></div>
+        <Link className="primary-button" href="/spaces"><Plus size={16}/>创建成长空间<ArrowRight size={15}/></Link>
+      </section>
       {/* 这里原来还有一份 `DemoToday` —— 一份**完全不看后端**的"今天":它按本地
           计划的 `scheduledDate` 挑任务,旁边那段"来自知途的观察"是写死的文案
           ("你今天课程安排比较满""我把科研任务降低到了一个")。知途从来没有拿到过

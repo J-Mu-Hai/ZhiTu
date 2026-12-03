@@ -63,7 +63,10 @@ export function AuthScreen() {
     <form className="auth-card" onSubmit={submit}>
       <header><span className="eyebrow">欢迎来到知途</span><h2>{mode === 'login' ? '继续你的旅程' : '开启你的成长旅程'}</h2><p>{mode === 'login' ? '回到你的计划，从今天可以完成的一步继续。' : '只需手机号和密码，其他资料之后再慢慢完善。'}</p></header>
       <label>{mode === 'register' ? '手机号码' : '手机号 / 邮箱'}<input aria-label={mode === 'register' ? '手机号码' : '手机号 / 邮箱'} required type={mode === 'register' ? 'tel' : 'text'} pattern={mode === 'register' ? '1[3-9][0-9]{9}' : undefined} maxLength={mode === 'register' ? 11 : 320} autoComplete="username" value={form.email} onChange={(event) => update('email', event.target.value)} placeholder={mode === 'register' ? '请输入 11 位手机号码' : '手机号或原有邮箱账号'}/></label>
-      <label>密码<input aria-label="密码" required type="password" minLength={8} maxLength={128} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={form.password} onChange={(event) => update('password', event.target.value)} placeholder="至少 8 个字符"/></label>
+      {/* 密码长度下限只在注册时用前端校验。登录不加 minLength:那会让任何
+          短密码的账号在浏览器里就提交不出去(请求根本到不了后端),而登录的
+          密码策略应由服务端决定,前端不越权。 */}
+      <label>密码<input aria-label="密码" required type="password" minLength={mode === 'register' ? 8 : undefined} maxLength={128} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={form.password} onChange={(event) => update('password', event.target.value)} placeholder={mode === 'login' ? '请输入密码' : '至少 8 个字符'}/></label>
       {error && <p role="alert" className="auth-error">{error}</p>}
       <button className="auth-submit" disabled={pending}>{pending ? <LoaderCircle className="auth-spinner" size={17}/> : <ArrowRight size={17}/>} {mode === 'login' ? '登录知途' : '创建账户'}</button>
       <button className="auth-switch" disabled={pending} type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>{mode === 'login' ? '还没有账户？注册' : '已有账户？登录'}</button>

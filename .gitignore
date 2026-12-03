@@ -56,3 +56,5 @@ data/
 pytest-cache-files-*/
 artifacts/
 .next-dev/
+.next-release/
+/ZhiTu历史数据缓存/

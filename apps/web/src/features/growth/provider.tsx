@@ -290,8 +290,8 @@ export type BodySaveResult =
 /** 还没选空间时的占位。它**不产生任何数据**,只是让组件有个形状可依赖。 */
 const NO_SPACE: SpaceInfo = { id: 'none', title: '', intent: '', kind: 'none' };
 
-/** 需要"当前空间"才有意义的页面。没有空间时这些页面会把人送回空间页。 */
-const ROUTES_NEEDING_A_SPACE = ['/workbench', '/today', '/journal', '/conversations'];
+/** 只有空间内部工作台需要当前空间。全局栏目不得因没有目标而被拦截。 */
+const ROUTES_NEEDING_A_SPACE = ['/workbench'];
 const DEFAULT_SETTINGS: AISettings = { mode: '教练', frequency: '中', proactive: true, adjust: true, critique: true, rest: true };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -2604,7 +2604,15 @@ function WorkspaceRouter({ children }: { children: ReactNode }) {
     // `?workspace=` 必须是一个真实空间 id。它以前还兼着"进入示例空间"这一档
     // (`?workspace=primary`),那一档已经没有了 —— 现在它就是一个 id,打不开
     // 就走下面的失败分支,不会退回任何演示内容。
-    const id = requested ?? (typeof window === 'undefined' ? null : localStorage.getItem(activeKey));
+    const remembered = typeof window === 'undefined' ? null : localStorage.getItem(activeKey);
+    const candidate = requested ?? remembered;
+    // 空间 API 使用 UUID。旧版曾把示例空间名、甚至字符串 "undefined" 留在
+    // localStorage；直接拿它请求会产生无意义的 422，并让全局页面在后台反复报错。
+    // 这不是替用户创建默认空间：无效状态只清除，页面继续按“未选择空间”运行。
+    const id = candidate && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)
+      ? candidate
+      : null;
+    if (candidate && !id && typeof window !== 'undefined') localStorage.removeItem(activeKey);
     if (!id) {
       setSpace(null);
       // 只有需要空间的页面才跳走。空间页、我的页在这里没有空间也讲得通。

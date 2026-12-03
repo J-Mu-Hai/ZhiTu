@@ -1,2 +1,2 @@
 import { redirect } from 'next/navigation';
-export default function Home() { redirect('/spaces'); }
+export default function Home() { redirect('/today'); }

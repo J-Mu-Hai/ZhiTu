@@ -86,7 +86,7 @@ export function Profile() {
       </div>
     </header>
 
-    {saved && <div className="profile-saved" role="status"><Check size={14}/>个人资料和计划标题已经更新。</div>}
+    {saved && <div className="profile-saved" role="status"><Check size={14}/>个人资料已经保存。</div>}
 
     {editing && <form className="profile-edit-form" onSubmit={save}>
       <header><div><span className="eyebrow">PERSONAL PROFILE</span><h2>编辑你的个人资料</h2></div><button className="icon-button" type="button" aria-label="取消编辑" onClick={cancel}><X size={17}/></button></header>
