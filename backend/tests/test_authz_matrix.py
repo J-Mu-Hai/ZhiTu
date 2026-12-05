@@ -40,8 +40,26 @@ PUBLIC_ROUTES = {
     ("GET", "/ready"): "就绪探针",
 }
 
+LEGACY_PLANNING_ROUTES = {
+    ("POST", "/api/workspaces/{workspace_id}/v01/feedback"),
+    ("GET", "/api/workspaces/{workspace_id}/agent/v1/audit-export"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/daily/generate"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/direction/reopen"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/direction/select"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/feedback"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/goal/confirm"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/interaction"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/review"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/strategy/align"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/strategy/confirm"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/strategy/continue"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/timeline/align"),
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/weekly/generate"),
+}
+
 #: 需要登录的接口。**没有任何一个接口是"看情况"的。**
 AUTHENTICATED_ROUTES = {
+    *LEGACY_PLANNING_ROUTES,
     ("GET", "/api/auth/sessions"),
     ("DELETE", "/api/auth/sessions/{session_id}"),
     ("GET", "/api/users/me"),
@@ -221,6 +239,18 @@ _BODIES: dict[tuple[str, str], dict] = {
     ("PATCH", "/api/workspaces/{workspace_id}/reasoning/nodes/{node_id}"): {},
     # 执行桥接:细化的请求体为空(战略由服务端从库里取)。
     ("POST", "/api/workspaces/{workspace_id}/agent/strategy/refine"): {},
+    ("POST", "/api/workspaces/{workspace_id}/v01/feedback"): {
+        "nodeId": "00000000-0000-4000-8000-000000000002",
+        "outcome": "done",
+    },
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/feedback"): {
+        "nodeId": "00000000-0000-4000-8000-000000000002",
+        "outcome": "done",
+    },
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/interaction"): {
+        "interactionId": "authz-probe",
+        "event": "opened",
+    },
     ("POST", "/api/workspaces/{workspace_id}/questions/{question_id}/later"): {
         "clientActionId": "anon-probe-key",
     },
@@ -244,6 +274,10 @@ _BODIES: dict[tuple[str, str], dict] = {
     },
     ("POST", "/api/reminders/dismiss"): {"key": "anon-probe"},
     ("POST", "/api/reminders/snooze"): {"key": "anon-probe", "hours": 24},
+}
+
+_QUERY_PARAMS = {
+    ("POST", "/api/workspaces/{workspace_id}/agent/v1/direction/select"): {"key": "authz-probe"},
 }
 
 #: 路径里的 `{proposal_id}` / `{node_id}` / `{relation_id}` 用什么填。
@@ -299,7 +333,10 @@ async def test_anonymous_is_rejected(
     """
     account = await make_account()
     request = app_client.build_request(
-        method, _fill(template, account), json=_BODIES.get((method, template))
+        method,
+        _fill(template, account),
+        params=_QUERY_PARAMS.get((method, template)),
+        json=_BODIES.get((method, template)),
     )
     response = await app_client.send(request)
 
@@ -345,6 +382,28 @@ async def test_cross_account_access_is_404(
     # 403 会确认"这个 id 存在但不属于你",等于把系统里有哪些空间告诉了任何人。
     assert theirs.status_code != 403
     assert theirs.json()["error"]["code"] in {"WORKSPACE_NOT_FOUND", "NOT_FOUND"}
+
+
+@pytest.mark.parametrize(("method", "template"), sorted(LEGACY_PLANNING_ROUTES))
+async def test_legacy_planning_routes_reject_another_accounts_workspace(
+    app_client: httpx.AsyncClient, make_account, method: str, template: str
+) -> None:
+    owner = await make_account(email="owner@example.com")
+    other = await make_account(email="other@example.com")
+    workspace = await app_client.get(
+        f"/api/workspaces/{owner.workspace_id}", headers=owner.headers
+    )
+    assert workspace.status_code == 200
+
+    response = await app_client.request(
+        method,
+        _fill(template, owner),
+        headers=other.headers,
+        params=_QUERY_PARAMS.get((method, template)),
+        json=_BODIES.get((method, template)),
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "WORKSPACE_NOT_FOUND"
 
 
 async def test_workspace_list_only_contains_own_spaces(

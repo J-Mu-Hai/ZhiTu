@@ -48,7 +48,10 @@ CORE_MODELS = {
 }
 
 #: 契约包里不该被扫描的模块:契约底座、生成器本身。
-_NON_CONTRACT_MODULES = {"common", "schema"}
+# `v1` is the versioned browser API. Its models are generated from the
+# `/api/v1/openapi.json` schema by `scripts/generate_v1_types.py`, not from
+# this legacy contract artifact.
+_NON_CONTRACT_MODULES = {"common", "schema", "v1"}
 
 
 def _artifact() -> dict:

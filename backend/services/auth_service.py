@@ -33,7 +33,9 @@ from backend.core.security import (
     password_problem,
     verify_password,
 )
+from backend.core.throttle import LOGIN_THROTTLE
 from backend.db.base import utcnow
+from backend.db.locking import lock_user
 from backend.db.models import AuthSession, User
 from backend.services.errors import (
     EmailAlreadyRegistered,
@@ -41,6 +43,7 @@ from backend.services.errors import (
     InvalidInput,
     NotFound,
     PasswordTooWeak,
+    RateLimited,
     SessionExpired,
     TokenReuseDetected,
     Unauthenticated,
@@ -58,6 +61,7 @@ _USER_AGENT_MAX = 400
 #: 轮换链的遍历上限。链一旦因为某个 bug 成环,这里必须能停下来 ——
 #: 登录接口挂死比撤销失败严重得多。
 _MAX_FAMILY_WALK = 64
+_WEB_TOKEN_PREFIX = "web."
 
 # 账户不存在时用来喂给 verify_password 的假哈希。
 #
@@ -102,6 +106,7 @@ async def _issue_session(
     ip: str | None,
     rotated_from: AuthSession | None = None,
     absolute_expires_at=None,
+    web_session: bool = False,
 ) -> IssuedSession:
     """签发一条新会话。
 
@@ -111,6 +116,8 @@ async def _issue_session(
     now = utcnow()
     absolute = absolute_expires_at or (now + ABSOLUTE_SESSION_TTL)
     token = generate_token()
+    if web_session:
+        token = _WEB_TOKEN_PREFIX + token
 
     session = AuthSession(
         user_id=user.id,
@@ -154,6 +161,7 @@ async def register(
     timezone: str,
     user_agent: str | None = None,
     ip: str | None = None,
+    web_session: bool = False,
 ) -> IssuedSession:
     problem = password_problem(password)
     if problem:
@@ -186,7 +194,7 @@ async def register(
 
     # 刻意**不**在这里创建 UserCapacityProfile。那会把一个猜出来的每周时间预算
     # 当成用户已经确认过的事实存下来。预算必须由用户说出来(阶段 3 的对话里问)。
-    issued = await _issue_session(db, user, user_agent=user_agent, ip=ip)
+    issued = await _issue_session(db, user, user_agent=user_agent, ip=ip, web_session=web_session)
     await db.commit()
     return issued
 
@@ -198,6 +206,7 @@ async def login(
     password: str,
     user_agent: str | None = None,
     ip: str | None = None,
+    web_session: bool = False,
 ) -> IssuedSession:
     email = normalize_email(email)
     user = await _find_user_by_email(db, email)
@@ -212,7 +221,7 @@ async def login(
         # 又多一个可以问的地方。
         raise InvalidCredentials("账号或密码不正确。")
 
-    issued = await _issue_session(db, user, user_agent=user_agent, ip=ip)
+    issued = await _issue_session(db, user, user_agent=user_agent, ip=ip, web_session=web_session)
     await db.commit()
     return issued
 
@@ -220,7 +229,41 @@ async def login(
 # ---------------------------------------------------------------------------------
 # 校验 / 轮换 / 登出
 # ---------------------------------------------------------------------------------
-async def _find_session_by_token(db: AsyncSession, token: str) -> AuthSession | None:
+async def login_with_throttle(
+    db: AsyncSession,
+    *,
+    email: str,
+    password: str,
+    user_agent: str | None,
+    ip: str | None,
+    web_session: bool = False,
+) -> IssuedSession:
+    email_key = f"email:{normalize_email(email)}"
+    ip_key = f"ip:{ip or '-'}"
+    for key in (email_key, ip_key):
+        retry_after = LOGIN_THROTTLE.retry_after(key)
+        if retry_after is not None:
+            raise RateLimited(
+                "登录尝试过于频繁,请稍后再试。", retryAfterSeconds=round(retry_after, 1)
+            )
+    try:
+        issued = await login(
+            db, email=email, password=password, user_agent=user_agent, ip=ip,
+            web_session=web_session,
+        )
+    except InvalidCredentials:
+        LOGIN_THROTTLE.record_failure(email_key)
+        LOGIN_THROTTLE.record_failure(ip_key)
+        raise
+    LOGIN_THROTTLE.clear(email_key)
+    return issued
+
+
+async def _find_session_by_token(
+    db: AsyncSession, token: str, *, web_session: bool,
+) -> AuthSession | None:
+    if token.startswith(_WEB_TOKEN_PREFIX) != web_session:
+        return None
     result = await db.execute(
         select(AuthSession).where(AuthSession.token_hash == hash_token(token))
     )
@@ -258,13 +301,15 @@ async def _revoke_family(db: AsyncSession, session: AuthSession) -> int:
     return revoked
 
 
-async def resolve_session(db: AsyncSession, token: str) -> tuple[AuthSession, User]:
+async def resolve_session(
+    db: AsyncSession, token: str, *, web_session: bool = False,
+) -> tuple[AuthSession, User]:
     """令牌 -> (会话, 用户)。凭证无效一律抛 DomainError,不返回 None。
 
     返回元组而不是只返回用户:调用方几乎总要知道"是哪一条会话",而多查一次的意义
     只是多一次查询。
     """
-    session = await _find_session_by_token(db, token)
+    session = await _find_session_by_token(db, token, web_session=web_session)
     if session is None:
         raise Unauthenticated("登录状态无效,请重新登录。")
 
@@ -314,7 +359,7 @@ async def refresh(
     return issued
 
 
-async def logout_by_token(db: AsyncSession, token: str) -> bool:
+async def logout_by_token(db: AsyncSession, token: str, *, web_session: bool = False) -> bool:
     """撤销这张令牌对应的会话。返回是否真的撤销了什么。
 
     **按令牌而不是按"当前会话"来登出,是为了让登出成为幂等操作。**
@@ -324,7 +369,7 @@ async def logout_by_token(db: AsyncSession, token: str) -> bool:
 
     令牌不存在也不报错:那个会话本来就不可用,目标已经达成。
     """
-    session = await _find_session_by_token(db, token)
+    session = await _find_session_by_token(db, token, web_session=web_session)
     if session is None or session.revoked_at is not None:
         return False
     session.revoked_at = utcnow()
@@ -364,5 +409,23 @@ async def update_profile(db: AsyncSession, user: User, changes: dict) -> User:
     """更新档案。只动传进来的键 —— 调用方用 `model_fields_set` 决定这个字典的内容。"""
     for field, value in changes.items():
         setattr(user, field, value)
+    await db.commit()
+    return user
+
+
+async def update_web_settings(db: AsyncSession, user: User, changes: dict) -> User:
+    if not changes:
+        return user
+    await lock_user(db, user.id)
+    await db.refresh(user)
+    preferences = dict(user.web_settings or {})
+    for name, value in changes.items():
+        if name == "timezone":
+            user.timezone = value
+        elif name == "secondary_nav_collapsed":
+            preferences[name] = {**preferences.get(name, {}), **value}
+        else:
+            preferences[name] = value
+    user.web_settings = preferences
     await db.commit()
     return user

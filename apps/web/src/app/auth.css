@@ -2,6 +2,27 @@
   min-height: 100dvh;
 }
 
+.web-account {
+  margin: 32px auto;
+  width: min(470px, calc(100% - 32px));
+}
+
+.web-account form {
+  display: grid;
+  gap: 12px;
+}
+
+.web-account label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}
+
+.web-account input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
 .boot-screen {
   min-height: 100dvh;
   display: flex;

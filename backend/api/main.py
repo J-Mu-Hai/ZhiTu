@@ -28,6 +28,7 @@ from backend.api.routes import (
     users,
     workspaces,
 )
+from backend.api.versioned import v1
 from backend.core.config import settings
 from backend.db.health import (
     assert_db_reachable,
@@ -100,15 +101,14 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    # False,而不是 True。这个 API **不用 cookie**,凭据一律走 Authorization 头,
-    # 所以浏览器从来不需要"带上凭据"这个能力。把它关掉,CORS 这一层也就和
-    # "CSRF 结构上不可能"对齐了 —— 少一个将来被人顺手改成 True 的地方。
+    # 旧客户端跨域用 Bearer。新版 Cookie 通过 Web 同源入口访问。
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 register_exception_handlers(app)
+app.mount("/api/v1", v1)
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(users.router, prefix="/api/users", tags=["users"])

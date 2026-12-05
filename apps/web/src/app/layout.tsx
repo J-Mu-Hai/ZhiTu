@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { DemoProvider } from '@/features/growth/provider';
-import { AuthProvider } from '@/features/auth/provider';
-import { AppShell } from '@/components/shell/AppShell';
+import { WorkspaceEntry } from '@/components/shell/WorkspaceEntry';
 import '@xyflow/react/dist/style.css';
 import './globals.css';
 import './experience.css';
@@ -28,5 +26,5 @@ import './v1.css';
 import './motion.css';
 export const metadata: Metadata = { title: '知途 · 对话成长空间', description: '面向大学生的长期成长规划工作台' };
 export default function Layout({ children }: { children: ReactNode }) {
-  return <html lang="zh-CN"><body><AuthProvider><DemoProvider><AppShell>{children}</AppShell></DemoProvider></AuthProvider></body></html>;
+  return <html lang="zh-CN"><body><WorkspaceEntry>{children}</WorkspaceEntry></body></html>;
 }

@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test';
+
+test('Web Cookie account can register, restore, save settings and sign out', async ({ page }) => {
+  await page.goto('/account');
+  await page.getByRole('button', { name: '还没有账户？注册' }).click();
+  await page.getByLabel('显示名').fill('账户测试');
+  await page.getByLabel('邮箱或手机号').fill(`web-${Date.now()}@example.com`);
+  await page.getByLabel('密码', { exact: true }).fill('AccountTest88!');
+  await page.getByRole('button', { name: '创建账户' }).click();
+  await expect(page.getByRole('heading', { name: '个人设置' })).toBeVisible();
+  await page.getByLabel('显示名').fill('新版档案');
+  await page.getByRole('button', { name: '保存资料' }).click();
+  await expect(page.getByRole('status')).toHaveText('个人资料已保存');
+  await page.getByLabel('时区').fill('UTC');
+  await page.getByLabel('默认首页').selectOption('week');
+  await page.getByLabel('收起主导航').check();
+  await page.getByLabel('收起日记侧栏').check();
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByRole('status')).toHaveText('个人设置已保存');
+  await page.reload();
+  await expect(page.getByLabel('显示名')).toHaveValue('新版档案');
+  await expect(page.getByLabel('时区')).toHaveValue('UTC');
+  await expect(page.getByLabel('默认首页')).toHaveValue('week');
+  await expect(page.getByLabel('收起主导航')).toBeChecked();
+  await expect(page.getByLabel('收起日记侧栏')).toBeChecked();
+  await page.getByRole('button', { name: '退出登录' }).click();
+  await expect(page.getByRole('heading', { name: '登录知途' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '登录知途' })).toBeVisible();
+});

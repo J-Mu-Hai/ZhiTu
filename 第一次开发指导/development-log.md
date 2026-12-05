@@ -1,0 +1,288 @@
+# 知途开发日志
+
+按日期从旧到新追加。每条记录写任务、分支、目标、实际变更、测试结果、人工验收、遗留问题、相关 ADR、提交和下一步。相同任务再次执行时追加新记录。
+
+## 2026-12-03 · ZT-000 开发准备
+
+- **分支与提交**：沿用 `master`，审查基线 `b8ebec7`，本次无提交。初始工作区已有未跟踪的 `第一次开发指导/`。
+- **目标与实际完成**：审阅本地设计汇总与 HTML 实例，核对已有路由、模型、迁移、前端与测试；记录复用边界、风险、确认项和分阶段任务。ZT-000 进入 `REVIEW`，正式任务尚未启动。
+- **主要文件**：[AGENTS.md](AGENTS.md)、[tasks.md](tasks.md)、[decisions.md](decisions.md)、[development-log.md](development-log.md)。业务代码无改动，原始资料 SHA-256 与初始核对结果一致。
+- **测试与验证**：
+  - 仓库根运行 `python -m alembic -c backend/alembic.ini heads`（仓库虚拟环境），成功，单一 head `e7f8a9b0c1d2`。此命令查看迁移图。
+  - `apps/web` 下运行 `npm.cmd run contracts:check`，成功。79 个现有接口类型逐字段比对无漂移，检查脚本跳过 6 行无法识别的联合类型声明。
+  - 仓库根运行 `python -m pytest -o cache_dir=NUL backend/tests/test_auth_flow.py backend/tests/test_authz_matrix.py backend/tests/test_migration_matches_models.py`（仓库虚拟环境，临时 SQLite），131 通过、1 失败。Windows 将 `NUL` 解释为不可建目录的设备名，出现两条缓存警告。
+  - 改用 `python -m pytest -p no:cacheprovider backend/tests/test_authz_matrix.py::test_every_route_is_classified` 复跑失败用例，1 失败，确认旧权限矩阵漏列 14 条路由，已登记 ZT-026。分类断言的结果只说明清单缺项。
+  - `git diff --check` 无输出，已跟踪文件无改动。此轮未运行全量回归、浏览器端到端测试或 PostgreSQL 并发及迁移演练。
+  - 使用本地 Python 检查四份 Markdown 的文件链接、任务必填字段、27 个任务编号与 14 个 ADR 编号，确认任务依赖无环且最终验收覆盖所有任务。
+- **人工验收**：对照原设计查看任务阶段、验收标准及依赖；核对差异分析和待确认 ADR，确认后可将 ZT-000 标为 `DONE`。
+- **遗留问题与相关决策**：实存旧数据范围、部署切换方式及 PostgreSQL 基线待核对。ADR-001–005 为既有设计，ADR-006–014 待确认。
+- **下一步**：获准后执行 ZT-001，建立隔离验证基线并提交兼容方案。
+
+## 2026-12-03 · ZT-000 管理看板与文档归档
+
+- **分支与提交**：`master`，本次无提交。
+- **目标与实际完成**：将四份管理 Markdown 集中到「第一次开发指导」，修正本地链接，根目录保留 Codex 入口指引。增加可离线打开的开发看板，支持任务和 ADR 搜索、章节导航和原资料链接。在决策记录中加入建议与确认顺序。
+- **主要文件**：[开发看板.html](开发看板.html)、[render_dashboard.py](render_dashboard.py)、本目录四份管理 Markdown 和根目录指引。原始设计文件 SHA-256 与首次审查一致。
+- **测试与验证**：运行 `python "第一次开发指导/render_dashboard.py"` 及同命令加 `--check`，生成和一致性检查均通过。使用本机 Chrome 和 Playwright 打开本地文件，验证四个章节、41 条任务和决策记录、本地链接、编号搜索、章节导航及 390px 视口，均通过。业务测试沿用上条准备记录。
+- **人工验收**：双击看板，查看顶部进度，搜索 `ZT-001` 和 `ADR-013`，核对决策建议与 Markdown 内容。
+- **遗留问题与相关决策**：ADR-006–014 仍待确认，ZT-026 保留在任务中。
+- **下一步**：ZT-000 继续等待验收，建议首先授权 ZT-001 的隔离验证和旧数据盘点。
+
+## 2026-12-03 · ZT-000 明确整体改造范围
+
+- **分支与提交**：`master`，本次无提交。
+- **目标与实际完成**：在任务看板明确前端、后端、数据库与上线切换的整体改造范围。调整 ZT-001 的交付，要求给出页面、API、数据的对应清单和切换方案供评审。
+- **主要文件**：[tasks.md](tasks.md)、[decisions.md](decisions.md)、[开发看板.html](开发看板.html)及本日志。
+- **验证**：用 `python "第一次开发指导/render_dashboard.py"` 重新生成看板，使用 `--check` 验证同步。此次仅更新管理资料。
+- **人工验收与遗留问题**：查看看板的整体改造边界和 ZT-001 交付。ADR-006 切换与旧数据处置仍待确认。
+- **下一步**：ZT-000 验收后启动 ZT-001。
+
+## 2026-12-03 · ZT-000 补齐逐项实施指导
+
+- **分支与提交**：`master`，本次无提交。
+- **目标与实际完成**：为准备任务和 26 项正式任务补齐 81 条实施步骤。每项说明在哪些文件或目录处理什么、怎样验证，另附人工核对场景。标记拟新增文件，保留原有依赖、范围和状态。
+- **主要文件**：[tasks.md](tasks.md)、[开发看板.html](开发看板.html)及本日志。
+- **验证**：使用本地 Python 检查 27 项任务均有三步和人工核对情景，并核对现有路径。运行看板生成器及 `--check`。使用 Playwright 和本机 Chrome 核对 27 项均渲染完整，搜索 `ZT-014` 可定位到分组步骤。
+- **人工验收与遗留问题**：打开看板，查看任一任务的目标、文件步骤和人工核对。正式任务中列出的拟新增路径须在实现时确定，待确认 ADR 状态保持原样。
+- **下一步**：ZT-000 仍待验收，正式开发首项仍为 ZT-001。
+
+## 2026-12-03 · ZT-001 隔离基线与兼容方案
+
+- **分支与提交**：`codex/zt001-development-baseline`，审查基线 `b8ebec7`，本次无提交。
+- **目标与实际完成**：核对旧页面、路由与存储的对应关系。对本地 SQLite 用只读连接创建内存快照，仅核对聚合、迁移版本和引用。已在 [tasks.md](tasks.md) 加入页面/API/数据清单与对账结果，在 ADR-006、ADR-007 记录增量切换和鉴权建议。未迁移环境数据。
+- **主要文件**：[tasks.md](tasks.md)、[decisions.md](decisions.md)、[开发看板.html](开发看板.html)及本日志。
+- **测试与验证**：设置 `APP_ENV=development` 并将 `DATABASE_URL` 指向新建临时目录中的 `sqlite+aiosqlite` 文件，使用仓库虚拟环境运行 `python -m alembic -c backend/alembic.ini upgrade head`、`current` 和 `check` 均通过，迁移头为 `e7f8a9b0c1d2`，无模型漂移。临时库完整性检查通过，本地内存快照及临时库外键检查均返回零行。`apps/web` 下 `npm.cmd run typecheck` 和 `npm.cmd run contracts:check` 均通过，后者核对 79 个接口类型，跳过 6 行脚本不支持的旧联合类型声明。
+- **人工验收**：在看板的“ZT-001 页面、接口和数据对应清单”选择计划或会话，沿旧页面、接口、表、拟迁移方式及回滚路径核对。
+- **遗留问题与相关决策**：当前未找到可用的隔离 PostgreSQL 实例。本机命令路径无 Docker 或 PostgreSQL 工具，WSL 查询被拒绝，本机默认数据库端口连接超时。未验证 PostgreSQL 迁移或并发，留待独立实例就绪后随 ZT-024／025 补验。ADR-006、007、008 仍待确认。
+
+## 2026-12-03 · ZT-026 权限矩阵回归
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **目标与实际完成**：在 [test_authz_matrix.py](../backend/tests/test_authz_matrix.py) 将 14 条旧规划接口纳入登录分类，给需要请求数据的接口补足合法输入，覆盖逐路由的匿名拒绝及异账号空间隔离。生产路由代码保持原样。
+- **测试与验证**：使用仓库虚拟环境运行 `python -m pytest -p no:cacheprovider backend/tests/test_authz_matrix.py backend/tests/test_auth_flow.py backend/tests/test_migration_matches_models.py backend/tests/test_migration_archive_backfill.py`，162 项通过。`python -m ruff check backend/tests/test_authz_matrix.py` 和 `git diff --check` 均通过。
+- **人工验收**：核对 14 条分类和两类回归断言的主体。匿名访问期望 401，另一账号访问已真实存在的属主空间期望 404。
+- **遗留问题与下一步**：ZT-026 已提交人工验收。ZT-002 等待公共 API、会话和写入协议确认，相关 ADR 为 ADR-007、008。
+
+## 2026-12-03 · ZT-002 决策说明
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **实际完成**：在 [decisions.md](decisions.md) 的 ADR-007、ADR-008 增加决策边界、接口版本、登录凭据与资源归属、编辑冲突、重试与事务的学习示例。记录草案的版本冲突 `409` 与标准条件请求 `412` 的差异。任务摘要已链接到说明。
+- **验证**：生成看板并运行一致性检查，使用本机 Chrome 和 Playwright 搜索两条 ADR，确认新增小节、场景表与标准引用均可见。
+- **人工验收与下一步**：看板中搜索 ADR-007、ADR-008 可查看建议和场景。两条记录继续待确认。本次仅更新管理文档，未开始 ZT-002 业务实现。
+
+## 2026-12-03 · ZT-002 重建前提与会话方案对照
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **实际完成**：在 ADR-006 记录负责人补充的重建前提，把默认方案改为评估独立空库与按调用关系退役旧接口。在 ADR-007 对照现有 Bearer 和浏览器 Cookie 方案，并记录同源部署条件下的 Cookie 建议。此前基于迁移假设的建议保留为历史。
+- **验证及人工验收**：重新生成任务看板并检查同步，可搜索 ADR-006、ADR-007 查看。此次仅更新管理文档。
+- **遗留问题**：会话传递方式仍待确认。未执行任何旧接口移除或旧数据库清理。
+
+## 2026-12-03 · ZT-002 多端扩展说明
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **实际完成**：把 Web 首发和后续 App、桌面客户端的约束写入 ADR-007 和 ZT-002。记录浏览器会话、原生客户端凭据和可共用的账号、权限与业务接口，并补充原生客户端登录参考。
+- **验证**：重新生成看板并运行一致性检查。可搜索 ADR-007 查阅多端示例。
+- **遗留问题**：认证方案仍待确认。本次仅更新管理文档。
+
+## 2026-12-03 · 规划评审修订
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **实际完成**：落实评审。将 ZT-001 两个交付小节改成普通标题，生成器拒绝重复编号。将认可的空库重建、Web Cookie 与多端认证边界、并发写入保护记入 ADR-006／007／008。给 26 项正式任务追加最小闭环、后续增强与工时粗估，补契约字段差异、逻辑图派生视图和六项早期 PostgreSQL 验收。
+- **主要文件**：[tasks.md](tasks.md)、[decisions.md](decisions.md)、[render_dashboard.py](render_dashboard.py)、[开发看板.html](开发看板.html)及本日志。原设计与业务代码保持本轮开始时的内容。
+- **验证**：生成与 `--check` 通过。校验重复编号能被拒绝、27 项唯一任务和 14 项 ADR、26 项范围与估时、六处 PostgreSQL 验收点。Chrome 与 Playwright 确认 41 张唯一记录卡，搜索 ZT-001 只定位一条记录。`git diff --check` 与看板生成器 Ruff 检查通过。
+- **人工验收与遗留问题**：核对看板的契约差异和最小闭环。ADR-014 的导航与视觉基线仍待确认。独立 PostgreSQL 实例及其并发测试尚未就绪。
+- **下一步**：优先启动 ZT-002 公共接口最小闭环，按各模块确认事项推进试点路径。
+
+## 2026-12-03 · ADR-014 确认左侧导航
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **实际完成**：记录负责人选择 HTML 左侧主导航为新版布局基线。更新 ZT-004 的范围、复用原则和人工核对，解除布局决策阻塞，保留 ZT-003 的前置依赖。
+- **验证**：生成看板并运行一致性检查。ADR-014 和 ZT-004 已同步。
+- **下一步**：按既定顺序推进公共契约和账户，之后落实左侧导航布局。
+
+## 2026-12-03 · ZT-002 公共接口与写入保护
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **完成**：接通新版 Cookie 注册、登录、会话读取和退出；统一错误和请求 ID；增加条件更新、幂等和分页工具。前端加入同源代理及 OpenAPI 生成类型。旧 Bearer 接口继续运行。
+- **主要文件**：[新版 API](../backend/api/versioned.py)、[会话接口](../backend/api/routes/web_auth.py)、[写入保护](../backend/services/versioned_writes.py)、[数据库迁移](../backend/migrations/versions/a62e287c309e_api_idempotency.py)、[新版 Web 客户端](../apps/web/src/lib/v1-api.ts)。
+- **验证**：运行新版接口、写入、迁移、建表、旧认证与权限矩阵测试，184 通过、3 个 PostgreSQL 用例跳过。最后复跑新版用例，9 通过、3 跳过。隔离 SQLite 迁移到 `a62e287c309e`；Chrome 通过测试用 Next.js 同源代理验证注册、会话读取和退出。TypeScript、契约检查、生成类型一致性及所改文件的静态检查通过。
+- **人工验收**：通过 `/api/v1/openapi.json` 查阅新版接口。在隔离环境验证注册后读 `/me`、缺 CSRF 的退出返回 403、正确退出后查询返回 401。
+- **遗留问题**：尚无独立 PostgreSQL 实例，三个竞争和回滚用例待用 `ZHITU_TEST_POSTGRES_URL` 运行，ZT-002 保持 `BLOCKED`。现有页面切换到新版登录和设置属于 ZT-003。
+
+## 2026-12-03 · ZT-003 账户、档案与个人设置
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **完成**：新版入口 `/account` 使用 Cookie 会话，支持注册、登录、刷新恢复与退出。新增个人资料和设置读写，服务端保存显示名、时区、默认首页视图和两级导航折叠偏好。默认首页视图为日视图。新版账户页与旧工作台隔离，旧登录保留新版账户链接。
+- **主要文件**：[账户页](../apps/web/src/features/auth/WebAccount.tsx)、[新版账户接口](../backend/api/routes/web_auth.py)、[设置迁移](../backend/migrations/versions/b73f451ce802_web_settings.py)、[浏览器用例](../apps/web/tests/web-account.spec.ts)。
+- **验证**：新版 API、迁移结构与旧认证回归 54 项通过。`node scripts/dev/accept-e2e.mjs web-account.spec.ts` 完成隔离生产构建，Playwright 报告 1 项用例通过，覆盖注册、保存、刷新恢复和退出。Windows 验收脚本未自动退出，手动结束该测试会话，未生成完整运行摘要。TypeScript 和目标 ESLint 检查通过。
+- **人工验收**：打开 `/account`，注册后修改显示名、时区和默认首页，刷新确认保存，再退出。导航设置由 ZT-004 接入实际左侧主导航。ZT-002 的 PostgreSQL 验收仍独立跟踪。
+
+## 2026-12-03 · ZT-004 左侧导航与新版工作台外壳
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **完成**：新增新版 `/workspace`，通过 Cookie 识别账户。未登录会前往新版账户入口，登录成功返回工作台。一级左侧主导航与页面侧栏独立折叠并存储，首页读取用户选择的默认视图，专注模式只影响当前浏览。未交付模块显示真实空态，新版工作台与旧 AI 工作台隔离。
+- **主要文件**：[新版工作台布局](../apps/web/src/app/workspace/layout.tsx)、[左侧导航](../apps/web/src/components/shell/WebWorkspaceShell.tsx)、[账户入口](../apps/web/src/features/auth/WebAccount.tsx)、[导航浏览器用例](../apps/web/tests/web-workspace.spec.ts)。
+- **验证**：`node scripts/dev/accept-e2e.mjs web-workspace.spec.ts web-account.spec.ts` 完成生产构建，Playwright 报告两项通过。覆盖登录回跳、默认首页视图、导航切换、独立折叠及刷新、专注模式，并确认新版流程不发旧 API 请求。Windows 验收包装脚本报告用例通过后未自动退出，手动结束，未生成完整运行摘要。新版 API 回归 5 项通过，校验二级导航 PATCH 按页保留其他栏状态。目标 ESLint 和 Ruff 检查通过。
+- **人工验收**：从 `/account` 点击“进入新版工作台”，再打开日记，分别折叠主导航及页面侧栏，刷新核对设置。切到成长空间确认独立的页面侧栏状态。
+- **下一步**：ZT-004 进入 `REVIEW`。模块业务仍按各自任务接入。
+
+## 2026-12-03 · 首批体验验收与 ZT-005 日记闭环
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **验收安排**：负责人要求等主要前端流程连通后统一验收。首批目标为真实日记、主题空间及文本节点、计划与时间线。逐项记录并保留状态，批次就绪前不单独请验收账户与导航。
+- **实现**：新版日记已可按日期查看、新建、编辑和删除，Markdown 原文持久化。接口支持权限隔离、版本冲突保护、创建重试去重和稳定分页。
+- **主要文件**：[日记页面](../apps/web/src/features/journal/WebJournal.tsx)、[日记接口](../backend/api/routes/diaries.py)、[日记迁移](../backend/migrations/versions/c84d563fe913_diaries.py)。
+- **验证**：日记接口、账号及迁移结构测试 9 项通过，TypeScript 和生成类型检查通过。隔离生产构建的 Playwright 用例通过新建、刷新读取、修改和删除；随后增补日期筛选及列表摘要，并重跑后端相关测试。Windows 验收包装脚本在浏览器用例通过后未自动退出，已手动结束。
+- **余项**：ZT-005 保持 `DOING`。目录、Markdown 预览及自动保存尚未接入，空间、计划与时间线仍需开发，首批体验尚未提交验收。
+
+## 2026-12-03 · 首批空间、文本节点与计划时间线
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **完成**：新版可创建成长空间并进入唯一根画布，在其中创建和编辑独立存储的文本节点。新增统一计划实体，支持创建独立和空间计划，用同一计划数据生成首页及空间时间线。新版实体从独立数据路径起步，未改旧 AI 工作台数据。
+- **主要文件**：[空间与节点接口](../backend/api/routes/growth_spaces.py)、[计划接口](../backend/api/routes/personal_plans.py)、[文本画布](../apps/web/src/features/growth/WebCanvas.tsx)、[计划与时间线](../apps/web/src/features/growth/WebPlans.tsx)。
+- **验证**：空间、日记、账户、迁移和建表相关后端用例 24 项通过。首轮前端构建发现日期字段的生成类型偏宽，已调整响应字段并复跑。隔离生产构建后，空间—文本—计划—双时间线用例及日记用例各 1 项通过；TypeScript、目标 ESLint 和契约生成校验通过。
+- **当前边界**：日记目录和自动保存、画布拖拽与递归、空间管理、计划更新与状态及完整时间线仍属后续切片。日期视图先按用户日历做基础展示，周一为周起点；最终日期语义仍由 ADR-011 跟踪。PostgreSQL 专项尚未运行。首批可操作主链已验证，各任务尚未提交完整范围验收。
+
+## 2026-12-03 · 交接给下一开发会话
+
+- **工作区**：`codex/zt001-development-baseline`，工作区有大量已跟踪及未跟踪改动，无本次提交。保留原始设计、现有文件、当前工作区和分支。主工作区直接续接，避免仅以已提交文件作为基线。
+- **已验证基线**：新版 `/account` 与 `/workspace`，Cookie 账户和左侧导航、日记 CRUD、创建空间与根画布、文本节点编辑、创建计划及双时间线。上一轮相关后端 24 项通过，隔离 Playwright 验证了日记与空间核心路径。
+- **最新中断点**：ZT-016／017 新增计划详情、标题与日期编辑、版本保护删除、子计划删除保护、服务端日期相交筛选及未排期入口。主要改动在 [计划接口](../backend/api/routes/personal_plans.py)、[计划组件](../apps/web/src/features/growth/WebPlans.tsx) 和 [新版契约](../backend/contracts/v1.py)。已生成 TS，计划创建／账号现有回归 7 项通过，TypeScript 通过。新编辑、删除、日期筛选需补专项接口测试及 Playwright，尚未再次跑端到端。
+- **下一步**：先补计划编辑与筛选验证，再按任务清单并行于等待项之外推进。日记 Markdown 预览与 AST 目录尚未实现，尝试安装解析依赖时会话中断，交接时未见 `markdown-it` 写入依赖清单或落盘。后续还需画布拖拽、递归和连线，各业务详见看板。计划状态、依赖强度、文件策略等重大项按尚未确认的 ADR 定案。ZT-002 要用独立 PostgreSQL 补跑 3 个并发用例。
+- **验收方式**：负责人已允许继续完成原定 V0.1 并集中验收，开发任务保留实测记录，人工确认后再标记 `DONE`。
+
+## 2026-12-03 · 计划验证、日记目录与画布几何／分组
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **完成**：
+  - 补齐 ZT-016／017 交接点：计划标题／日期编辑、版本保护删除、子计划删除保护、单侧日期与区间相交、未排期和游标分页的专项接口测试；新增计划编辑／删除／筛选浏览器用例。
+  - 统一计划日期区间错误：PATCH 与创建现在都返回 422 `REQUEST_INVALID`，不再分别返回 400／422。
+  - ZT-005：接入 `markdown-it`（`html: false`），新增 Markdown 预览与 AST 目录；围栏代码块中的 `#` 不进入目录，重复标题可分别定位，滚动时高亮当前标题。
+  - ZT-011：新增 `nodes.x/y/width/height/z_index` 迁移与 `POST /canvases/{id}/layout`，前端画布卡片可拖拽并在刷新后保持坐标。
+  - ZT-014：新增 `canvases.parent_node_id`、`nodes.node_type` 与 `POST /canvases/{id}/group`；分组原子创建子画布并移动节点，前端支持复选、确认、进入子空间和返回上级；接口覆盖两层嵌套。
+- **主要文件**：[计划测试](../backend/tests/test_v1_plans.py)、[日记 Markdown 解析](../apps/web/src/features/journal/markdown.ts)、[日记页面](../apps/web/src/features/journal/WebJournal.tsx)、[画布模型](../backend/db/models/canvas.py)、[画布迁移](../backend/migrations/versions/f17b2c9d4e01_canvas_geometry.py)、[画布接口](../backend/api/routes/growth_spaces.py)、[画布页面](../apps/web/src/features/growth/WebCanvas.tsx)、[画布布局测试](../backend/tests/test_v1_canvas_layout.py)、[计划浏览器用例](../apps/web/tests/web-plan-edit.spec.ts)、[目录浏览器用例](../apps/web/tests/web-diary-outline.spec.ts)、[拖拽用例](../apps/web/tests/web-canvas-drag.spec.ts)、[分组用例](../apps/web/tests/web-canvas-group.spec.ts)。
+- **验证**：后端新版接口、建表、迁移与结构核对 **21 通过、3 个 PostgreSQL 用例跳过**；隔离栈 production 构建后一次运行 8 条浏览器用例 **8 通过**（账户、导航、日记、空间/文本、计划、目录、拖拽、分组）；`tsc --noEmit`、Ruff 和看板 `--check` 通过。
+- **全量回归**：`backend/tests` **854 通过、58 失败、9 跳过**（7 分 28 秒）。失败集中在既有 V1 规划智能体用例；抽查 `test_v1_phase2.py::test_v1_first_turn_is_model_judgment` 在基线提交 `b8ebec7` 上同样失败，不是本次改动新增。为让新版契约模块不误报旧契约产物缺模型，在 [契约漂移测试](../backend/tests/test_contract_drift.py) 的 `_NON_CONTRACT_MODULES` 中排除 `v1`（其类型由 [生成器](../scripts/generate_v1_types.py) 单独产出）。
+- **已知取舍**：子空间节点暂以空 `contents` 行占位；`canvases.parent_node_id` 暂为应用层校验（SQLite 迁移未加自引用外键）；分组暂用复选框而非框选；连线（ZT-013）、解组／跨层移动、平移缩放与尺寸调整仍未实现。ZT-002 的 3 个 PostgreSQL 并发／回滚用例仍待独立实例。
+- **下一步**：先做 ZT-013 连线，再补 ZT-014 框选／解组；并行推进 ZT-005 自动保存与标签、ZT-011 平移缩放。
+
+## 2026-12-04 · 开发库原地升级与 ZT-013 画布连线
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **开发库升级**：负责人确认不留旧版本，按 2026-09-27 先例先在线备份 `data/zhitu_dev.db` 到 `data/zhitu_dev.db.bak-20261203-235630`（完整性、版本、账号／空间／节点／会话等关键表行数与源库一致），再运行 `alembic upgrade head`，从 `e7f8a9b0c1d2` 升到 `a1c2d3e4f5a6`。旧数据未回填；按 ADR-006，新版从独立数据路径起步。
+- **重启与核对**：停止并列出的 8000 后台进程后重启；`--reload` 检测到改动但没有应用新路由，手动重启后 `/api/v1/openapi.json` 返回 200、`/api/v1/me` 返回 401，5173 的同源代理同样返回 401。开发库 `edges` 表已存在，迁移版本为 `a1c2d3e4f5a6`。
+- **完成 ZT-013 同画布连线**：新增 `edges` 模型与迁移、`EdgeWrite/EdgeEntry` 契约、`POST /canvases/{id}/edges` 与 `DELETE /edges/{id}`；校验同画布端点、自连、重复（普通关联同时检查反向）和账户隔离；画布返回 `edges`，前端支持选端点、普通／有向关系、标签、SVG 连线渲染和删除。
+- **主要文件**：[连线模型](../backend/db/models/canvas.py)、[连线迁移](../backend/migrations/versions/a1c2d3e4f5a6_canvas_edges.py)、[连线接口](../backend/api/routes/growth_spaces.py)、[画布页面](../apps/web/src/features/growth/WebCanvas.tsx)、[接口测试](../backend/tests/test_v1_canvas_edges.py)、[浏览器用例](../apps/web/tests/web-canvas-edge.spec.ts)。
+- **验证**：新版接口、建表、迁移、契约漂移 **33 通过、3 个 PostgreSQL 用例跳过**；隔离 production 栈一次运行 9 条浏览器用例 **9 通过**；`tsc --noEmit`、Ruff、看板 `--check` 通过。
+- **已知取舍**：连线暂不参与画布 revision；节点删除尚未实现，所以边的级联清理还没有端到端用例；跨画布边暂不显示，连线编辑也尚未提供。ZT-002 的 3 个 PostgreSQL 用例仍待独立实例。
+- **下一步**：ZT-014 框选／解组、ZT-005 自动保存与标签、ZT-011 平移缩放。
+
+## 2026-12-04 · ZT-005 自动保存与 ZT-006 日记标签
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **ZT-005 自动保存**：已保存的日记在停止输入约 900ms 后自动 PATCH，使用当前 revision 和 `If-Match`；成功后只更新 revision，若输入在请求期间继续变化则保留 dirty 并再次保存；412 时停止重试、保留编辑框内容并提示版本冲突。ZT-005 进入 `REVIEW`。
+- **ZT-006 标签与检索**：新增 `Tag`／`DiaryTag` 模型、迁移 `c0ffee123456`、标签 CRUD、日记标签替换、日期＋多标签 AND、标题／正文／标签名关键词检索、标签计数和稳定分页。前端支持新建标签、勾选分配、按标签筛选、搜索和列表标签展示。
+- **主要文件**：[标签模型](../backend/db/models/diary.py)、[标签迁移](../backend/migrations/versions/c0ffee123456_diary_tags.py)、[标签接口](../backend/api/routes/tags.py)、[日记接口](../backend/api/routes/diaries.py)、[日记页面](../apps/web/src/features/journal/WebJournal.tsx)、[标签测试](../backend/tests/test_v1_diary_tags.py)、[自动保存用例](../apps/web/tests/web-diary-autosave.spec.ts)、[标签浏览器用例](../apps/web/tests/web-diary-tags.spec.ts)。
+- **验证**：标签接口测试 2 项通过；自动保存和标签浏览器用例各 1 项通过；`tsc --noEmit` 通过。全量相关回归在下一节集中记录。
+- **已知取舍**：标签删除／重命名的管理界面尚未补（接口已测）；标签分页已实现但前端暂未使用；颜色字段暂未在界面展示；前端筛选一次选一个标签，后端支持多标签 AND。
+- **下一步**：ZT-007 私有资产上传与受权下载；ADR-012 的存储和图片访问采用“本地私有目录＋同源 Cookie 受权读取”的建议方案。
+
+## 2026-12-04 · 私有资产、日记图片与空间归档
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **ZT-007 私有资产**：新增 `Asset` 模型、迁移 `d00dfeed1234`、[资产服务](../backend/services/asset_service.py) 和 [资产接口](../backend/api/routes/assets.py)。multipart 上传按文件头嗅探 PNG／JPEG／GIF／WebP／PDF，限制 20 MB；文件落在私有本地目录，数据库只存元数据和校验值；下载走同源 Cookie 受权读取；删除前扫描日记和画布内容中的稳定下载 URL，仍被引用时 409。新增 `python-multipart` 依赖；验收栈把资产目录指向临时目录。
+- **ZT-008 日记图片**：编辑器“插入图片”上传后插入稳定 Markdown 资产引用，预览和刷新后通过同源 Cookie 显示；已引用资产不可删除。新增 [资产测试](../backend/tests/test_v1_assets.py) 和 [图片浏览器用例](../apps/web/tests/web-diary-image.spec.ts)。
+- **ZT-009 空间管理**：`growth_spaces.archived_at`、`GET/PATCH/DELETE /workspaces/{id}`、状态筛选、归档／恢复、非空删除保护（节点或计划）和 If-Match 版本校验；前端增加状态筛选、归档／恢复／删除操作。新增 [空间测试](../backend/tests/test_v1_spaces.py) 和 [空间管理用例](../apps/web/tests/web-space-manage.spec.ts)。
+- **验证**：资产与空间接口测试 4 项通过；全量相关后端 **39 通过、3 个 PostgreSQL 用例跳过**；隔离栈 13 条浏览器用例 **13 通过**（含自动保存、标签、图片、空间管理）。首次 13 条合跑触发产品注册限流（10 次/IP/15 分钟），验收栈改为 `REGISTER_THROTTLE_LIMIT=1000`，产品默认仍为 10。`tsc --noEmit`、Ruff 通过。
+- **开发库与运行方式**：开发库迁移到 `e0a1b2c3d4e5`；8000 后端改为**无 `--reload` 启动**（此前 reload 父进程被杀后子进程仍占端口并继续服务旧代码），8000 与 5173 的 `/api/v1` 路由已核对可用。改后端文件后需手动重启。
+- **已知取舍**：资产删除只做引用扫描，不做无引用文件清理任务；共享上传仍是函数级复用，独立 UI 组件待抽；空间删除会级联画布和节点，但共享 `contents` 行可能成为孤儿，留待清理策略。
+- **下一步**：ZT-010 节点删除／共享与复制、ZT-012 画布文件节点、ZT-015 跨画布移动。
+
+## 2026-12-04 · 画布阶段 3 收尾：共享内容、文件节点与移动
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **ZT-010 共享内容与删除**：节点创建支持 `content_id` 引用同一内容；前端提供“复制为新节点”“引用同一内容”“删除节点”；内容修改同步到所有引用节点；删除节点时若没有其他节点引用该内容则清理内容行；子空间仍有节点时拒绝删除。接口测试覆盖共享同步、独立副本、版本冲突、跨账号和子空间保护。
+- **ZT-012 图片／文件节点**：`contents.asset_id` 迁移 `f00dcafe1234`；节点类型扩展为 `text／subspace／image／file`；图片／文件节点引用私有资产，画布卡片渲染图片或下载链接；删除节点清理内容后资产可删除，有引用时仍 409。新增文件节点测试和 [浏览器用例](../apps/web/tests/web-canvas-file-node.spec.ts)。
+- **ZT-015 移动与解组**：新增 `POST /canvases/{id}/move-nodes`，原子移动节点并校验源／目标画布、同空间、祖先环和目标更新；前端支持“移回上级画布”和“解组选中子空间”。新增移动接口测试和 [浏览器用例](../apps/web/tests/web-canvas-move.spec.ts)。
+- **验证**：全量相关后端 **42 通过、3 个 PostgreSQL 用例跳过**；隔离栈 16 条浏览器用例 **16 通过**；`tsc --noEmit`、Ruff、看板 `--check` 通过。开发库已迁移到 `f00dcafe1234`，后端已无 `--reload` 重启并核对 `/api/v1` 新路由。
+- **阶段结论**：阶段 3 的主链已可用；ZT-011 平移缩放／尺寸、ZT-013 跨画布边与编辑、ZT-014 框选交互仍保留为增强项。
+- **下一阶段的前置**：ZT-016 的状态／完成时间与 ZT-019 的依赖语义依赖 ADR-010，日期与时间线细节依赖 ADR-011。进入该阶段前需要负责人确认这两项；在此之前可以继续做不依赖状态的界面整理。
+
+## 2026-12-04 · 阶段 4：计划状态、树、时间线、依赖图与画布增强
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **ADR-010／011 定案**：负责人确认四态 `pending／in_progress／completed／cancelled`、三档优先级、`completed_at`、提示式前置依赖（不硬阻塞）、`depends_on` 方向与 `related` 规范化；日期使用日历日期，按区间相交、支持单侧边界与截止日锚点，周起点周一，树保留必要祖先。详见 [决策记录](decisions.md) 的 ADR-010／011。
+- **ZT-016 统一计划**：迁移 `a11b22c33d44` 增加描述、截止日期、预计用时、预期成果、优先级、状态、完成时间，新增 `plan_relations` 表与 `nodes.plan_id`。接口补状态与优先级的创建／编辑、完成时间写入与清除、父级环校验、同空间归属、子计划／关系／画布引用删除保护、`root_only`／`unassigned`／状态／优先级／关键词筛选和 `GET /plans/tree`。前端计划表单补全部字段并复用首页与空间入口。
+- **ZT-017 日期视图**：日／周／月按用户时区计算范围，支持上一段／下一段／回到今天；树查询返回匹配计划及必要祖先，祖先标为“层级”且 `matches_filter=false`；单侧日期与未排期沿用同一规则。
+- **ZT-018 时间线**：总体与空间时间线复用同一计划树，提供 3 个月／6 个月／1 年窗口，层级缩进、状态色与按日期重算的时间条；日期或状态修改后列表与时间线同步刷新。
+- **ZT-019 关系与依赖图**：`depends_on／related` 的增删改查、自环／重复／依赖环拒绝、`related` 端点规范化、跨空间依赖和 `blocked_by` 提示；前端关系编辑区与 SVG 依赖图，按状态推导“可并行推进”“前置未完成”“已延期”和直接／间接“受延期影响”。普通关联不参与推导。
+- **ZT-020 画布计划引用**：`plan_ref` 节点只能引用同空间、同用户的真实计划；卡片显示计划标题与实时状态，点击打开计划详情；删除节点不删除计划，仍被引用时计划删除返回 `PLAN_IN_USE`。
+- **ZT-011／013／014 增强**：画布支持 40%–200% 缩放、复位、拖拽平移、右下角尺寸调整（写回宽高）；连线支持同空间跨画布端点、远端标题／归属画布、定位入口和标签／类型编辑；框选模式按矩形命中节点并直接参与分组或移动，分组保留节点 ID、相对位置与既有连线。
+- **ZT-006 收尾**：日记编辑器补标签重命名与删除，删除只解除关联、保留正文。
+- **主要文件**：[计划接口](../backend/api/routes/personal_plans.py)、[计划迁移](../backend/migrations/versions/a11b22c33d44_plan_execution_state.py)、[计划契约](../backend/contracts/v1.py)、[画布接口](../backend/api/routes/growth_spaces.py)、[计划组件](../apps/web/src/features/growth/WebPlans.tsx)、[画布组件](../apps/web/src/features/growth/WebCanvas.tsx)、[日记组件](../apps/web/src/features/journal/WebJournal.tsx)、[计划树测试](../backend/tests/test_v1_plan_tree.py)、[关系测试](../backend/tests/test_v1_plan_relations.py)、[计划引用测试](../backend/tests/test_v1_plan_refs.py)、[树／依赖图用例](../apps/web/tests/web-plan-tree.spec.ts)、[时间线用例](../apps/web/tests/web-plan-timeline.spec.ts)、[跨层连线用例](../apps/web/tests/web-canvas-cross-edge.spec.ts)、[框选用例](../apps/web/tests/web-canvas-select.spec.ts)、[缩放尺寸用例](../apps/web/tests/web-canvas-resize.spec.ts)。
+- **开发库**：按负责人授权先在线备份 `data/zhitu_dev.db` 到 `data/zhitu_dev.backup-20261204-104422.db`，再原地升级 `f00dcafe1234 → a11b22c33d44`；旧数据未回填。
+- **验证**：手动优先后端与迁移对拍 **43 通过、3 个 PostgreSQL 用例跳过**；隔离 production 栈最终合并运行 `web-*` **22 条全部通过**（含标签管理、跨层连线、框选、缩放尺寸、计划树／时间线／依赖图）；`tsc --noEmit`、Ruff 通过。看板在本条写入后重新生成。
+- **全量后端**：941 条中 **873 通过、59 失败、9 跳过**。其中 `test_db_boot` 的 `EXPECTED_TABLES` 漏登记 `assets／tags／diary_tags／edges／plan_relations`，已在测试清单补登记并单测 13 通过；其余 58 条是既有失败（V1 规划智能体、部署脚本、推理探索等），与本次改动无关，仍按既有口径记录，不声称全绿。
+- **已知取舍**：依赖图为只读推导，尚未提供图上拖拽建边；时间线暂不保存历史排期快照；跨画布边只在包含任一端点的画布列出，远端以标题和定位链接呈现。ZT-002 的 PostgreSQL 并发用例仍未补跑；全量后端仍有既有 V1 智能体用例失败，与本次无关。
+- **下一阶段的前置**：ZT-021／022／023（手动会话、记忆与来源）依赖 ADR-013 的输入开放范围、记忆分类／置信度／来源删除策略；ZT-024／025 依赖 PostgreSQL 环境。需要负责人确认 ADR-013 后再进入阶段 5。
+
+## 2026-12-04 · 阶段 5：手动会话、个人记忆与来源
+
+- **分支与提交**：`codex/zt001-development-baseline`，本次无提交。
+- **ADR-013 定案**：负责人确认全局／空间手动会话只保存用户消息、不调用模型；记忆类别自定义、三档认知类型、重要度 1–5、置信度 0–1 可空、有效／停用状态、日历有效期与 `confirmed_at`；来源统一 `source_type＋source_id＋note`，删除源记录只解除关联、保留记忆正文。详见 [决策记录](decisions.md) 的 ADR-013。
+- **ZT-021 会话**：迁移 `b22c33d44e55` 新增 `v1_conversations／v1_messages`（与待退役的旧 AI 工作台表隔离）。接口支持全局／空间列表、创建、重命名、归档／恢复、删除和顺序分页；消息由服务端分配 `sequence`，同会话 `client_message_id` 唯一，重试返回原消息；归档会话只读。前端 [会话组件](../apps/web/src/features/conversation/WebConversations.tsx) 明确提示“AI 能力尚未接入”，从响应结构上不存在助手消息。
+- **ZT-022 记忆**：新增 `memories`／`memory_sources` 模型与接口，支持类别、状态、认知类型、关键词筛选和游标分页；创建或明确修改内容时写入 `confirmed_at`，停用不影响正文；前端 [记忆组件](../apps/web/src/features/profile/WebMemories.tsx) 覆盖新建、编辑、停用／启用、删除与空态。
+- **ZT-023 来源**：支持日记、消息、计划、成长空间、画布内容、手工六类来源；接口校验归属、拒绝重复与错误的 `source_id` 组合，来源列表返回解析后的标签、定位链接与失效标记。删除日记、计划、画布内容、会话／消息或成长空间时，在同一事务中解除对应来源关联，记忆正文保留；相关清理集中在 [来源服务](../backend/services/memory_sources.py)。
+- **主要文件**：[会话模型](../backend/db/models/v1_conversation.py)、[记忆模型](../backend/db/models/memory.py)、[迁移](../backend/migrations/versions/b22c33d44e55_manual_conversations_and_memories.py)、[会话契约](../backend/contracts/v1.py)、[会话接口](../backend/api/routes/v1_conversations.py)、[记忆接口](../backend/api/routes/memories.py)、[会话测试](../backend/tests/test_v1_conversations.py)、[记忆与来源测试](../backend/tests/test_v1_memories.py)、[会话用例](../apps/web/tests/web-conversations.spec.ts)、[记忆用例](../apps/web/tests/web-memories.spec.ts)。
+- **开发库**：先在线备份到 `data/zhitu_dev.backup-20261204-120707.db`，停止 8000 后端、原地升级 `a11b22c33d44 → b22c33d44e55`，再以无 `--reload` 重启；`/ready` 返回 200，OpenAPI 已含 `/conversations`、`/memories`、`/memory-source-options`。
+- **验证**：手动优先后端集合与迁移对拍 **62 通过、3 个 PostgreSQL 用例跳过**（含阶段 5 专项 6 条）；`test_db_boot` 已登记四张新表并通过；隔离 production 栈最终合并运行 `web-*` **24 条全部通过**（含会话与记忆）；`tsc --noEmit`、Ruff 通过。
+- **既知口径**：上一轮全量后端 941 条为 873 通过／58 失败／9 跳过；阶段 5 新增 6 条专项均通过，未再跑约 32 分钟的全量套件，因此不声称全量数字已更新。既有失败集中在 V1 规划智能体、部署脚本、推理探索与旧单写者扫描，与新版手动模块无关。
+- **剩余**：ZT-002 的 PostgreSQL 并发／回滚用例仍需独立实例；ZT-024 空库部署与回滚演练、ZT-025 最终验收依赖该环境。阶段 1–5 的开发主链已全部进入 `REVIEW`，等待集中人工验收与 PostgreSQL 补跑。
+
+## 2026-12-04 · 修复入口：根路径误入旧登录页
+
+- **现象**：打开 `http://127.0.0.1:5173/` 时出现 Next.js 客户端异常页，或落到旧版 `/login`，而不是新版账户入口。
+- **原因**：根路由原本重定向到旧工作台 `/today`，而根布局对所有非 `/workspace` 路径套了旧版 `AppShell`；它的旧登录守卫先于重定向执行，把访客送到旧 `/login`。同时开发服务器在多轮改动后积累了 `.next-dev` 旧分块，打开旧标签页会触发客户端分块错误。
+- **修复**：根路由与 `/today` 改为重定向到 `/workspace/home`；[WorkspaceEntry](../apps/web/src/components/shell/WorkspaceEntry.tsx) 对 `/` 与 `/today` 跳过旧版外壳，让重定向先完成；清空 `apps/web/.next-dev` 并以无缓存方式重启 5173 开发服务器。
+- **验证**：本机 Playwright 从 `/` 注册后进入 `/workspace/home`，并逐个打开首页、对话、记忆、日记、空间与账户页，均无 `Application error`；新增 [入口回归用例](../apps/web/tests/web-entry.spec.ts)，隔离 production 栈 **1 条通过**（`/` 与 `/today` 均落到 `/account?next=workspace`）。
+- **给使用者的处理**：关闭旧标签页，重新打开 `http://127.0.0.1:5173/` 并强制刷新（Ctrl+Shift+R）；登录／注册请使用新版账户页，而不是旧版「登录知途」页。若仍报错，请提供浏览器 Console 的第一条红色错误和所在页面。
+- **诊断痕迹**：排查时在开发库注册过两个 `diag-*`／`diag2-*` 测试账号，可直接忽略，不影响正式账号数据。
+
+## 2026-12-04 · 交付进度与界面体验复核
+
+- 26 项正式任务中 23 项为 `REVIEW`、1 项 `BLOCKED`、2 项 `TODO`，人工验收 0 项。任务摘要原先仍停在阶段 3，已更新。
+- 独立重跑新版账户、计划、画布布局、对话、记忆及写入测试，26 通过、3 个 PostgreSQL 用例跳过。隔离生产构建后，核心流程、日记目录、计划时间线、对话、记忆 5 个 Playwright 功能用例通过。日常 5173 地址连接超时；未复跑全量后端与其余浏览器用例。
+- 确认通用二级导航为空、各模块主体仍偏表单列表、记忆来源停在模块首页等差距。已写进 [任务看板](tasks.md) 的体验复核，保留原任务状态。本轮只审查与记录，未修改业务代码。
+
+## 2026-12-04 · 前端修正列为主线
+
+- 负责人指定由 Codex 依据既有 HTML 原型实施前端修正。新增 ZT-027 至 ZT-030，覆盖导航与日记、空间画布、首页时间线、对话及记忆来源，并约定集中验收。已更新任务、ADR-014 和看板。本次为文档更新。
+
+## 2026-12-04 · ZT-027 至 ZT-030 前端集中交付
+
+- **分支** `codex/zt001-development-baseline`。本次未提交。
+- **目标** 按 HTML 原型还原左侧导航与模块层次，保留真实业务数据以及现有读写链路。
+- **ZT-027** 工作台二级栏承载日记日期、标签、搜索、已存日记与 Markdown 目录。日记阅读区与编辑区分层，收起侧栏不会丢失模块状态。
+- **ZT-028** 成长空间改为主题卡片，画布工具按用途分组，节点目录可选中并滚动到节点。保留平移、缩放、连线、分组与持久化路径。
+- **ZT-029** 首页和空间时间线共用计划数据，补日期刻度、曲线卡片、状态和持续时间条，卡片继续打开真实计划详情。
+- **ZT-030** 对话历史及记忆筛选进入二级栏。记忆来源直达对应日记、计划、消息、空间或画布节点，来源解析继续校验归属。
+- **主要文件** [工作台样式](../apps/web/src/app/workspace/workspace.css)、[侧栏](../apps/web/src/components/shell/WorkspaceSidebar.tsx)、[前端模块](../apps/web/src/features)、[记忆接口](../backend/api/routes/memories.py)及对应页面入口和测试。
+- **验证** `node scripts/dev/accept-e2e.mjs web-workspace.spec.ts web-diary-outline.spec.ts web-core-flow.spec.ts web-canvas-edge.spec.ts web-plan-timeline.spec.ts web-conversations.spec.ts web-memories.spec.ts` 在隔离生产构建输出 7 条通过；Windows 外层脚本在测试结束后未自行退出。相关画布、日记、计划、对话及记忆后端用例 12 条通过。TypeScript 和 Ruff 通过，定向 ESLint 0 错误、8 条既有警告。
+- **人工验收** 进入新版工作台，依次检查日记筛选、阅读目录及编辑保存；新建成长空间，创建节点并用目录定位，刷新确认布局；修改一个计划，在首页和空间时间线交叉核对；从记忆打开来源并确认具体对象。桌面与 390px 日记截图见 `apps/web/artifacts/runs/20261204-130459-b8ebec7`。
+- **决策与遗留** 沿用 ADR-014。视觉及完整使用感待集中验收；尚未穷举各模块的加载及保存失败场景，未重跑全量测试。ZT-002 的 PostgreSQL 专项及 ZT-024／025 单独跟踪。
+- **本地验收入口** 常规 5173／8000 启动发生端口绑定冲突。隔离生产构建在 5275／8105 报告就绪，但在另一进程探测时连接超时，持续可访问的本地验收服务未核实。
+
+## 2026-12-05 · 第一次功能审计复盘（ZT-027 至 ZT-030 验收准备）
+
+- **工作** 按负责人提供的 F-001 至 F-023 对照设计、代码及既有用例，形成[第一次功能审计复盘](第一次功能审计复盘.md)。记录五项部分覆盖、视觉评审和编辑体验口径，保留原任务的人工验收状态。
+- **验证** 检查条目完整性及看板同步。本次为文档审计，未修改业务代码，未重跑业务测试，未提交。
+
+## 2026-12-05 · 第一次功能审计复核（独立审计与首轮评价）
+
+- **分支与提交**：`codex/zt001-development-baseline`，HEAD `b8ebec7`（与 `master` 同一提交），工作区 121 项未提交改动，本次无提交。
+- **目标与完成**：对[第一次功能审计复盘](第一次功能审计复盘.md)做独立复核：重跑 V0.1 浏览器与后端用例、探测本地验收入口、按 HTML 原型做 4 组同尺寸对照，并用定向探针核时间线卡片位置、长文目录反向高亮、日记日期筛选与 390px 布局。结论与首轮评价写入[第一次功能审计复核与评价](第一次功能审计复核与评价.md)。
+- **验证**：`node scripts/dev/accept-e2e.mjs web-` 在隔离生产栈 **25 条通过**（53.0s，现场 `apps/web/artifacts/runs/20261205-150203-b8ebec7`）；15 个 `test_v1_*` 文件 **46 通过、3 跳过**（PostgreSQL 竞态缺实例）；`npm run typecheck`、`npm run contracts:check`、`python -m ruff check backend` 通过；5173 返回新工作台、8000 `/ready` 200 且 OpenAPI 含最新路由。
+- **主要结论**：首轮 23 项判定中 15 项维持通过、F-016 因文件类型受限降为部分、F-002 由"待视觉评审"改为"未达成"；首轮未提示的两个验收阻断为 121 项改动（98 个代码文件、12,376 行）从未提交，以及 ZT-027 至 ZT-030 未达到各自验收标准。
+- **主要文件**：[复核报告](第一次功能审计复核与评价.md)、`apps/web/artifacts/audit-20261205/`（原型／实装对照与 390px 截图）。
+- **遗留问题**：提交基线；ZT-027 至 ZT-030 的形态修正；F-007 时间位置；F-016 文件类型；时间线位置、目录定位、日期筛选三条断言；PostgreSQL 竞态用例。未跑全量后端与 PostgreSQL。
+- **下一步**：先提交验收候选，再按"功能闭环／形态符合"两轴分别验收。

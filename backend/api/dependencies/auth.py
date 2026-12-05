@@ -75,7 +75,13 @@ async def get_auth_context(
     FastAPI 默认按请求缓存依赖结果,所以一个路由同时依赖 `get_auth_context` 与
     `get_current_user` 时,这次查询只会发生一次。
     """
-    session, user = await auth_service.resolve_session(db, _extract_bearer(authorization))
+    return await resolve_auth_context(db, _extract_bearer(authorization))
+
+
+async def resolve_auth_context(
+    db: AsyncSession, token: str, *, web_session: bool = False,
+) -> AuthContext:
+    session, user = await auth_service.resolve_session(db, token, web_session=web_session)
     return AuthContext(
         user=CurrentUser(
             user_id=user.id,

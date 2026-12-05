@@ -1,4 +1,4 @@
-"""账户与会话的 HTTP 契约。
+"""旧版账户与 Bearer 会话的 HTTP 契约。新版 Web 契约见 contracts/v1.py。
 
 ## 令牌怎么传给服务端
 

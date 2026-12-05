@@ -30,6 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from backend.core.security import normalize_email
 from backend.db.base import (
     Base,
+    JsonDict,
     TimestampMixin,
     UtcDateTime,
     UuidPk,
@@ -70,6 +71,7 @@ class User(UuidPk, TimestampMixin, Base):
 
     # 每个用户一个时区。"哪一天"永远按这个时区算,不由 UTC 时间戳推导。
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Shanghai", nullable=False)
+    web_settings: Mapped[dict | None] = mapped_column(JsonDict)
     # 改密码后自增,使已发出的会话令牌立即失效。
     token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -104,7 +106,7 @@ class User(UuidPk, TimestampMixin, Base):
 
 
 class AuthSession(UuidPk, Base):
-    """不透明 bearer 令牌的会话记录。
+    """旧 Bearer 及新版 Web Cookie 使用的服务端会话记录。
 
     只存令牌的 SHA-256,不存明文。撤销与轮换都靠这张表 —— 这也是不采用 JWT 的原因:
     JWT 在过期前无法撤销。

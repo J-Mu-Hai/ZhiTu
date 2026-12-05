@@ -5,8 +5,11 @@
 """
 
 from backend.db.models.analysis import NodeAnalysis
+from backend.db.models.asset import Asset
 from backend.db.models.audit import AgentAuditEvent
+from backend.db.models.canvas import Canvas, CanvasContent, CanvasEdge, CanvasNode, GrowthSpace
 from backend.db.models.conversation import Conversation, Message
+from backend.db.models.diary import Diary, DiaryTag, Tag
 from backend.db.models.enums import (
     ACTIVE_QUESTION_STATUSES,
     FROZEN_SESSION_STATUSES,
@@ -55,8 +58,11 @@ from backend.db.models.enums import (
 )
 from backend.db.models.event import DomainEvent
 from backend.db.models.goal_reasoning import GoalReasoningSession, ReasoningNode, ReasoningNodeLink
+from backend.db.models.idempotency import IdempotencyRecord
 from backend.db.models.layout import NodePosition, ScopeViewport
+from backend.db.models.memory import Memory, MemorySource
 from backend.db.models.note import NodeNote
+from backend.db.models.personal_plan import PersonalPlan, PlanRelation
 from backend.db.models.plan import Dependency, NodeRelation, PlanNode, PlanRevision
 from backend.db.models.proposal import Proposal, ProposalDecision, ProposalItem
 from backend.db.models.question import AgentQuestion
@@ -71,6 +77,7 @@ from backend.db.models.user import (
     User,
     UserCapacityProfile,
 )
+from backend.db.models.v1_conversation import V1Conversation, V1Message
 from backend.db.models.workspace import PlanningBrief, Workspace
 
 __all__ = [
@@ -85,21 +92,32 @@ __all__ = [
     "AgentQuestion",
     "AgentTraceStep",
     "AnalysisFreshness",
+    "Asset",
     "AuthSession",
     "AvailabilityException",
     "AvailabilityRule",
     "AvailabilitySource",
     "BriefStatus",
+    "Canvas",
+    "CanvasContent",
+    "CanvasEdge",
+    "CanvasNode",
     "Conversation",
     "ConversationKind",
     "ConversationStatus",
     "DegradedReason",
     "Dependency",
     "DependencyType",
+    "Diary",
+    "DiaryTag",
     "DomainEvent",
     "ExecutionRecord",
     "ExecutionResult",
     "GoalReasoningSession",
+    "GrowthSpace",
+    "IdempotencyRecord",
+    "Memory",
+    "MemorySource",
     "Message",
     "MessageRole",
     "ModelSource",
@@ -111,7 +129,9 @@ __all__ = [
     "NodeRelationType",
     "NodeStatus",
     "NodeType",
+    "PersonalPlan",
     "PlanNode",
+    "PlanRelation",
     "PlanRevision",
     "PlanningBrief",
     "PlanningLevel",
@@ -148,10 +168,13 @@ __all__ = [
     "ScheduledSessionOrigin",
     "ScheduledSessionStatus",
     "ScopeViewport",
+    "Tag",
     "ToolCallRecord",
     "ToolCallStatus",
     "User",
     "UserCapacityProfile",
+    "V1Conversation",
+    "V1Message",
     "Workspace",
     "WorkspaceStatus",
 ]

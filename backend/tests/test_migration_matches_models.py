@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -71,6 +72,11 @@ def _normalize(kind: str, sql: str) -> str:
     都会改变拼接结果,照样报错。**这正是这条测试要守的东西。**
     """
     text = " ".join(sql.split())
+    # SQLite's batch rebuild reflects an existing default as `DEFAULT (160)`,
+    # while `create_all` writes `DEFAULT 160`. Parentheses around a numeric
+    # literal are not part of the value, so they must not count as drift.
+    # Only simple numeric literals are unwrapped: a changed value still differs.
+    text = re.sub(r"DEFAULT \((-?\d+(?:\.\d+)?)\)", r"DEFAULT \1", text)
     if kind != "table":
         return text
 
@@ -136,6 +142,9 @@ def test_normalize_ignores_only_writing_order() -> None:
 
     # 表名带引号 —— 同样只是写法差异。
     assert _normalize("table", _BASE_TABLE.replace("CREATE TABLE t", 'CREATE TABLE "t"')) == base
+
+    # batch 重建表时 SQLite 会把已有默认值反射成 `DEFAULT (0)`。
+    assert _normalize("table", _BASE_TABLE.replace("DEFAULT 0", "DEFAULT (0)")) == base
 
     # ---- 以下每一条都必须被抓到 ----
     mutations = {

@@ -26,11 +26,9 @@ from backend.contracts.auth import (
     UserProfile,
 )
 from backend.core.security import CurrentUser
-from backend.core.throttle import LOGIN_THROTTLE
 from backend.db.session import get_db
 from backend.services import auth_service
 from backend.services.auth_service import IssuedSession
-from backend.services.errors import InvalidCredentials, RateLimited
 
 router = APIRouter()
 
@@ -42,37 +40,6 @@ def _auth_result(issued: IssuedSession) -> AuthResult:
         absolute_expires_at=issued.session.absolute_expires_at,
         user=UserProfile.model_validate(issued.user),
     )
-
-
-async def _issue(
-    db: AsyncSession,
-    request: Request,
-    *,
-    email: str,
-    password: str,
-    display_name: str | None = None,
-    timezone: str | None = None,
-) -> AuthResult:
-    """注册与登录共用的收尾。
-
-    user_agent 与 ip 只用于会话列表里"这是哪台设备"的显示,不参与任何鉴权判断。
-    """
-    common = {
-        "user_agent": request.headers.get("user-agent"),
-        "ip": client_ip(request),
-    }
-    if display_name is not None:
-        issued = await auth_service.register(
-            db,
-            email=email,
-            password=password,
-            display_name=display_name,
-            timezone=timezone or "Asia/Shanghai",
-            **common,
-        )
-    else:
-        issued = await auth_service.login(db, email=email, password=password, **common)
-    return _auth_result(issued)
 
 
 @router.post(
@@ -87,14 +54,16 @@ async def register(
     db: AsyncSession = Depends(get_db),
 ) -> AuthResult:
     """注册成功即返回一张可用的令牌,省掉一次多余的登录往返。"""
-    return await _issue(
+    issued = await auth_service.register(
         db,
-        request,
         email=payload.email,
         password=payload.password,
         display_name=payload.display_name,
         timezone=payload.timezone,
+        user_agent=request.headers.get("user-agent"),
+        ip=client_ip(request),
     )
+    return _auth_result(issued)
 
 
 @router.post("/login", response_model=AuthResult, summary="登录")
@@ -114,27 +83,14 @@ async def login(
 
     限流状态在进程内存里,每个 worker 各算各的,重启清零(见 core/throttle.py)。
     """
-    email_key = f"email:{payload.email}"
-    ip_key = f"ip:{client_ip(request) or '-'}"
-
-    for key in (email_key, ip_key):
-        retry_after = LOGIN_THROTTLE.retry_after(key)
-        if retry_after is not None:
-            raise RateLimited(
-                "登录尝试过于频繁,请稍后再试。", retryAfterSeconds=round(retry_after, 1)
-            )
-
-    try:
-        result = await _issue(db, request, email=payload.email, password=payload.password)
-    except InvalidCredentials:
-        # 只记"凭证错误"这一类。数据库故障之类的失败不是猜密码的信号,
-        # 把它们也计入会让一次故障把所有人锁在门外。
-        LOGIN_THROTTLE.record_failure(email_key)
-        LOGIN_THROTTLE.record_failure(ip_key)
-        raise
-
-    LOGIN_THROTTLE.clear(email_key)
-    return result
+    issued = await auth_service.login_with_throttle(
+        db,
+        email=payload.email,
+        password=payload.password,
+        user_agent=request.headers.get("user-agent"),
+        ip=client_ip(request),
+    )
+    return _auth_result(issued)
 
 
 @router.post("/refresh", response_model=AuthResult, summary="轮换令牌")

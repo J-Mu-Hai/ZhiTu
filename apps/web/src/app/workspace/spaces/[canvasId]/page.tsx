@@ -1,0 +1,9 @@
+import { WebCanvas } from '@/features/growth/WebCanvas';
+
+export default async function CanvasPage({ params, searchParams }: {
+  params: Promise<{ canvasId: string }>;
+  searchParams: Promise<{ node?: string | string[] }>;
+}) {
+  const { node } = await searchParams;
+  return <WebCanvas canvasId={(await params).canvasId} focusNodeId={typeof node === 'string' ? node : undefined}/>;
+}

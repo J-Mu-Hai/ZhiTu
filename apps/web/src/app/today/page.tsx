@@ -1,2 +1,6 @@
-import { Today } from '@/features/today/Today';
-export default function Page(){return <Today/>;}
+import { redirect } from 'next/navigation';
+
+export default function Page() {
+  // Old bookmark/entry: the manual-first workspace replaced the AI workbench.
+  redirect('/workspace/home');
+}

@@ -15,13 +15,15 @@
   "dependencies": {
     "@xyflow/react": "^12.10.0",
     "lucide-react": "^0.468.0",
+    "markdown-it": "^14.3.3",
     "next": "^15.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
     "@eslint/eslintrc": "^3.3.0",
+    "@playwright/test": "^1.63.0",
+    "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -29,5 +31,7 @@
     "eslint-config-next": "^15.5.0",
     "typescript": "^5.7.0"
   },
-  "overrides": { "postcss": "^8.5.28" }
+  "overrides": {
+    "postcss": "^8.5.28"
+  }
 }

@@ -255,10 +255,10 @@ async def test_repeated_failures_are_throttled(
     登录接口没有限流就是一个密码猜测器。这里把阈值调小来验证机制本身,
     与生产阈值无关 —— 生产是 10 次/15 分钟(见 core/throttle.py)。
     """
-    from backend.api.routes import auth as auth_routes
+    from backend.services import auth_service
 
     monkeypatch.setattr(
-        auth_routes, "LOGIN_THROTTLE", FailureThrottle(limit=3, window_seconds=60)
+        auth_service, "LOGIN_THROTTLE", FailureThrottle(limit=3, window_seconds=60)
     )
     account = await make_account(email="throttle@example.com")
 
@@ -283,10 +283,10 @@ async def test_successful_login_clears_the_failure_counter(
     app_client: httpx.AsyncClient, make_account, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """打错几次之后登对,计数清零 —— 正常用户不该被自己的手误锁在门外。"""
-    from backend.api.routes import auth as auth_routes
+    from backend.services import auth_service
 
     throttle = FailureThrottle(limit=3, window_seconds=60)
-    monkeypatch.setattr(auth_routes, "LOGIN_THROTTLE", throttle)
+    monkeypatch.setattr(auth_service, "LOGIN_THROTTLE", throttle)
     account = await make_account(email="clear@example.com")
 
     for _ in range(2):

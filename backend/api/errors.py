@@ -53,19 +53,25 @@ def _field_path(location: tuple[object, ...]) -> str:
     return ".".join(parts)
 
 
-def register_exception_handlers(app: FastAPI) -> None:
+def register_exception_handlers(app: FastAPI, *, versioned: bool = False) -> None:
+    def body(request: Request, error: DomainError) -> dict:
+        response = error.to_body()
+        if versioned:
+            response["error"]["request_id"] = request.state.request_id
+        return response
+
     @app.exception_handler(DomainError)
-    async def _handle_domain_error(_request: Request, exc: DomainError) -> JSONResponse:
+    async def _handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
         headers = dict(exc.to_headers())
-        if isinstance(exc, _UNAUTHORIZED_ERRORS):
+        if not versioned and isinstance(exc, _UNAUTHORIZED_ERRORS):
             headers.update(_BEARER_CHALLENGE)
         return JSONResponse(
-            status_code=exc.http_status, content=exc.to_body(), headers=headers or None
+            status_code=exc.http_status, content=body(request, exc), headers=headers or None
         )
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(
-        _request: Request, exc: RequestValidationError
+        request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         """契约校验失败 -> 422,形状与其他错误一致。
 
@@ -77,7 +83,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             for error in exc.errors()
         ]
         error = RequestInvalid("请求内容不符合要求。", fields=fields)
-        return JSONResponse(status_code=error.http_status, content=error.to_body())
+        return JSONResponse(status_code=error.http_status, content=body(request, error))
 
     @app.exception_handler(OperationalError)
     @app.exception_handler(InterfaceError)
@@ -94,4 +100,4 @@ def register_exception_handlers(app: FastAPI) -> None:
             "数据库暂时不可用,本次操作没有保存,请稍后重试。",
             saved=None if request.method in ("GET", "HEAD") else False,
         )
-        return JSONResponse(status_code=error.http_status, content=error.to_body())
+        return JSONResponse(status_code=error.http_status, content=body(request, error))

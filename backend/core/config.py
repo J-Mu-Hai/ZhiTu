@@ -116,6 +116,28 @@ class Settings(BaseSettings):
     cors_origins: str = (
         "http://127.0.0.1:5173,http://localhost:5173,http://localhost:3000"
     )
+    # Comma-separated browser origins allowed to write through /api/v1.
+    v1_web_origins: str = ""
+    # Private local asset storage. Empty = <repo>/data/assets.
+    asset_storage_dir: str = ""
+    asset_max_bytes: int = 20 * 1024 * 1024
+    # Registration attempts per IP and 15-minute window. The acceptance stack
+    # raises this because each browser test registers its own account.
+    register_throttle_limit: int = 10
+
+    @property
+    def resolved_asset_storage_dir(self) -> Path:
+        return Path(self.asset_storage_dir) if self.asset_storage_dir else REPO_ROOT / "data" / "assets"
+
+    @property
+    def v1_web_origin_list(self) -> list[str]:
+        origins = [origin.strip() for origin in self.v1_web_origins.split(",") if origin.strip()]
+        if not origins and self.is_development:
+            return [
+                "http://localhost:3000", "http://127.0.0.1:3000",
+                "http://localhost:5173", "http://127.0.0.1:5173",
+            ]
+        return origins
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -10,6 +10,8 @@ aiosqlite>=0.20
 alembic>=1.14
 
 httpx>=0.28
+# multipart/form-data 上传(POST /api/v1/assets)。
+python-multipart>=0.0.9
 
 # 时区数据库。Linux/macOS 用系统的(/usr/share/zoneinfo),Windows 没有 —— 不带这个包,
 # `ZoneInfo("Asia/Shanghai")` 在 Windows 上会抛 ZoneInfoNotFoundError,而"今天是哪一天"

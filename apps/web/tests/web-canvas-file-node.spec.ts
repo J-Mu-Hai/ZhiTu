@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nE8AAAAASUVORK5CYII=',
+  'base64',
+);
+const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
+
+test('image and file nodes reference private assets and render on the canvas', async ({ page }) => {
+  await page.goto('/workspace/spaces');
+  await page.getByRole('button', { name: '还没有账户？注册' }).click();
+  await page.getByLabel('显示名').fill('文件节点测试');
+  await page.getByLabel('邮箱或手机号').fill(`file-node-${Date.now()}@example.com`);
+  await page.getByLabel('密码', { exact: true }).fill('FileNode88!');
+  await page.getByRole('button', { name: '创建账户' }).click();
+  await page.getByRole('link', { name: '成长空间', exact: true }).click();
+  await page.getByRole('button', { name: '新建空间' }).click();
+  await page.getByLabel('空间名称').fill('文件空间');
+  await page.getByRole('button', { name: '创建并打开' }).click();
+
+  await page.getByLabel('上传节点文件').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByText('文件节点已添加')).toBeVisible();
+  const imageCard = page.locator('[aria-label="画布节点 dot.png"]');
+  await expect(imageCard.locator('img')).toBeVisible();
+  await expect.poll(async () => imageCard.locator('img').evaluate((node) => (node as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+
+  await page.getByLabel('上传节点文件').setInputFiles({ name: 'doc.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await expect(page.getByText('文件节点已添加')).toBeVisible();
+  const fileCard = page.locator('[aria-label="画布节点 doc.pdf"]');
+  await expect(fileCard.getByText('下载文件')).toBeVisible();
+});

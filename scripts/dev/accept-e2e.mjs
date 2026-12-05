@@ -396,6 +396,10 @@ try {
     env: {
       ...process.env,
       DATABASE_URL: databaseUrl,
+      // Private uploads must stay in this run's temporary directory, never data/assets.
+      ASSET_STORAGE_DIR: join(workDir, 'assets'),
+      // Each browser test registers its own account; keep the product limit out of the run.
+      REGISTER_THROTTLE_LIMIT: '1000',
       // 没有 key 就没有真实模型调用。`rule` 让降级路径也确定,不靠 auto 的探测结果。
       LLM_API_KEY: '',
       AGENT_REASONER: reasonerMode,
@@ -418,6 +422,7 @@ try {
       APP_SECRET_KEY: 'e2e-only-not-a-secret',
       // 只放行测试前端端口。放行 5173 会让"测试其实打到了开发后端"变得可能。
       CORS_ORIGINS: `http://127.0.0.1:${webPort}`,
+      V1_WEB_ORIGINS: `http://127.0.0.1:${webPort}`,
       PYTHONUTF8: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
