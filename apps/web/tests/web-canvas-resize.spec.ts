@@ -26,6 +26,11 @@ test('canvas nodes can be resized and the board can be zoomed and reset', async 
   await page.mouse.move(handleBox!.x + 107, handleBox!.y + 57, { steps: 6 });
   await page.mouse.up();
   await expect(page.getByText('节点大小已保存')).toBeVisible();
+  await page.getByRole('button', { name: '撤销布局' }).click();
+  await expect(page.getByText('已撤销布局修改')).toBeVisible();
+  await expect.poll(async () => Math.round((await node.boundingBox())!.width)).toBe(Math.round(before!.width));
+  await page.getByRole('button', { name: '重做布局' }).click();
+  await expect(page.getByText('已重做布局修改')).toBeVisible();
 
   await page.reload();
   const after = await page.getByLabel('画布节点 节点 A').boundingBox();
@@ -39,4 +44,20 @@ test('canvas nodes can be resized and the board can be zoomed and reset', async 
   await page.getByRole('button', { name: '放大' }).click();
   await page.getByRole('button', { name: '复位视图' }).click();
   await expect(page.getByText('100%')).toBeVisible();
+
+  const viewport = page.getByLabel('画布视野');
+  const area = (await viewport.boundingBox())!;
+  await page.mouse.move(area.x + 10, area.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 250, area.y + 80, { steps: 5 });
+  await page.mouse.up();
+  expect((await node.boundingBox())!.x).toBeGreaterThan(after!.x + 200);
+  await page.getByRole('button', { name: '适配内容' }).click();
+  await expect(node).toBeInViewport();
+  await expect(page.getByRole('img', { name: '画布小地图' })).toBeVisible();
+  const centered = (await node.boundingBox())!;
+  await page.mouse.move(centered.x, centered.y);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await node.boundingBox())!.width).toBeGreaterThan(centered.width);
+  expect(Math.abs((await node.boundingBox())!.x - centered.x)).toBeLessThan(4);
 });
