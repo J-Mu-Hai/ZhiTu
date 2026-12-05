@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createTextNode, openMore } from './support/canvas';
+
 test('canvas nodes can be resized and the board can be zoomed and reset', async ({ page }) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -11,9 +13,7 @@ test('canvas nodes can be resized and the board can be zoomed and reset', async 
   await page.getByRole('button', { name: '新建空间' }).click();
   await page.getByLabel('空间名称').fill('缩放空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
-  await page.getByRole('button', { name: '添加文本节点' }).click();
-  await page.getByLabel('节点标题').fill('节点 A');
-  await page.getByRole('button', { name: '创建节点' }).click();
+  await createTextNode(page, '节点 A');
 
   const node = page.getByLabel('画布节点 节点 A');
   const before = await node.boundingBox();
@@ -26,10 +26,12 @@ test('canvas nodes can be resized and the board can be zoomed and reset', async 
   await page.mouse.move(handleBox!.x + 107, handleBox!.y + 57, { steps: 6 });
   await page.mouse.up();
   await expect(page.getByText('节点大小已保存')).toBeVisible();
-  await page.getByRole('button', { name: '撤销布局' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '撤销布局' }).click();
   await expect(page.getByText('已撤销布局修改')).toBeVisible();
   await expect.poll(async () => Math.round((await node.boundingBox())!.width)).toBe(Math.round(before!.width));
-  await page.getByRole('button', { name: '重做布局' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '重做布局' }).click();
   await expect(page.getByText('已重做布局修改')).toBeVisible();
 
   await page.reload();

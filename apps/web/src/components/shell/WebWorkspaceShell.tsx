@@ -71,8 +71,11 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const activeView = homeView ?? settings.default_home_view;
 
   const isHome = section?.slug === 'home';
+  // A canvas page needs the whole viewport: its own compact top bar replaces the
+  // shell header, and the left directory stays available.
+  const isCanvas = section?.slug === 'spaces' && pathname !== '/workspace/spaces';
 
-  return <div className={`web-workspace${section ? ` is-${section.slug}` : ''}`}>
+  return <div className={`web-workspace${section ? ` is-${section.slug}` : ''}${isCanvas ? ' is-canvas' : ''}`}>
     {!focused && <aside className={`web-workspace-sidebar${primaryClosed ? ' is-collapsed' : ''}`}>
       <div className="web-workspace-brand">
         <Link href="/workspace/home" aria-label="知途首页"><BrandMark size={26}/>{!primaryClosed && <strong>知途</strong>}</Link>
@@ -89,12 +92,12 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
       <Link className="web-workspace-settings" href="/account" aria-label="个人设置"><Settings size={18}/>{!primaryClosed && '个人设置'}</Link>
     </aside>}
     <div className="web-workspace-body">
-      <header className="web-workspace-header"><span>{section?.label ?? '工作台'}</span>
+      {!isCanvas && <header className="web-workspace-header"><span>{section?.label ?? '工作台'}</span>
         <button aria-pressed={focused} onClick={() => setFocused(!focused)}>{focused ? '退出专注模式' : '专注模式'}</button>
-      </header>
+      </header>}
       {error && <p role="alert">{error}</p>}
       <div className="web-workspace-content">
-        {panel && <aside hidden={focused} className={`web-workspace-panel${panelClosed ? ' is-collapsed' : ''}`} aria-label={panelTitles[panel]}>
+        {panel && <aside hidden={focused && !isCanvas} className={`web-workspace-panel${panelClosed ? ' is-collapsed' : ''}`} aria-label={panelTitles[panel]}>
           <div className="web-workspace-panel-header">
           {!panelClosed && <h2>{panel === 'diary' ? '我的日记' : panelTitles[panel]}</h2>}
           <button aria-label={panelClosed ? '展开页面侧栏' : '收起页面侧栏'} aria-expanded={!panelClosed}

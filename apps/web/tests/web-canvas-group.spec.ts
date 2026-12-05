@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createTextNode, groupSelection } from './support/canvas';
+
 test('selected nodes become a persistent subcanvas and can be re-entered', async ({ page }) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -12,18 +14,11 @@ test('selected nodes become a persistent subcanvas and can be re-entered', async
   await page.getByLabel('空间名称').fill('递归空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
 
-  for (const title of ['节点一', '节点二']) {
-    await page.getByRole('button', { name: '添加文本节点' }).click();
-    await page.getByLabel('节点标题').fill(title);
-    await page.getByRole('button', { name: '创建节点' }).click();
-    await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();
-  }
+  for (const title of ['节点一', '节点二']) await createTextNode(page, title);
 
   await page.getByLabel('选择 节点一').check();
   await page.getByLabel('选择 节点二').check();
-  await page.getByLabel('子空间名称').fill('研究子空间');
-  await page.getByRole('button', { name: /创建子空间/ }).click();
-  await expect(page.getByText('子空间已创建')).toBeVisible();
+  await groupSelection(page, '研究子空间');
   await expect(page.getByLabel('画布节点 研究子空间')).toBeVisible();
 
   await page.reload();

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createTextNode, groupSelection } from './support/canvas';
+
 test('nodes can move back to the parent canvas and a subspace can be ungrouped', async ({ page }) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -12,14 +14,9 @@ test('nodes can move back to the parent canvas and a subspace can be ungrouped',
   await page.getByLabel('空间名称').fill('移动空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
 
-  await page.getByRole('button', { name: '添加文本节点' }).click();
-  await page.getByLabel('节点标题').fill('节点 A');
-  await page.getByRole('button', { name: '创建节点' }).click();
-  await expect(page.getByRole('button', { name: '节点 A', exact: true })).toBeVisible();
+  await createTextNode(page, '节点 A');
   await page.getByLabel('选择 节点 A').check();
-  await page.getByLabel('子空间名称').fill('研究子空间');
-  await page.getByRole('button', { name: /创建子空间/ }).click();
-  await expect(page.getByText('子空间已创建')).toBeVisible();
+  await groupSelection(page, '研究子空间');
 
   await page.getByRole('link', { name: '进入子空间' }).first().click();
   await page.getByLabel('选择 节点 A').check();

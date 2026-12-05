@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createTextNode } from './support/canvas';
+
 test('dragging a canvas node persists its geometry and still opens the editor', async ({ page }) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -11,9 +13,7 @@ test('dragging a canvas node persists its geometry and still opens the editor', 
   await page.getByRole('button', { name: '新建空间' }).click();
   await page.getByLabel('空间名称').fill('拖拽空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
-  await page.getByRole('button', { name: '添加文本节点' }).click();
-  await page.getByLabel('节点标题').fill('拖拽节点');
-  await page.getByRole('button', { name: '创建节点' }).click();
+  await createTextNode(page, '拖拽节点');
 
   const card = page.locator('[aria-label="画布节点 拖拽节点"]');
   await expect(card).toBeVisible();
@@ -33,6 +33,6 @@ test('dragging a canvas node persists its geometry and still opens the editor', 
   expect(after!.x - before!.x).toBeGreaterThan(60);
   expect(after!.y - before!.y).toBeGreaterThan(40);
 
-  await persisted.click();
+  await persisted.dblclick();
   await expect(page.getByLabel('文本内容')).toBeVisible();
 });

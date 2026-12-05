@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createTextNode } from './support/canvas';
+
 test('space text and the same plan survive navigation to both timelines', async ({ page }, testInfo) => {
   await page.goto('/workspace');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -12,14 +14,12 @@ test('space text and the same plan survive navigation to both timelines', async 
   await page.getByRole('button', { name: '新建空间' }).click();
   await page.getByLabel('空间名称').fill('研究项目');
   await page.getByRole('button', { name: '创建并打开' }).click();
-  await page.getByRole('button', { name: '添加文本节点' }).click();
-  await page.getByLabel('节点标题').fill('准备清单');
-  await page.getByRole('button', { name: '创建节点' }).click();
+  await createTextNode(page, '准备清单');
   await page.getByLabel('文本内容').fill('在周五前收集资料');
   await page.getByRole('button', { name: '保存文本' }).click();
   await expect(page.getByText('文本节点已保存')).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: '准备清单' }).click();
+  await page.getByRole('button', { name: '准备清单', exact: true }).click();
   await expect(page.getByLabel('文本内容')).toHaveValue('在周五前收集资料');
   await page.screenshot({ path: testInfo.outputPath('canvas-desktop.png'), fullPage: true });
   const canvas = page.url();

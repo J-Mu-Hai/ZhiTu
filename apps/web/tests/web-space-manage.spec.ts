@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createTextNode } from './support/canvas';
+
 test('spaces can be archived, restored and deleted only when empty', async ({ page }) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -36,9 +38,7 @@ test('spaces can be archived, restored and deleted only when empty', async ({ pa
 
   await createSpace('非空空间');
   await page.getByRole('link', { name: '非空空间', exact: true }).click();
-  await page.getByRole('button', { name: '添加文本节点' }).click();
-  await page.getByLabel('节点标题').fill('保留节点');
-  await page.getByRole('button', { name: '创建节点' }).click();
+  await createTextNode(page, '保留节点');
   await expect(page.getByRole('button', { name: '保留节点', exact: true })).toBeVisible();
   await page.getByRole('link', { name: '返回成长空间' }).click();
   const nonEmpty = spaceList.getByRole('listitem').filter({ hasText: '非空空间' });

@@ -344,3 +344,122 @@
 .web-canvas-image-preview { position: fixed; inset: 8vh 0 auto; z-index: 25; max-width: 92vw; border: 1px solid #cddae2; border-radius: 10px; box-shadow: 0 0 0 100vmax #18263580; }
 .web-canvas-image-preview img { display: block; max-width: 85vw; max-height: 72vh; object-fit: contain; }
 .web-canvas-edges g[data-remote="true"] line { stroke-dasharray: 6 4; }
+
+/* GC-06/GC-07: canvas-first layout and direct mouse interaction. */
+.web-workspace.is-canvas { height: 100dvh; overflow: hidden; }
+.web-workspace.is-canvas .web-workspace-content { min-height: 0; }
+.web-workspace.is-canvas .web-workspace-main { padding: 0; display: flex; flex-direction: column; min-height: 0; }
+.web-workspace.is-canvas .web-workspace-panel { min-height: 0; overflow-y: auto; }
+.web-workspace.is-canvas .web-workspace-panel:not(.is-collapsed) { width: clamp(196px, 17vw, 248px); }
+.web-workspace.is-canvas .web-workspace-panel-content { margin-top: 12px; }
+/* globals.css turns every hovered button white for dark surfaces; canvas buttons are light. */
+.web-workspace.is-canvas button:hover:not(:disabled) { color: inherit; }
+
+.web-canvas-page { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #fff; color: #26374a; }
+.web-canvas-topbar { display: flex; align-items: center; gap: 14px; flex: none; min-height: 52px; padding: 0 16px; border-bottom: 1px solid #e5e9ed; background: #fff; z-index: 3; }
+.web-canvas-breadcrumb { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 13px; color: #5b7080; overflow: hidden; }
+.web-canvas-breadcrumb a { color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+.web-canvas-breadcrumb a:hover { text-decoration: underline; }
+.web-canvas-crumb { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.web-canvas-crumb > span[aria-hidden="true"] { color: #b6c2cb; }
+.web-canvas-crumb-current { color: #1f3242; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.web-canvas-up { flex: none; margin-left: 6px; padding: 3px 9px; border: 1px solid #dce6ec; border-radius: 999px; color: #4d6678; }
+.web-canvas-views { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #f1f4f6; flex: none; }
+.web-canvas-views button { border: 0; border-radius: 999px; padding: 5px 13px; background: transparent; color: #5d7283; font-size: 13px; }
+.web-canvas-views button[aria-pressed="true"] { background: #fff; color: #1f3242; box-shadow: 0 1px 3px #20374a1f; font-weight: 650; }
+.web-canvas-collaboration { flex: none; color: #4a6274; font-size: 13px; text-decoration: none; }
+.web-canvas-page-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.web-canvas-toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 30; margin: 0; padding: 8px 16px; border-radius: 999px; background: #20374ae8; color: #fff; font-size: 13px; box-shadow: 0 8px 24px #20374a33; pointer-events: none; }
+.web-canvas-toast.is-error { background: #8a3b3be8; }
+.web-canvas-loading { padding: 32px; color: #5d7283; }
+.web-canvas-plans { flex: 1; min-height: 0; overflow-y: auto; padding: 18px clamp(16px, 2vw, 28px) 48px; }
+
+.web-canvas-stage { position: relative; flex: 1; min-height: 0; }
+.web-canvas-page .web-canvas-viewport { position: absolute; inset: 0; height: auto; max-height: none; overflow: hidden; border: 0; border-radius: 0; background-color: #fbfcfd; background-image: radial-gradient(#d3dde5 1px, transparent 1px); cursor: grab; touch-action: none; }
+.web-canvas-page .web-canvas-viewport:active { cursor: grabbing; }
+.web-canvas-page .web-canvas-viewport[data-selecting="true"] { cursor: crosshair; }
+.web-canvas-page .web-canvas-board { position: absolute; inset: 0; min-height: 0; margin: 0; border: 0; background: none; overflow: visible; transform-origin: 0 0; }
+.web-canvas-empty-hint { position: absolute; inset: auto 24px 84px; margin: 0; text-align: center; color: #92a3b0; font-size: 13px; pointer-events: none; }
+
+.web-canvas-tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; border: 1px solid #dce6ec; border-radius: 12px; background: #fffffff2; box-shadow: 0 8px 26px #20374a1f; z-index: 6; white-space: nowrap; }
+.web-canvas-tools > button, .web-canvas-more > button { border-color: transparent; padding: 5px 10px; font-size: 13px; }
+.web-canvas-tools > button[aria-pressed="true"] { background: #e7eef3; }
+.web-canvas-tools .web-canvas-new { font-weight: 650; color: #1f5b86; }
+.web-canvas-more { position: relative; }
+.web-canvas-more-menu { position: absolute; left: 0; bottom: calc(100% + 10px); min-width: 176px; display: grid; gap: 2px; padding: 5px; border: 1px solid #dce6ec; border-radius: 10px; background: #fff; box-shadow: 0 14px 36px #20374a2b; }
+.web-canvas-more-menu button { border: 0; background: transparent; border-radius: 7px; padding: 7px 10px; text-align: left; font-size: 13px; }
+.web-canvas-more-menu button:hover { background: #eef3f6; }
+
+.web-canvas-page .web-canvas-zoom { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 2px; padding: 4px 6px; margin: 0; border: 1px solid #dce6ec; border-radius: 10px; background: #fffffff2; box-shadow: 0 6px 18px #20374a1a; z-index: 6; }
+.web-canvas-page .web-canvas-zoom button { border-color: transparent; padding: 4px 7px; font-size: 12px; }
+.web-canvas-page .web-canvas-zoom span { min-width: 42px; text-align: center; font-size: 12px; color: #5d7283; }
+.web-canvas-page .web-canvas-minimap { position: absolute; right: 16px; bottom: 64px; z-index: 6; width: 150px; height: 90px; margin: 0; background: #fffffff5; box-shadow: 0 6px 20px #20374a1f; border: 1px solid #d9e2e9; border-radius: 9px; cursor: crosshair; }
+
+.web-canvas-selection-bar { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 6px 8px; border-radius: 999px; background: #1f3242; color: #fff; box-shadow: 0 10px 30px #101d2940; z-index: 7; white-space: nowrap; max-width: calc(100% - 32px); overflow-x: auto; }
+.web-canvas-selection-bar span { padding-inline: 6px; font-size: 12px; color: #dbe6ee; }
+.web-canvas-selection-bar button { border-color: transparent; background: #334c5f; color: #fff; padding: 4px 9px; font-size: 12px; }
+.web-canvas-selection-bar button:hover { background: #42607a; }
+
+.web-canvas-page .web-canvas-edges { pointer-events: none; }
+.web-canvas-page .web-canvas-edges g { pointer-events: none; }
+.web-canvas-page .web-canvas-edges .web-canvas-edge-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+.web-canvas-page .web-canvas-edges .web-canvas-edge-line { stroke: #8aa2b2; stroke-width: 1.6; pointer-events: none; }
+.web-canvas-page .web-canvas-edges text { fill: #4a6274; font-size: 12px; paint-order: stroke; stroke: #fff; stroke-width: 3px; pointer-events: none; }
+.web-canvas-page .web-canvas-edges g[data-remote="true"] .web-canvas-edge-line { stroke-dasharray: 6 4; }
+.web-canvas-connect-draft { stroke: #4f82a8; stroke-width: 2; stroke-dasharray: 6 4; fill: none; pointer-events: none; }
+.web-canvas-edge:hover .web-canvas-edge-line { stroke: #4f82a8; }
+
+.web-canvas-node .web-canvas-connect { position: absolute; right: 5px; top: 50%; width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 2px solid #7c9db5; background: #fff; transform: translateY(-50%); cursor: crosshair; z-index: 3; opacity: .35; }
+.web-canvas-node:hover .web-canvas-connect, .web-canvas-node[data-selected="true"] .web-canvas-connect { opacity: 1; }
+
+.web-canvas-menu { position: fixed; z-index: 44; min-width: 190px; display: grid; gap: 2px; padding: 5px; border: 1px solid #dce6ec; border-radius: 10px; background: #fff; box-shadow: 0 14px 40px #20374a2e; }
+.web-canvas-menu button { border: 0; background: transparent; border-radius: 7px; padding: 7px 10px; text-align: left; font-size: 13px; }
+.web-canvas-menu button:hover { background: #eef3f6; }
+.web-canvas-menu button:disabled { opacity: .45; }
+.web-canvas-create { position: fixed; z-index: 45; width: 246px; display: grid; gap: 9px; padding: 12px; border: 1px solid #dce6ec; border-radius: 11px; background: #fff; box-shadow: 0 18px 48px #20374a2e; }
+.web-canvas-create strong { font-size: 13px; }
+.web-canvas-create label { display: grid; gap: 4px; font-size: 12px; color: #5d7283; }
+.web-canvas-create input, .web-canvas-create select { padding: 6px 7px; border: 1px solid #dce6ec; border-radius: 7px; background: #fff; color: #26374a; }
+.web-canvas-create > div { display: flex; justify-content: flex-end; gap: 6px; }
+.web-canvas-create button { padding: 5px 10px; }
+
+.web-canvas-edge-editor { position: fixed; z-index: 46; width: 276px; display: grid; gap: 8px; padding: 12px; border: 1px solid #dce6ec; border-radius: 11px; background: #fff; box-shadow: 0 18px 48px #20374a2e; }
+.web-canvas-edge-editor strong { font-size: 13px; }
+.web-canvas-edge-editor label { display: grid; gap: 3px; font-size: 12px; color: #5d7283; }
+.web-canvas-edge-editor input, .web-canvas-edge-editor select { padding: 5px 6px; border: 1px solid #dce6ec; border-radius: 7px; background: #fff; color: #26374a; }
+.web-canvas-edge-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.web-canvas-edge-editor-actions button { padding: 5px 9px; font-size: 12px; }
+.web-canvas-remote { margin: 0; font-size: 12px; color: #5d7283; }
+
+.web-canvas-inspector { position: absolute; top: 12px; right: 12px; z-index: 8; width: min(370px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; display: grid; gap: 10px; padding: 14px; border: 1px solid #dce6ec; border-radius: 12px; background: #fffffff7; box-shadow: 0 20px 54px #20374a29; }
+.web-canvas-inspector header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.web-canvas-inspector h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.web-canvas-inspector header button { border-color: transparent; padding: 2px 8px; font-size: 18px; line-height: 1; }
+.web-canvas-inspector form { display: grid; gap: 9px; margin: 0; }
+.web-canvas-inspector label { display: grid; gap: 4px; font-size: 12px; color: #5d7283; }
+.web-canvas-inspector textarea { min-height: 190px; resize: vertical; padding: 8px; border: 1px solid #dce6ec; border-radius: 8px; font: inherit; line-height: 1.55; background: #fff; color: #26374a; }
+.web-canvas-inspector input:not([type="file"]) { padding: 6px 7px; border: 1px solid #dce6ec; border-radius: 7px; }
+.web-canvas-inspector .web-canvas-markdown { max-height: 40vh; overflow: auto; }
+.web-canvas-inspector-body { display: grid; gap: 8px; }
+.web-canvas-inspector-body img { max-width: 100%; border-radius: 8px; }
+.web-canvas-inspector > button { justify-self: start; border-color: transparent; padding-inline: 0; }
+.web-canvas-inspector .web-canvas-node-actions button { font-size: 12px; }
+
+.web-canvas-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #18263566; }
+.web-canvas-modal-panel { width: min(420px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 18px; border-radius: 12px; background: #fff; box-shadow: 0 28px 70px #101d29; }
+.web-canvas-modal-panel h2 { margin: 0; font-size: 16px; }
+.web-canvas-modal-panel p { margin: 0; color: #5d7283; font-size: 13px; }
+.web-canvas-modal-panel label { display: grid; gap: 4px; font-size: 12px; color: #5d7283; }
+.web-canvas-modal-panel input:not([type="file"]), .web-canvas-modal-panel select { padding: 7px; border: 1px solid #dce6ec; border-radius: 7px; background: #fff; color: #26374a; }
+.web-canvas-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 900px) {
+  .web-canvas-topbar { flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+  .web-canvas-breadcrumb { flex-basis: 100%; }
+  .web-canvas-views { margin-left: 0; }
+  .web-canvas-collaboration { margin-left: auto; }
+  .web-canvas-selection-bar { white-space: normal; flex-wrap: wrap; justify-content: center; width: calc(100% - 32px); border-radius: 14px; }
+  .web-canvas-tools { left: 12px; right: 12px; transform: none; justify-content: center; }
+  .web-canvas-page .web-canvas-zoom { bottom: 70px; }
+  .web-canvas-page .web-canvas-minimap { display: none; }
+}

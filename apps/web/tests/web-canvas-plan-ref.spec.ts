@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createPlanRefNode } from './support/canvas';
+
 test('a canvas plan reference opens the live plan and protects it from deletion', async ({ page }) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -19,9 +21,7 @@ test('a canvas plan reference opens the live plan and protects it from deletion'
   await expect(page.getByText('计划已创建')).toBeVisible();
 
   await page.getByRole('button', { name: '画布', exact: true }).click();
-  await page.getByLabel('引用计划').selectOption({ label: '被引用计划' });
-  await page.getByRole('button', { name: '添加计划引用' }).click();
-  await expect(page.getByText('计划引用已添加')).toBeVisible();
+  await createPlanRefNode(page, '被引用计划');
   await expect(page.getByText('计划引用 · 待执行')).toBeVisible();
 
   await page.getByLabel('画布节点 被引用计划').click();
@@ -41,8 +41,10 @@ test('a canvas plan reference opens the live plan and protects it from deletion'
   await expect(page.locator('p[role="alert"]')).toContainText('画布引用');
 
   await page.getByRole('button', { name: '画布', exact: true }).click();
-  await page.getByRole('button', { name: '删除引用' }).click();
-  await expect(page.getByText('节点已删除')).toBeVisible();
+  await page.getByLabel('画布节点 被引用计划').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '删除' }).click();
+  await page.getByRole('button', { name: '确认删除所选' }).click();
+  await expect(page.getByText('选中节点已删除')).toBeVisible();
   await expect(page.getByText('计划引用 · 进行中')).toHaveCount(0);
 
   await page.getByRole('button', { name: '计划', exact: true }).click();

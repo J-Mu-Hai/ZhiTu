@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { createSubspaceNode, createTextNode, openMore } from './support/canvas';
+
 test('an empty subspace accepts content and the root directory locates and manages it', async ({ page }, testInfo) => {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
@@ -11,17 +13,13 @@ test('an empty subspace accepts content and the root directory locates and manag
   await page.getByRole('button', { name: '新建空间' }).click();
   await page.getByLabel('空间名称').fill('研究空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
-  await page.getByRole('button', { name: '添加空白子空间' }).click();
-  await page.getByLabel('节点标题').fill('参考资料');
-  await page.getByRole('button', { name: '创建空白子空间' }).click();
-  await expect(page.getByText('空白子空间已创建')).toBeVisible();
+  await createSubspaceNode(page, '参考资料');
   await page.getByRole('link', { name: '进入子空间' }).click();
-  await page.getByRole('button', { name: '添加文本节点' }).click();
-  await page.getByLabel('节点标题').fill('研究笔记');
-  await page.getByRole('button', { name: '创建节点' }).click();
+  await createTextNode(page, '研究笔记');
   await page.getByLabel('文本内容').fill('## 摘要\n\n- 资料一\n- 资料二');
   await expect(page.getByText('文本节点已保存')).toBeVisible();
   await page.getByRole('link', { name: '返回上级画布' }).click();
+  await expect(page.getByLabel('画布节点 参考资料')).toBeVisible();
 
   const directory = page.getByRole('complementary', { name: '空间目录' });
   await directory.getByLabel('搜索空间内容').fill('研究笔记');
@@ -29,15 +27,19 @@ test('an empty subspace accepts content and the root directory locates and manag
   const note = page.getByLabel('画布节点 研究笔记');
   await expect(note).toHaveAttribute('data-located', 'true');
   await expect(note.getByRole('heading', { name: '摘要' })).toBeVisible();
+  await directory.getByLabel('搜索空间内容').fill('');
   await page.getByRole('button', { name: '重命名节点' }).click();
   await page.getByLabel('节点新名称').fill('来源笔记');
   await page.getByRole('button', { name: '保存名称' }).click();
   await expect(directory.getByRole('button', { name: '来源笔记' })).toBeVisible();
-  await page.getByRole('button', { name: '复制节点' }).click();
-  await page.getByRole('button', { name: '粘贴节点' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '复制节点' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '粘贴节点' }).click();
   await expect(page.getByLabel('画布节点 来源笔记 副本')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('canvas-directory.png') });
   await page.getByRole('link', { name: '返回上级画布' }).click();
+  await expect(page.getByLabel('画布节点 参考资料')).toBeVisible();
   await directory.getByLabel('搜索空间内容').fill('');
   await directory.getByRole('checkbox', { name: '选择 参考资料' }).check();
   await page.getByRole('button', { name: '删除所选' }).click();
