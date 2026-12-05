@@ -70,7 +70,9 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const primaryClosed = settings.primary_nav_collapsed;
   const activeView = homeView ?? settings.default_home_view;
 
-  return <div className="web-workspace">
+  const isHome = section?.slug === 'home';
+
+  return <div className={`web-workspace${section ? ` is-${section.slug}` : ''}`}>
     {!focused && <aside className={`web-workspace-sidebar${primaryClosed ? ' is-collapsed' : ''}`}>
       <div className="web-workspace-brand">
         <Link href="/workspace/home" aria-label="知途首页"><BrandMark size={26}/>{!primaryClosed && <strong>知途</strong>}</Link>
@@ -94,7 +96,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
       <div className="web-workspace-content">
         {panel && <aside hidden={focused} className={`web-workspace-panel${panelClosed ? ' is-collapsed' : ''}`} aria-label={panelTitles[panel]}>
           <div className="web-workspace-panel-header">
-          {!panelClosed && <h2>{panelTitles[panel]}</h2>}
+          {!panelClosed && <h2>{panel === 'diary' ? '我的日记' : panelTitles[panel]}</h2>}
           <button aria-label={panelClosed ? '展开页面侧栏' : '收起页面侧栏'} aria-expanded={!panelClosed}
             disabled={pending} onClick={() => void save({
               secondary_nav_collapsed: { [panel]: !panelClosed },
@@ -103,12 +105,19 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
           <div ref={setSidebar} hidden={panelClosed} className="web-workspace-panel-content web-journal"/>
         </aside>}
         <main className="web-workspace-main">
-          {section?.slug === 'home' && <div className="web-workspace-views" aria-label="计划视图">
-            {homeViews.map(([value, label]) => <button key={value} aria-pressed={value === activeView}
-              onClick={() => setHomeView(value)}>{label}</button>)}
-          </div>}
-          <WorkspaceSidebarTarget.Provider value={panel ? sidebar : null}>
-            {section?.slug === 'home' ? <WebPlans view={activeView} timezone={settings.timezone}/> : children}
+          <WorkspaceSidebarTarget.Provider value={panel ? {
+            target: sidebar,
+            reveal: () => {
+              setFocused(false);
+              if (panelClosed) void save({ secondary_nav_collapsed: { [panel]: false } });
+            },
+          } : null}>
+            {isHome ? <WebPlans view={activeView} timezone={settings.timezone} homeViews={
+              <div className="web-workspace-views" aria-label="计划视图">
+                {homeViews.map(([value, label]) => <button key={value} aria-pressed={value === activeView}
+                  onClick={() => setHomeView(value)}>{label}</button>)}
+              </div>
+            }/> : children}
           </WorkspaceSidebarTarget.Provider>
         </main>
       </div>

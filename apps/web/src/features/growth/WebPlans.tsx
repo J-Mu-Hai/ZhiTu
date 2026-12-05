@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { v1Fetch, webAuth } from '@/lib/v1-api';
 import type {
   PlanEntry, PlanRelationEntry, PlanTreeItem, PlanWrite,
@@ -97,8 +98,8 @@ function planBody(form: FormData, includeStatus: boolean): PlanWrite {
   };
 }
 
-export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusPlanId }: {
-  workspaceId?: string; view: View; timezone?: string; focusPlanId?: string | null;
+export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusPlanId, homeViews }: {
+  workspaceId?: string; view: View; timezone?: string; focusPlanId?: string | null; homeViews?: ReactNode;
 }) {
   const [anchor, setAnchor] = useState(() => todayIn(timezone));
   const [timelineMonths, setTimelineMonths] = useState(3);
@@ -431,17 +432,31 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     </fieldset>}
   </form> : null;
 
+  const createButton = view !== 'timeline' && <button type="button" disabled={busy}
+    className="web-plan-create" aria-label={creating ? '取消创建' : '新建计划'} onClick={() => {
+      setEditing(null); setConfirmDelete(false); setCreating(!creating);
+    }}>
+    {homeViews ? (creating ? <X size={22}/> : <Plus size={22}/>) : (creating ? '取消创建' : '新建计划')}
+  </button>;
+  const sectionTitle = { day: '每日计划', week: '每周计划', month: '每月计划', timeline: '总体时间线', unscheduled: '未排期计划', list: '计划' }[view];
+
   return <section className="web-workspace-module web-journal">
-    <h1>{view === 'timeline' ? '时间线' : '计划'}</h1>
+    <div className="web-plan-heading">
+      <h1>{homeViews ? '我的计划' : view === 'timeline' ? '时间线' : '计划'}</h1>
+      {homeViews && createButton}
+    </div>
+    {homeViews}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {range && <>
-      <p>{range[0]} — {range[1]}</p>
+      {!homeViews && <p>{range[0]} — {range[1]}</p>}
       {(view === 'day' || view === 'week' || view === 'month' || view === 'timeline') &&
         <div className="web-plan-nav">
-          <button disabled={busy} onClick={() => moveAnchor(-1)}>上一段</button>
-          <button disabled={busy} onClick={() => setAnchor(todayIn(timezone))}>回到今天</button>
-          <button disabled={busy} onClick={() => moveAnchor(1)}>下一段</button>
+          <button aria-label="上一段" disabled={busy} onClick={() => moveAnchor(-1)}>{homeViews ? <ChevronLeft/> : '上一段'}</button>
+          {homeViews && <span className="web-plan-period">{view === 'day' && anchor === todayIn(timezone)
+            ? '今日' : range[0] === range[1] ? range[0] : `${range[0]} — ${range[1]}`}</span>}
+          <button aria-label="下一段" disabled={busy} onClick={() => moveAnchor(1)}>{homeViews ? <ChevronRight/> : '下一段'}</button>
+          <button aria-label="回到今天" disabled={busy} onClick={() => setAnchor(todayIn(timezone))}>{homeViews ? '返回当前' : '回到今天'}</button>
           {view === 'timeline' && <span className="web-plan-scale" aria-label="时间尺度">
             {[3, 6, 12].map((months) => <button key={months} aria-pressed={timelineMonths === months}
               disabled={busy} onClick={() => setTimelineMonths(months)}>
@@ -450,12 +465,9 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
           </span>}
         </div>}
     </>}
-    {view !== 'timeline' && <button disabled={busy} onClick={() => {
-      setEditing(null); setConfirmDelete(false); setCreating(!creating);
-    }}>
-      {creating ? '取消创建' : '新建计划'}
-    </button>}
+    {!homeViews && createButton}
     {form}
+    {homeViews && view !== 'timeline' && <h2 className="web-plan-section-title">{sectionTitle}</h2>}
     {ready && !visible.length && <p>暂无计划</p>}
     {!ready && !error && <p role="status">正在读取计划…</p>}
     {view === 'timeline' && range && <div className="web-timeline-axis" aria-label="时间刻度">
@@ -504,18 +516,26 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
             const plan = item.plan;
             return <li key={plan.id} className={item.matches_filter ? undefined : 'is-context'}
               style={{ paddingLeft: depth * 18 }}>
-              <button disabled={busy} onClick={() => {
+              {homeViews && <button type="button" className="web-plan-completion" disabled={busy}
+                aria-label={plan.status === 'completed' ? '重新打开' : '标记完成'}
+                onClick={() => changeStatus(plan, plan.status === 'completed' ? 'pending' : 'completed')}>
+                {plan.status === 'completed' && <Check size={14}/>}
+              </button>}
+              <div className="web-plan-summary">
+              <button className="web-plan-title" disabled={busy} onClick={() => {
                 setCreating(false); setConfirmDelete(false); setEditing(plan); setNotice('');
               }}>{plan.title}</button>
               <span className={`web-plan-status is-${plan.status}`}>{STATUS_LABEL[plan.status]}</span>
-              <span className="web-plan-status">{PRIORITY_LABEL[plan.priority]}</span>
+              {!homeViews && <span className="web-plan-status">{PRIORITY_LABEL[plan.priority]}</span>}
               {!item.matches_filter && <span className="web-plan-context">层级</span>}
               {!!plan.blocked_by.length && <span className="web-plan-blocked">前置未完成</span>}
-              <span>{[plan.start_date, plan.end_date].filter(Boolean).join(' — ')
+              {homeViews && plan.description && <small>{plan.description}</small>}
+              </div>
+              <span className="web-plan-date">{[plan.start_date, plan.end_date].filter(Boolean).join(' — ')
                 || (plan.deadline ? `截止 ${plan.deadline}` : '未排期')}</span>
-              {plan.status !== 'completed'
+              {!homeViews && (plan.status !== 'completed'
                 ? <button type="button" disabled={busy} onClick={() => changeStatus(plan, 'completed')}>标记完成</button>
-                : <button type="button" disabled={busy} onClick={() => changeStatus(plan, 'pending')}>重新打开</button>}
+                : <button type="button" disabled={busy} onClick={() => changeStatus(plan, 'pending')}>重新打开</button>)}
             </li>;
           })}
       </ol>}

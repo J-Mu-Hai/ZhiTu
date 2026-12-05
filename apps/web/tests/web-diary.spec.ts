@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('a Markdown diary can be created, restored, edited and deleted', async ({ page }) => {
+test('a diary uses live heading shortcuts and can be restored, edited and deleted', async ({ page }, testInfo) => {
   await page.goto('/workspace/journal');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
   await page.getByLabel('显示名').fill('日记测试');
@@ -11,12 +11,22 @@ test('a Markdown diary can be created, restored, edited and deleted', async ({ p
   await page.getByRole('button', { name: '新建日记' }).click();
   await page.getByLabel('标题', { exact: true }).fill('第一篇日记');
   await page.getByLabel('日期', { exact: true }).fill('2026-12-03');
-  await page.getByLabel('Markdown 正文').fill('## 今天\n开始记录。');
+  const body = page.getByRole('textbox', { name: '正文', exact: true });
+  await body.pressSequentially('## ');
+  await page.keyboard.insertText('今天');
+  await expect(body.getByRole('heading', { name: '今天', level: 2 })).toBeVisible();
+  await expect(body).not.toContainText('##');
+  await body.press('Enter');
+  await page.keyboard.insertText('开始记录。');
+  await expect(body.getByRole('heading', { name: '今天', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('journal-edit.png') });
   await page.getByRole('button', { name: '保存日记' }).click();
   await expect(page.getByText('日记已保存')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: '第一篇日记 · 2026-12-03' }).click();
-  await expect(page.getByLabel('Markdown 正文')).toHaveValue('## 今天\n开始记录。');
+  await expect(page.getByLabel('日记预览').getByRole('heading', { name: '今天', level: 2 })).toBeVisible();
+  await page.getByRole('button', { name: '编辑正文' }).click();
+  await expect(page.getByRole('textbox', { name: '正文', exact: true })).toContainText('开始记录。');
   await page.getByLabel('标题', { exact: true }).fill('更新后的日记');
   await page.getByRole('button', { name: '保存日记' }).click();
   await expect(page.getByRole('button', { name: '更新后的日记 · 2026-12-03' })).toBeVisible();

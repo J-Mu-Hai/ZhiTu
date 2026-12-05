@@ -10,7 +10,7 @@ function shanghaiDate(offsetDays = 0): string {
   return date.toISOString().slice(0, 10);
 }
 
-test('plan detail edits, version-protected delete and server date filters', async ({ page }) => {
+test('plan detail edits, version-protected delete and server date filters', async ({ page }, testInfo) => {
   const today = shanghaiDate();
   const tomorrow = shanghaiDate(1);
   await page.goto('/workspace/home');
@@ -29,6 +29,8 @@ test('plan detail edits, version-protected delete and server date filters', asyn
   await expect(page.getByText('计划已创建')).toBeVisible();
   const dayList = page.getByRole('list', { name: '计划列表' });
   await expect(dayList.getByText('今日计划')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '我的计划' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('home-desktop.png'), fullPage: true });
 
   await page.getByRole('button', { name: '新建计划' }).click();
   await page.getByLabel('计划标题').fill('未排期计划');

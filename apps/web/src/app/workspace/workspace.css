@@ -186,3 +186,132 @@
   .web-workspace-panel-content { max-height: 35vh; overflow-y: auto; }
   .web-timeline-axis time:nth-child(even) { display: none; }
 }
+
+/* The home page keeps its controls next to the plan list. */
+.web-workspace-sidebar { background: #f1f1f1; border-color: #eee; }
+.web-workspace-sidebar nav { gap: 12px; }
+.web-workspace-sidebar nav a { min-height: 40px; font-size: 16px; }
+.web-workspace-sidebar nav svg, .web-workspace-settings svg { flex: none; color: #595959; }
+.web-workspace-sidebar a[aria-current="page"] { background: #e7e7e7; color: #111; }
+.web-workspace-brand button { border: 0; background: transparent; }
+.web-workspace-brand strong { font-size: 23px; line-height: 1.2; }
+.web-workspace.is-home { color: #171717; }
+.web-workspace.is-home .web-workspace-main { padding: clamp(14px, 2vw, 32px); }
+.web-workspace:is(.is-home, .is-journal) .web-workspace-header { order: 1; justify-content: flex-end; border: 0; }
+.web-workspace:is(.is-home, .is-journal) .web-workspace-header span { display: none; }
+.web-workspace:is(.is-home, .is-journal) .web-workspace-header button { border-color: transparent; color: #595959; }
+.web-plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.web-workspace.is-home .web-plan-heading h1 { font-size: clamp(24px, 3vw, 38px); margin: 0 0 18px; }
+.web-workspace.is-home .web-plan-create { align-self: start; border-color: transparent; }
+.web-workspace.is-home .web-workspace-views { border-bottom: 1px solid #dedede; padding-bottom: 22px; margin-bottom: 14px; }
+.web-workspace.is-home .web-workspace-views button { padding: 6px 14px; border: 0; border-radius: 999px; background: transparent; color: #606060; }
+.web-workspace.is-home .web-workspace-views button[aria-pressed="true"] { background: #eee; color: #171717; }
+.web-workspace.is-home .web-plan-nav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; justify-items: center; align-items: center; }
+.web-workspace.is-home .web-plan-nav button { border-color: transparent; color: #555; }
+.web-workspace.is-home .web-plan-nav button[aria-label="回到今天"] { border-color: #d8d8d8; border-radius: 999px; }
+.web-workspace.is-home .web-plan-scale { grid-column: 1 / -1; }
+.web-plan-period { text-align: center; overflow-wrap: anywhere; }
+.web-plan-section-title { margin: 16px 0 8px; }
+.web-workspace.is-home .web-plan-list { gap: 0; margin: 0; }
+.web-workspace.is-home .web-plan-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; border-bottom: 1px solid #eee; padding-block: 14px; }
+.web-workspace.is-home .web-plan-completion { display: grid; place-items: center; width: 19px; height: 19px; margin-inline: 3px; border: 1px solid #666; border-radius: 4px; padding: 0; }
+.web-plan-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-width: 0; }
+.web-plan-summary small { flex-basis: 100%; color: #606060; overflow-wrap: anywhere; }
+.web-workspace.is-home .web-plan-title { border: 0; background: transparent; color: #171717; padding: 0; text-align: left; overflow-wrap: anywhere; min-width: 0; font-size: 1.05rem; }
+.web-workspace.is-home .web-plan-title:hover { text-decoration: underline; }
+.web-workspace.is-home .web-plan-date { color: #606060; font-size: .875rem; }
+@media (max-width: 640px) {
+  .web-workspace.is-home .web-plan-list li { grid-template-columns: auto minmax(0, 1fr); }
+  .web-workspace.is-home .web-plan-date { grid-column: 2; }
+  .web-workspace.is-home .web-plan-nav { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .web-workspace.is-home .web-plan-nav button[aria-label="回到今天"] { grid-column: 1 / -1; }
+}
+
+.web-diary-views { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #e5e5e5; padding-bottom: 14px; margin-bottom: 14px; }
+.web-diary-views button { border: 0; border-radius: 999px; background: transparent; color: #595959; }
+.web-diary-views button[aria-pressed="true"] { background: #eee; color: #171717; }
+.web-diary-toolbar[hidden] { display: none; }
+.web-diary-reading-bar { display: flex; align-items: center; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid #dedede; color: #595959; }
+.web-diary-reading-bar span { margin-right: auto; }
+.web-diary-reading-bar button { border-color: transparent; color: inherit; }
+.web-diary-reading h1 { font-size: clamp(24px, 3vw, 36px); color: #171717; margin: 22px 0 0; overflow-wrap: anywhere; }
+.web-diary-editor:has(.web-diary-preview) { margin-block-start: 0; }
+.web-workspace.is-journal .web-workspace-panel-header h2 { font-size: 20px; }
+.web-diary-editor .web-diary-reading { border-bottom: 0; }
+.web-diary-editor .web-diary-preview { padding-inline: 0; color: #171717; font-size: 16px; }
+.web-diary-editor .web-diary-preview :is(h2, h3) { margin-top: 1.2em; }
+
+/* Journal uses a separate document scroll area on desktop. */
+.web-workspace.is-journal { color: #161616; }
+.web-workspace.is-journal .web-workspace-main { padding: 0 clamp(16px, 1.65vw, 26px) 36px; }
+.web-workspace.is-journal .web-workspace-panel { padding: 12px 13px; border-color: #ddd; }
+.web-workspace.is-journal .web-workspace-panel-header h2 { font-size: clamp(20px, 2.1vw, 26px); }
+.web-workspace.is-journal .web-workspace-panel-header button { border: 0; background: transparent; color: #5d5d5d; }
+.web-workspace.is-journal .web-workspace-panel-content:not([hidden]) { display: flex; flex-direction: column; margin-top: 20px; }
+.web-workspace.is-journal .web-diary-views { justify-content: space-between; margin-bottom: 24px; padding-bottom: 28px; }
+.web-workspace.is-journal .web-diary-views button { color: #666; font-size: clamp(15px, 1.65vw, 21px); padding: 6px 13px; }
+.web-workspace.is-journal .web-diary-views button[aria-pressed="true"] { color: #171717; background: #f0f0f0; }
+.web-workspace.is-journal .web-diary-add { display: flex; justify-content: center; align-items: center; gap: 6px; width: 100%; color: #606060; border-color: #d5d5d5; border-radius: 999px; font-size: 17px; }
+.web-workspace.is-journal :is(.web-diary-tag-list, .web-diary-list) { gap: 10px; margin: 14px 0; }
+.web-diary-tag-list + .web-diary-list { border-top: 1px solid #dedede; padding-top: 20px; }
+.web-workspace.is-journal :is(.web-diary-tag-list, .web-diary-list) button { width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: #171717; font-size: clamp(15px, 1.6vw, 20px); }
+.web-workspace.is-journal :is(.web-diary-tag-list, .web-diary-list) button:hover,
+.web-workspace.is-journal :is(.web-diary-tag-list, .web-diary-list) button:is([aria-pressed="true"], [aria-current]) { background: #f0f0f0; }
+.web-diary-tag-list button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; }
+.web-diary-tag-list small, .web-diary-list time { color: #626262; font-size: inherit; }
+.web-diary-list button { display: grid; gap: 3px; }
+.web-workspace.is-journal .web-diary-outline { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.web-diary-current { display: grid; gap: 14px; padding: 0 0 22px; border-bottom: 1px solid #dedede; }
+.web-diary-current small { color: #666; font-size: 17px; }
+.web-diary-current h3 { margin: 0; color: #171717; font-size: 19px; font-weight: 500; }
+.web-workspace.is-journal .web-diary-outline ol { gap: 9px; }
+.web-workspace.is-journal .web-diary-outline ol ol { padding-inline-start: 19px; margin-top: 6px; }
+.web-diary-outline-row { display: flex; align-items: center; min-width: 0; }
+.web-workspace.is-journal .web-diary-outline-row button { color: #606060; font-size: clamp(15px, 1.55vw, 19px); padding-block: 9px; }
+.web-workspace.is-journal .web-diary-outline-row button[aria-current] { color: #171717; background: #f1f1f1; }
+.web-workspace.is-journal .web-diary-outline-toggle { flex: 0 0 auto; width: auto; }
+.web-diary-outline-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.web-workspace.is-journal .web-diary-top { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: auto; color: #606060; background: #fff; padding-block: 12px; }
+.web-workspace.is-journal .web-diary-editor { max-width: 940px; }
+.web-workspace.is-journal .web-diary-reading-bar { min-height: 92px; padding: 12px 0; font-size: clamp(16px, 1.85vw, 22px); }
+.web-workspace.is-journal .web-diary-reading-bar time { color: inherit; }
+.web-workspace.is-journal .web-diary-reading-bar button { font-size: inherit; }
+.web-workspace.is-journal .web-diary-reading h1 { font-size: clamp(26px, 3.2vw, 40px); line-height: 1.25; margin-top: 26px; }
+.web-workspace.is-journal .web-diary-preview { font-size: clamp(17px, 1.85vw, 22px); line-height: 1.55; padding: 0 0 50px; }
+.web-workspace.is-journal .web-diary-preview :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 20px; }
+.web-workspace.is-journal .web-diary-preview h1 { font-size: 1.44em; margin: .15em 0 .9em; }
+.web-workspace.is-journal .web-diary-preview h2 { font-size: 1.35em; margin: 1.35em 0 .72em; }
+.web-workspace.is-journal .web-diary-preview h3 { font-size: 1.18em; margin: 1.25em 0 .8em; }
+@media (min-width: 761px) {
+  .web-workspace.is-journal { height: 100dvh; overflow: hidden; }
+  .web-workspace.is-journal .web-workspace-content { min-height: 0; }
+  .web-workspace.is-journal .web-workspace-sidebar:not(.is-collapsed) { width: clamp(140px, 13.5vw, 174px); }
+  .web-workspace.is-journal .web-workspace-panel { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .web-workspace.is-journal .web-workspace-panel[hidden] { display: none; }
+  .web-workspace.is-journal .web-workspace-panel:not(.is-collapsed) { width: clamp(210px, 22vw, 284px); }
+  .web-workspace.is-journal .web-workspace-panel-content:not([hidden]) { flex: 1; min-height: 0; overflow-y: auto; }
+  .web-workspace.is-journal .web-workspace-main { overflow-y: auto; }
+  .web-workspace.is-journal .web-diary-top { position: sticky; bottom: 0; }
+  .web-workspace.is-journal .web-workspace-header { position: absolute; right: 20px; bottom: 0; padding: 0; z-index: 1; }
+  .web-workspace.is-journal .web-workspace-sidebar nav { gap: 22px; }
+  .web-workspace.is-journal .web-workspace-sidebar nav a,
+  .web-workspace.is-journal .web-workspace-settings { font-size: clamp(17px, 1.8vw, 22px); }
+  .web-workspace.is-journal .web-diary-tag-list button { min-height: 52px; }
+}
+
+.web-diary-editor .web-diary-edit-title { width: 100%; border: 0; padding: 4px 0; font: inherit; font-size: clamp(28px, 3.2vw, 40px); font-weight: 700; }
+.web-diary-edit-meta { display: flex; flex-wrap: wrap; align-items: start; gap: 8px 18px; color: #666; }
+.web-diary-editor .web-diary-edit-date { display: flex; align-items: center; gap: 6px; }
+.web-diary-editor .web-diary-edit-date input { border: 0; padding: 4px; }
+.web-diary-edit-tags { max-width: 100%; }
+.web-diary-edit-tags summary { padding: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.web-diary-edit-tags .web-diary-tag-picker { border: 0; padding-inline: 0; }
+.web-workspace.is-journal .web-diary-add-tag { margin-top: 8px; border-color: transparent; }
+.web-diary-sidebar-tag-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; margin-top: 8px; }
+.web-diary-sidebar-tag-form input { min-width: 0; }
+.web-diary-body-editor { min-height: 360px; padding: 4px 0 48px; line-height: 1.6; font-size: clamp(17px, 1.85vw, 22px); white-space: pre-wrap; overflow-wrap: anywhere; }
+.web-diary-body-editor:focus { outline: none; }
+.web-diary-body-editor :is(h1, h2, h3, h4, h5, h6) { margin: .65em 0 .35em; line-height: 1.3; font-weight: 700; }
+.web-diary-body-editor h1 { font-size: 1.5em; }
+.web-diary-body-editor h2 { font-size: 1.35em; }
+.web-diary-body-editor h3 { font-size: 1.18em; }
