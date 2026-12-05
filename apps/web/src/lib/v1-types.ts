@@ -24,6 +24,11 @@ export type Body_upload_asset_assets_post = {
   "file": string;
 };
 
+export type CanvasDeleteWrite = {
+  "node_ids": Array<string>;
+  "confirmed_descendants"?: number;
+};
+
 export type CanvasEntry = {
   "id": string;
   "workspace_id": string;
@@ -38,6 +43,12 @@ export type CanvasNodeOption = {
   "title": string;
   "canvas_id": string;
   "node_type"?: "text" | "subspace" | "image" | "file" | "plan_ref";
+  "child_canvas_id"?: string | null;
+};
+
+export type CanvasNodePatch = {
+  "title"?: SpaceName | null;
+  "asset_id"?: string | null;
 };
 
 export type ConversationEntry = {
@@ -254,6 +265,8 @@ export type EdgeEntry = {
 export type EdgePatch = {
   "label"?: string | null;
   "relation_type"?: "related" | "directed" | null;
+  "source_node_id"?: string | null;
+  "target_node_id"?: string | null;
 };
 
 export type EdgeWrite = {
@@ -569,6 +582,9 @@ export type TextNodeEntry = {
   "node_type"?: "text" | "subspace" | "image" | "file" | "plan_ref";
   "child_canvas_id"?: string | null;
   "asset_id"?: string | null;
+  "asset_mime_type"?: string | null;
+  "asset_size_bytes"?: number | null;
+  "asset_created_at"?: string | null;
   "plan_id"?: string | null;
   "plan_title"?: string | null;
   "plan_status"?: "pending" | "in_progress" | "completed" | "cancelled" | null;
@@ -578,9 +594,11 @@ export type TextNodeWrite = {
   "title": SpaceName;
   "markdown"?: string;
   "content_id"?: string | null;
-  "type"?: "text" | "image" | "file" | "plan_ref";
+  "type"?: "text" | "image" | "file" | "plan_ref" | "subspace";
   "asset_id"?: string | null;
   "plan_id"?: string | null;
+  "x"?: number | null;
+  "y"?: number | null;
 };
 
 export type WebLogin = {

@@ -34,6 +34,66 @@ async def create_node(app_client, headers, canvas_id: str, key: str, title: str)
     return response
 
 
+async def test_empty_subspace_directory_and_confirmed_recursive_deletion(app_client):
+    headers = await register(app_client, "directory-owner@example.com")
+    space_id, root_id = await create_space(app_client, headers, "tree-space")
+    path = f"/api/v1/canvases/{root_id}"
+    canvas = await app_client.get(path)
+    subspace = await app_client.post(
+        path + "/nodes", json={"title": "资料", "type": "subspace", "x": -120, "y": -90},
+        headers={**headers, "Idempotency-Key": "empty-child", "If-Match": canvas.headers["ETag"]},
+    )
+    assert subspace.status_code == 201, subspace.text
+    parent = subspace.json()["data"]["nodes"][0]
+    child_id = parent["child_canvas_id"]
+    assert child_id and (parent["x"], parent["y"]) == (-120, -90)
+    note = await create_node(app_client, headers, child_id, "nested-note", "旧标题")
+    node = note.json()["data"]["nodes"][0]
+    rename = await app_client.patch(
+        f"/api/v1/nodes/{node['id']}", json={"title": "新标题"},
+        headers={**headers, "If-Match": f'"{node["revision"]}"'},
+    )
+    assert rename.status_code == 200, rename.text
+    directory = (await app_client.get(f"/api/v1/workspaces/{space_id}/nodes")).json()["data"]
+    assert any(item["id"] == parent["id"] and item["child_canvas_id"] == child_id for item in directory)
+    assert any(item["title"] == "新标题" and item["canvas_id"] == child_id for item in directory)
+
+    remove_headers = {**headers, "If-Match": subspace.headers["ETag"]}
+    rejected = await app_client.post(
+        path + "/delete-nodes", json={"node_ids": [parent["id"]]}, headers=remove_headers,
+    )
+    assert rejected.status_code == 409, rejected.text
+    removed = await app_client.post(
+        path + "/delete-nodes", json={"node_ids": [parent["id"]], "confirmed_descendants": 1},
+        headers=remove_headers,
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["data"]["nodes"] == []
+    assert (await app_client.get(f"/api/v1/canvases/{child_id}")).status_code == 404
+
+
+async def test_ungroup_keeps_nested_node_id_in_parent(app_client):
+    headers = await register(app_client, "ungroup-owner@example.com")
+    _, root_id = await create_space(app_client, headers, "ungroup-space")
+    path = f"/api/v1/canvases/{root_id}"
+    root = await app_client.get(path)
+    subspace = await app_client.post(
+        path + "/nodes", json={"title": "资料", "type": "subspace", "x": -120, "y": -90},
+        headers={**headers, "Idempotency-Key": "ungroup-child", "If-Match": root.headers["ETag"]},
+    )
+    parent = subspace.json()["data"]["nodes"][0]
+    child = await create_node(app_client, headers, parent["child_canvas_id"], "ungroup-note", "阅读笔记")
+    note = child.json()["data"]["nodes"][0]
+    result = await app_client.post(
+        path + f"/ungroup/{parent['id']}", headers={**headers, "If-Match": subspace.headers["ETag"]},
+    )
+    assert result.status_code == 200, result.text
+    [restored] = result.json()["data"]["nodes"]
+    assert restored["id"] == note["id"]
+    assert (restored["x"], restored["y"]) == (-80, -50)
+    assert (await app_client.get(f"/api/v1/canvases/{parent['child_canvas_id']}")).status_code == 404
+
+
 async def test_canvas_layout_persists_geometry_and_protects_canvas_version(app_client):
     headers = await register(app_client, "layout-owner@example.com")
     _, canvas_id = await create_space(app_client, headers, "layout-space")

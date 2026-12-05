@@ -1,6 +1,8 @@
 """Private asset upload, authorised download, sniffing and reference protection."""
 
 import base64
+from io import BytesIO
+from zipfile import ZipFile
 
 from backend.core.config import settings
 from backend.tests.test_v1_api import ACCOUNT, ORIGIN, reset_registration_throttle  # noqa: F401
@@ -22,6 +24,23 @@ async def upload(app_client, headers, filename: str = "photo.png", data: bytes =
     return await app_client.post(
         "/api/v1/assets", files={"file": (filename, data, mime)}, headers=headers,
     )
+
+
+async def test_office_document_download_is_an_attachment(app_client, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "asset_storage_dir", str(tmp_path))
+    headers = await register(app_client, "office-owner@example.com")
+    data = BytesIO()
+    with ZipFile(data, "w") as package:
+        package.writestr("[Content_Types].xml", "<Types/>")
+        package.writestr("word/document.xml", "<document/>")
+    uploaded = await upload(app_client, headers, "notes.docx", data.getvalue(), "application/octet-stream")
+    assert uploaded.status_code == 201, uploaded.text
+    asset = uploaded.json()["data"]
+    assert asset["mime_type"].endswith(".wordprocessingml.document")
+    result = await app_client.get(asset["download_url"])
+    assert result.content == data.getvalue()
+    assert result.headers["content-disposition"].startswith("attachment")
+    assert result.headers["x-content-type-options"] == "nosniff"
 
 
 async def test_asset_upload_download_validation_and_ownership(app_client, monkeypatch, tmp_path):

@@ -237,9 +237,11 @@ class TextNodeWrite(BaseModel):
     title: SpaceName
     markdown: str = ""
     content_id: UUID | None = None
-    type: Literal["text", "image", "file", "plan_ref"] = "text"
+    type: Literal["text", "image", "file", "plan_ref", "subspace"] = "text"
     asset_id: UUID | None = None
     plan_id: UUID | None = None
+    x: float | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+    y: float | None = Field(default=None, ge=-1_000_000, le=1_000_000)
 
     @model_validator(mode="after")
     def check_plan_ref(self):
@@ -247,12 +249,20 @@ class TextNodeWrite(BaseModel):
             raise ValueError("计划引用节点必须指定计划。")
         if self.type != "plan_ref" and self.plan_id is not None:
             raise ValueError("只有计划引用节点可以指定计划。")
+        if self.type == "subspace" and (self.content_id is not None or self.asset_id is not None):
+            raise ValueError("子空间使用独立内容，不能引用已有内容或文件。")
         return self
 
 
 class MarkdownWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     markdown: str
+
+
+class CanvasNodePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: SpaceName | None = None
+    asset_id: UUID | None = None
 
 
 class TextNodeEntry(BaseModel):
@@ -270,6 +280,9 @@ class TextNodeEntry(BaseModel):
     node_type: Literal["text", "subspace", "image", "file", "plan_ref"] = "text"
     child_canvas_id: UUID | None = None
     asset_id: UUID | None = None
+    asset_mime_type: str | None = None
+    asset_size_bytes: int | None = None
+    asset_created_at: datetime | None = None
     plan_id: UUID | None = None
     plan_title: str | None = None
     plan_status: PlanStatus | None = None
@@ -298,6 +311,8 @@ class EdgePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     label: str | None = Field(default=None, max_length=200)
     relation_type: Literal["related", "directed"] | None = None
+    source_node_id: UUID | None = None
+    target_node_id: UUID | None = None
 
 
 class CanvasNodeOption(BaseModel):
@@ -305,12 +320,19 @@ class CanvasNodeOption(BaseModel):
     title: str
     canvas_id: UUID
     node_type: Literal["text", "subspace", "image", "file", "plan_ref"] = "text"
+    child_canvas_id: UUID | None = None
 
 
 class GroupWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: SpaceName
     node_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+class CanvasDeleteWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    node_ids: list[UUID] = Field(min_length=1, max_length=500)
+    confirmed_descendants: int = Field(default=0, ge=0)
 
 
 class NodePosition(BaseModel):

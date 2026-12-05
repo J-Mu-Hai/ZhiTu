@@ -5,12 +5,15 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
 from backend.api.routes.web_auth import Db, WebAuth
 from backend.api.write_conditions import expected_revision, idempotency_key, revision_etag
 from backend.contracts.v1 import (
+    CanvasDeleteWrite,
     CanvasEntry,
     CanvasNodeOption,
+    CanvasNodePatch,
     Data,
     EdgeEntry,
     EdgePatch,
@@ -306,7 +309,8 @@ async def _read_canvas(db: Db, canvas_id: UUID, user_id: UUID) -> CanvasEntry:
     if canvas is None:
         raise NotFound("没有找到该画布。")
     rows = await db.execute(
-        select(CanvasNode, CanvasContent).join(CanvasContent, CanvasContent.id == CanvasNode.content_id)
+        select(CanvasNode, CanvasContent, Asset).join(CanvasContent, CanvasContent.id == CanvasNode.content_id)
+        .outerjoin(Asset, and_(Asset.id == CanvasContent.asset_id, Asset.user_id == user_id))
         .where(CanvasNode.canvas_id == canvas.id, CanvasContent.user_id == user_id)
         .order_by(CanvasNode.created_at, CanvasNode.id),
     )
@@ -316,7 +320,7 @@ async def _read_canvas(db: Db, canvas_id: UUID, user_id: UUID) -> CanvasEntry:
         parent_canvas_id = await db.scalar(
             select(CanvasNode.canvas_id).where(CanvasNode.id == canvas.parent_node_id),
         )
-    node_ids = [node.id for node, _ in pairs]
+    node_ids = [node.id for node, _, _ in pairs]
     edges: list[CanvasEdge] = []
     edge_entries: list[EdgeEntry] = []
     if node_ids:
@@ -347,14 +351,14 @@ async def _read_canvas(db: Db, canvas_id: UUID, user_id: UUID) -> CanvasEntry:
             })
             for edge in edges
         ]
-    subspace_ids = [node.id for node, _ in pairs if node.node_type == "subspace"]
+    subspace_ids = [node.id for node, _, _ in pairs if node.node_type == "subspace"]
     child_canvases: dict[UUID, UUID] = {}
     if subspace_ids:
         child_rows = await db.execute(
             select(Canvas.parent_node_id, Canvas.id).where(Canvas.parent_node_id.in_(subspace_ids)),
         )
         child_canvases = dict(child_rows.all())
-    plan_ids = [node.plan_id for node, _ in pairs if node.plan_id is not None]
+    plan_ids = [node.plan_id for node, _, _ in pairs if node.plan_id is not None]
     referenced: dict[UUID, tuple[str, str]] = {}
     if plan_ids:
         plan_rows = await db.execute(
@@ -376,11 +380,14 @@ async def _read_canvas(db: Db, canvas_id: UUID, user_id: UUID) -> CanvasEntry:
                     if node.node_type in {"text", "subspace", "image", "file", "plan_ref"} else "text"
                 ),
                 child_canvas_id=child_canvases.get(node.id), asset_id=content.asset_id,
+                asset_mime_type=asset.mime_type if asset else None,
+                asset_size_bytes=asset.size_bytes if asset else None,
+                asset_created_at=asset.created_at if asset else None,
                 plan_id=node.plan_id,
                 plan_title=referenced.get(node.plan_id, (None, None))[0] if node.plan_id else None,
                 plan_status=referenced.get(node.plan_id, (None, None))[1] if node.plan_id else None,
             )
-            for node, content in pairs
+            for node, content, asset in pairs
         ],
         edges=edge_entries,
     )
@@ -393,15 +400,18 @@ async def workspace_nodes(
     """Every node in the space, for choosing remote endpoints of a cross-canvas edge."""
     user_id = context.user.user_id
     await _read_space(db, user_id, space_id)
+    child = aliased(Canvas)
     rows = await db.execute(
-        select(CanvasNode.id, CanvasNode.title, CanvasNode.canvas_id, CanvasNode.node_type)
+        select(CanvasNode.id, CanvasNode.title, CanvasNode.canvas_id, CanvasNode.node_type, child.id)
         .join(Canvas, Canvas.id == CanvasNode.canvas_id)
+        .outerjoin(child, and_(child.parent_node_id == CanvasNode.id, child.workspace_id == space_id))
         .where(Canvas.workspace_id == space_id)
         .order_by(CanvasNode.created_at, CanvasNode.id),
     )
     return Data(data=[
-        CanvasNodeOption(id=node_id, title=title, canvas_id=canvas_id, node_type=node_type)
-        for node_id, title, canvas_id, node_type in rows
+        CanvasNodeOption(id=node_id, title=title, canvas_id=canvas_id, node_type=node_type,
+                         child_canvas_id=child_id)
+        for node_id, title, canvas_id, node_type, child_id in rows
     ])
 
 
@@ -480,22 +490,71 @@ async def create_text_node(
         count = await db.scalar(
             select(func.count()).select_from(CanvasNode).where(CanvasNode.canvas_id == canvas_id),
         ) or 0
-        db.add(CanvasNode(
+        node = CanvasNode(
             canvas_id=canvas_id, content_id=content_id, title=payload.title, node_type=node_type,
             plan_id=plan_id,
-            x=40.0 + (count % 3) * 240.0, y=40.0 + (count // 3) * 190.0,
-        ))
+            x=payload.x if payload.x is not None else 40.0 + (count % 3) * 240.0,
+            y=payload.y if payload.y is not None else 40.0 + (count // 3) * 190.0,
+        )
+        db.add(node)
         await db.flush()
+        if node_type == "subspace":
+            workspace_id = await db.scalar(select(Canvas.workspace_id).where(Canvas.id == canvas_id))
+            db.add(Canvas(workspace_id=workspace_id, is_root=False, parent_node_id=node.id))
+            await db.flush()
         entry = await _read_canvas(db, canvas_id, user_id)
         return CommandResult(201, entry.model_dump(mode="json"), revision_etag(entry.revision))
 
     result = await run_idempotent_command(
         db, user_id=user_id, method="POST", target=f"/api/v1/canvases/{canvas_id}/nodes", key=key,
-        payload={"expected": expected, **payload.model_dump(mode="json")}, execute=create,
+        payload={"expected": expected, **payload.model_dump(
+            mode="json", exclude={field for field in ("x", "y") if getattr(payload, field) is None},
+        )}, execute=create,
     )
     if result.etag:
         response.headers["ETag"] = result.etag
     return Data(data=CanvasEntry.model_validate(result.data))
+
+
+@router.patch("/nodes/{node_id}")
+async def patch_node(
+    node_id: UUID, payload: CanvasNodePatch, db: Db, context: WebAuth, expected: Expected,
+) -> Data[CanvasEntry]:
+    user_id = context.user.user_id
+    row = (await db.execute(
+        select(CanvasNode, CanvasContent)
+        .join(CanvasContent, CanvasContent.id == CanvasNode.content_id)
+        .join(Canvas, Canvas.id == CanvasNode.canvas_id)
+        .join(GrowthSpace, GrowthSpace.id == Canvas.workspace_id)
+        .where(CanvasNode.id == node_id, CanvasContent.user_id == user_id, GrowthSpace.user_id == user_id),
+    )).first()
+    if row is None:
+        raise NotFound("没有找到该节点。")
+    node, content = row
+    if payload.title is None and payload.asset_id is None:
+        raise InvalidInput("需要提交节点名称或替换文件。")
+    values = {"title": payload.title} if payload.title is not None else {}
+    if payload.asset_id is not None:
+        if node.node_type not in {"image", "file"}:
+            raise InvalidInput("只有图片和文件节点可以替换资源。")
+        asset = await db.scalar(select(Asset).where(Asset.id == payload.asset_id, Asset.user_id == user_id))
+        if asset is None:
+            raise NotFound("没有找到上传的文件。")
+        if (node.node_type == "image") != asset.mime_type.startswith("image/"):
+            raise InvalidInput("请上传与节点类型一致的资源。")
+    await db.execute(update(Canvas).where(Canvas.id == node.canvas_id).values(revision=Canvas.revision + 1))
+    node_scope = CanvasNode.id == node_id, CanvasNode.canvas_id == node.canvas_id
+    await update_if_revision(
+        db, update=update(CanvasNode).where(*node_scope).values(**values),
+        visible_revision=select(CanvasNode.revision).where(*node_scope),
+        revision=CanvasNode.revision, expected=expected,
+    )
+    if payload.asset_id is not None:
+        content.asset_id = payload.asset_id
+        content.revision += 1
+    result = await _read_canvas(db, node.canvas_id, user_id)
+    await db.commit()
+    return Data(data=result)
 
 
 @router.delete("/nodes/{node_id}", status_code=204)
@@ -536,6 +595,99 @@ async def delete_node(
     await db.execute(update(Canvas).where(Canvas.id == canvas.id).values(revision=Canvas.revision + 1))
     await db.commit()
     return Response(status_code=204)
+
+
+@router.post("/canvases/{canvas_id}/ungroup/{node_id}")
+async def ungroup_canvas_node(
+    canvas_id: UUID, node_id: UUID, db: Db, context: WebAuth, expected: Expected,
+) -> Data[CanvasEntry]:
+    user_id = context.user.user_id
+    scope = _canvas_scope(canvas_id, user_id)
+    canvas = await db.scalar(select(Canvas).where(*scope))
+    if canvas is None:
+        raise NotFound("没有找到该画布。")
+    child = await db.scalar(select(Canvas).where(Canvas.workspace_id == canvas.workspace_id,
+                                                Canvas.parent_node_id == node_id))
+    if child is None or child.id == canvas.id:
+        raise NotFound("没有找到子空间。")
+    await db.execute(select(Canvas.id).where(Canvas.id.in_((canvas.id, child.id))).order_by(Canvas.id).with_for_update())
+    await update_if_revision(
+        db, update=update(Canvas).where(*scope), visible_revision=select(Canvas.revision).where(*scope),
+        revision=Canvas.revision, expected=expected,
+    )
+    node = await db.scalar(select(CanvasNode).where(CanvasNode.id == node_id, CanvasNode.canvas_id == canvas_id,
+                                                   CanvasNode.node_type == "subspace"))
+    if node is None:
+        raise NotFound("没有找到子空间节点。")
+    await db.execute(update(CanvasNode).where(CanvasNode.canvas_id == child.id).values(
+        canvas_id=canvas_id, x=CanvasNode.x + node.x, y=CanvasNode.y + node.y,
+    ))
+    await db.delete(node)
+    await db.delete(child)
+    await db.flush()
+    unused = await db.scalar(select(CanvasNode.id).where(CanvasNode.content_id == node.content_id).limit(1))
+    if unused is None:
+        await detach(db, user_id, "content", [node.content_id])
+        await db.execute(delete(CanvasContent).where(CanvasContent.id == node.content_id))
+    entry = await _read_canvas(db, canvas_id, user_id)
+    await db.commit()
+    return Data(data=entry)
+
+
+@router.post("/canvases/{canvas_id}/delete-nodes")
+async def delete_canvas_nodes(
+    canvas_id: UUID, payload: CanvasDeleteWrite, db: Db, context: WebAuth, expected: Expected,
+) -> Data[CanvasEntry]:
+    user_id = context.user.user_id
+    scope = _canvas_scope(canvas_id, user_id)
+    canvas = await db.scalar(select(Canvas).where(*scope))
+    if canvas is None:
+        raise NotFound("没有找到该画布。")
+    canvases = (await db.scalars(select(Canvas).where(Canvas.workspace_id == canvas.workspace_id)
+                                  .order_by(Canvas.id).with_for_update())).all()
+    await update_if_revision(
+        db, update=update(Canvas).where(*scope), visible_revision=select(Canvas.revision).where(*scope),
+        revision=Canvas.revision, expected=expected,
+    )
+    nodes_by_canvas: dict[UUID, list[CanvasNode]] = {}
+    for node in (await db.scalars(
+        select(CanvasNode).join(Canvas, Canvas.id == CanvasNode.canvas_id)
+        .where(Canvas.workspace_id == canvas.workspace_id),
+    )).all():
+        nodes_by_canvas.setdefault(node.canvas_id, []).append(node)
+    selected_ids = set(payload.node_ids)
+    selected = [node for node in nodes_by_canvas.get(canvas_id, []) if node.id in selected_ids]
+    if len(selected) != len(selected_ids):
+        raise NotFound("没有找到选中的节点。")
+    child_by_node = {child.parent_node_id: child for child in canvases if child.parent_node_id}
+    deleting = {node.id: node for node in selected}
+    child_canvases: dict[UUID, Canvas] = {}
+    remaining = selected[:]
+    while remaining:
+        child = child_by_node.get(remaining.pop().id)
+        if child is None or child.id == canvas_id or child.id in child_canvases:
+            continue
+        child_canvases[child.id] = child
+        for node in nodes_by_canvas.get(child.id, []):
+            if node.id not in deleting:
+                deleting[node.id] = node
+                remaining.append(node)
+    if len(deleting) - len(selected) != payload.confirmed_descendants:
+        raise SubspaceNotEmpty("待删除的子空间内容数量已变化，请刷新目录后再次确认。")
+    content_ids = {node.content_id for node in deleting.values()}
+    await db.execute(delete(CanvasNode).where(CanvasNode.id.in_(deleting)))
+    if child_canvases:
+        await db.execute(delete(Canvas).where(Canvas.id.in_(child_canvases)))
+    shared = set((await db.scalars(
+        select(CanvasNode.content_id).where(CanvasNode.content_id.in_(content_ids)),
+    )).all())
+    unused = content_ids - shared
+    if unused:
+        await detach(db, user_id, "content", list(unused))
+        await db.execute(delete(CanvasContent).where(CanvasContent.id.in_(unused), CanvasContent.user_id == user_id))
+    entry = await _read_canvas(db, canvas_id, user_id)
+    await db.commit()
+    return Data(data=entry)
 
 
 @router.post("/canvases/{canvas_id}/group", status_code=201)
@@ -678,13 +830,25 @@ async def patch_edge(
     if edge is None:
         raise NotFound("没有找到该连线。")
     values = payload.model_dump(exclude_unset=True)
-    if "relation_type" in values and values["relation_type"] is None:
-        raise InvalidInput("连线类型不能设为空。")
-    if values.get("relation_type") == "related" and edge.relation_type != "related":
+    non_nullable = {"relation_type", "source_node_id", "target_node_id"}
+    if any(values[field] is None for field in non_nullable & values.keys()):
+        raise InvalidInput("连线类型及端点不能设为空。")
+    source = values.get("source_node_id", edge.source_node_id)
+    target = values.get("target_node_id", edge.target_node_id)
+    if source == target:
+        raise InvalidInput("不能连接同一个节点。")
+    found = set((await db.scalars(
+        select(CanvasNode.id).join(Canvas, Canvas.id == CanvasNode.canvas_id)
+        .where(Canvas.workspace_id == edge.workspace_id, CanvasNode.id.in_((source, target))),
+    )).all())
+    if found != {source, target}:
+        raise NotFound("没有找到同一成长空间内的连线端点。")
+    if values.get("relation_type", edge.relation_type) == "related":
         reverse = await db.scalar(select(CanvasEdge.id).where(
             CanvasEdge.workspace_id == edge.workspace_id,
-            CanvasEdge.source_node_id == edge.target_node_id,
-            CanvasEdge.target_node_id == edge.source_node_id,
+            CanvasEdge.id != edge.id,
+            CanvasEdge.source_node_id == target,
+            CanvasEdge.target_node_id == source,
             CanvasEdge.relation_type == "related",
         ))
         if reverse is not None:

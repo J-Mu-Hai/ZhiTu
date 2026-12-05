@@ -64,9 +64,11 @@ async def download_asset(asset_id: UUID, db: Db, context: WebAuth) -> FileRespon
     path = asset_service.path_for(asset.storage_key)
     if not path.is_file():
         raise NotFound("文件内容已不存在。")
+    disposition = "inline" if asset.mime_type.startswith("image/") or asset.mime_type == "application/pdf" else "attachment"
     return FileResponse(
         path, media_type=asset.mime_type,
-        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(asset.filename)}"},
+        headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(asset.filename)}",
+                 "X-Content-Type-Options": "nosniff"},
     )
 
 

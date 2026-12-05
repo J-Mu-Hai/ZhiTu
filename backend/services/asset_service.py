@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
+from zipfile import BadZipFile, ZipFile
 
 from backend.core.config import settings
 from backend.services.errors import DomainError
@@ -16,6 +18,11 @@ _MAGIC = (
     (b"GIF89a", "image/gif", ".gif"),
     (b"%PDF-", "application/pdf", ".pdf"),
 )
+_OFFICE = {
+    "word/document.xml": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"),
+    "xl/workbook.xml": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
+    "ppt/presentation.xml": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx"),
+}
 
 
 class AssetTypeUnsupported(DomainError):
@@ -39,7 +46,17 @@ def detect_type(data: bytes) -> tuple[str, str]:
             return mime, suffix
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp", ".webp"
-    raise AssetTypeUnsupported("只支持 PNG、JPEG、GIF、WebP 和 PDF 文件。")
+    if data.startswith(b"PK\x03\x04"):
+        try:
+            with ZipFile(BytesIO(data)) as package:
+                names = set(package.namelist())
+                formats = [value for entry, value in _OFFICE.items() if entry in names]
+                if ("[Content_Types].xml" in names and len(formats) == 1
+                        and not any(name.lower().endswith("vbaproject.bin") for name in names)):
+                    return formats[0]
+        except (BadZipFile, UnicodeDecodeError):
+            pass
+    raise AssetTypeUnsupported("只支持 PNG、JPEG、GIF、WebP、PDF、DOCX、XLSX 和 PPTX 文件。")
 
 
 def safe_filename(name: str | None) -> str:
