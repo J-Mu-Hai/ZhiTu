@@ -285,7 +285,10 @@
 @media (min-width: 761px) {
   .web-workspace.is-journal { height: 100dvh; overflow: hidden; }
   .web-workspace.is-journal .web-workspace-content { min-height: 0; }
-  .web-workspace.is-journal .web-workspace-sidebar:not(.is-collapsed) { width: clamp(140px, 13.5vw, 174px); }
+  /*
+   * 主导航是全站共用外壳：宽度、字号和行距不在任何模块单独放大。
+   * 日记只展开正文列和页面侧栏，避免切到日记时导航突然变大。
+   */
   .web-workspace.is-journal .web-workspace-panel { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
   .web-workspace.is-journal .web-workspace-panel[hidden] { display: none; }
   .web-workspace.is-journal .web-workspace-panel:not(.is-collapsed) { width: clamp(210px, 22vw, 284px); }
@@ -293,9 +296,6 @@
   .web-workspace.is-journal .web-workspace-main { overflow-y: auto; }
   .web-workspace.is-journal .web-diary-top { position: sticky; bottom: 0; }
   .web-workspace.is-journal .web-workspace-header { position: absolute; right: 20px; bottom: 0; padding: 0; z-index: 1; }
-  .web-workspace.is-journal .web-workspace-sidebar nav { gap: 22px; }
-  .web-workspace.is-journal .web-workspace-sidebar nav a,
-  .web-workspace.is-journal .web-workspace-settings { font-size: clamp(17px, 1.8vw, 22px); }
   .web-workspace.is-journal .web-diary-tag-list button { min-height: 52px; }
 }
 

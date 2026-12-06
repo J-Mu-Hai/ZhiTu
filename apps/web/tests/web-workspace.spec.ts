@@ -22,6 +22,30 @@ test('new workspace uses independent, durable left navigation', async ({ page })
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '日记' }).click();
   await expect(page.getByText('暂无日记')).toBeVisible();
+
+  /*
+   * 进入日记不能让主导航“突然变大”。侧栏宽度、导航字号和行距在整站保持一致，
+   * 只有日记的正文列与页面侧栏可以按截图变得宽一些。
+   */
+  const navMetrics = async () => page.locator('.web-workspace-sidebar').evaluate((sidebar) => {
+    const nav = sidebar.querySelector('nav')!;
+    const firstLink = nav.querySelector('a')!;
+    const style = getComputedStyle(firstLink);
+    return {
+      width: Math.round(sidebar.getBoundingClientRect().width),
+      gap: parseFloat(getComputedStyle(nav).rowGap),
+      fontSize: style.fontSize,
+      linkHeight: Math.round(firstLink.getBoundingClientRect().height),
+    };
+  });
+  const journalNav = await navMetrics();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '成长空间' }).click();
+  await expect(page.getByRole('button', { name: '收起页面侧栏' })).toBeVisible();
+  const spacesNav = await navMetrics();
+  expect(journalNav).toEqual(spacesNav);
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '日记' }).click();
+  await expect(page.getByText('暂无日记')).toBeVisible();
+
   await page.getByRole('button', { name: '收起主导航' }).click();
   await expect(page.getByRole('button', { name: '展开主导航' })).toBeEnabled();
   await expect(page.getByRole('button', { name: '收起页面侧栏' })).toBeEnabled();

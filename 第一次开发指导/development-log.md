@@ -333,3 +333,12 @@
 - **验证** `cd apps/web; npx tsc --noEmit` 通过；定向 ESLint 0 error、5 条既有 warning（`<img>` 与钩子依赖）。`node scripts/dev/accept-e2e.mjs` 在隔离 production 构建下单 worker 运行 15 条画布相关用例，15 passed / 0 failed，现场 `apps/web/artifacts/runs/20261205-213716-1d01670`。布局用例在 1440×900 与 1280×800 下确认画布起点低于 90px、高度填满视口、检查面板打开前后包围盒不变；鼠标用例从右键建两节点开始，完成拖拽连线、就地编辑、框选成组、双击进入、返回、刷新和再次进入。改前截图取自 `20261205-203618-e598059` 全页截图顶部并裁到 1440×900，改后同尺寸截图在该现场的 `test-results` 下。
 - **人工验收与边界** 从成长空间进入画布，分别在 1440×900 和 1280×800 检查首屏只看到一层顶栏和画布；右键建两个节点、拖连接点连线、点击连线改方向和说明、框选合并子空间、双击进入并返回，刷新后复查。触屏手势、移动端窄屏细节、结构操作完整撤销、失败注入和生产 PostgreSQL 并发仍未验证；本次主要在 Chromium 桌面验证。
 - **交接** 手工核对后由负责人决定是否验收 GC-06／GC-07；如需要，下一步补移动端和触控、结构操作统一撤销与失败恢复。
+
+## 2026-12-06 · ZT-027 主导航跨页面尺寸一致
+
+- **分支与问题** `feature/growth-canvas`。负责人反馈从画布等页面进入日记时，主导航会突然变大，视觉上像整块导航被放大。
+- **原因** 日记专属样式在 `min-width: 761px` 里同时放大了主导航：字号 `16px → clamp(17px,1.8vw,22px)`、图标行距 `12px → 22px`、侧栏宽度 `168px → clamp(140px,13.5vw,174px)`。实测 1440×900 下主导航高度从 248px 变成 318px，因此切页时明显跳动。
+- **修正** 移除日记对主导航宽度、字号和行距的覆盖，主导航沿用全站基线（168px、16px、12px 行距）；日记只保留正文列排版和页面侧栏展开（`clamp(210px,22vw,284px)`）的差异。
+- **主要文件** [工作台样式](../apps/web/src/app/workspace/workspace.css)、[导航回归用例](../apps/web/tests/web-workspace.spec.ts)。
+- **验证** 探针实测五处导航指标在首页、日记、成长空间、个人记忆完全一致（宽度 168px、字号 16px、行距 12px、行高 40px、导航高 248px）；`npx tsc --noEmit` 与定向 ESLint 通过。隔离栈 `node scripts/dev/accept-e2e.mjs` 运行导航与 5 条日记用例，6 passed / 0 failed，现场 `apps/web/artifacts/runs/20261206-114446-592398d`。改前／改后 1440×900 截图：`apps/web/artifacts/nav-before-journal.png`、`nav-after-journal.png`，对照 `nav-before-spaces.png`、`nav-after-spaces.png`。
+- **人工验收** 从首页或成长空间点击「日记」，主导航的图标、文字和行距应与之前完全相同，只有页面侧栏与正文区按日记布局展开；切回其他模块不应再发生变化。仍在 `REVIEW`，等待负责人确认。
