@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>连续时间空间 · 知途产品实验室 Lab 01</title>
+<style>
+  :root{
+    --ink:#3c3730;
+    --ink-soft:rgba(60,55,48,.62);
+    --muted:rgba(60,55,48,.48);
+    --line:rgba(60,55,48,.12);
+    --glass:rgba(255,252,246,.58);
+    --glass-strong:rgba(255,252,246,.9);
+    --accent:#b8674a;
+    --panel-bg:rgba(255,252,246,.92);
+    --panel-border:rgba(120,100,75,.16);
+    --panel-ink:#3b362f;
+    --panel-muted:rgba(59,54,47,.52);
+    --panel-line:rgba(90,70,50,.13);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    font-family:var(--font);
+    color:var(--ink);
+    background:#f7f1e6;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    user-select:none;
+  }
+  #stage{position:fixed;inset:0;overflow:hidden}
+  #timeline{
+    position:absolute;inset:0;display:block;width:100%;height:100%;
+    cursor:grab;touch-action:none;
+  }
+  #timeline.dragging{cursor:grabbing}
+
+  /* ---------- 品牌区 ---------- */
+  .brand{
+    position:absolute;top:28px;left:34px;max-width:330px;
+    pointer-events:none;z-index:4;
+  }
+  .eyebrow{
+    display:flex;align-items:center;gap:8px;
+    font-size:10px;line-height:1;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--muted);
+  }
+  .eyebrow::before{
+    content:"";width:22px;height:1px;background:currentColor;opacity:.6;
+  }
+  .brand h1{
+    margin:11px 0 9px;font-size:31px;font-weight:400;letter-spacing:.11em;line-height:1.15;
+  }
+  .lede{
+    margin:0;font-size:12px;line-height:1.75;color:var(--ink-soft);letter-spacing:.02em;
+    max-width:270px;
+  }
+  .calendar-note{
+    margin:13px 0 0;font-size:10px;line-height:1.7;color:var(--muted);letter-spacing:.02em;
+    max-width:290px;
+  }
+
+  /* ---------- 顶部工具栏 ---------- */
+  .toolbar{
+    position:absolute;top:24px;right:138px;left:355px;z-index:5;
+    display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;
+    pointer-events:none;transition:right .42s cubic-bezier(.22,.82,.24,1);
+  }
+  .toolbar > *{pointer-events:auto}
+  body.panel-open .toolbar{right:372px}
+  .find{
+    display:flex;align-items:center;gap:6px;
+    height:38px;padding:0 5px 0 12px;border-radius:12px;
+    background:var(--glass);border:1px solid var(--line);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  .find input{
+    width:196px;border:0;background:transparent;outline:none;
+    font:inherit;font-size:11.5px;color:var(--ink);letter-spacing:.01em;
+  }
+  .find input::placeholder{color:var(--muted)}
+  .find input.invalid{color:#b3472f}
+  .find .go{
+    height:28px;padding:0 10px;border-radius:8px;border:0;
+    background:var(--ink);color:var(--glass-strong);
+    font:inherit;font-size:11.5px;letter-spacing:.06em;cursor:pointer;
+  }
+  .find .go:hover{opacity:.86}
+  .quick{
+    display:flex;align-items:center;gap:2px;height:38px;padding:3px;border-radius:12px;
+    background:var(--glass);border:1px solid var(--line);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  .quick button{
+    height:30px;padding:0 10px;border:0;border-radius:9px;background:transparent;
+    color:var(--ink-soft);font:inherit;font-size:11.5px;letter-spacing:.04em;cursor:pointer;
+  }
+  .quick button:hover{background:rgba(60,50,35,.07);color:var(--ink)}
+  .quick button:active{transform:translateY(.5px)}
+  .now-btn{
+    height:38px;padding:0 15px;border-radius:12px;border:1px solid transparent;
+    background:var(--ink);color:var(--glass-strong);
+    font:inherit;font-size:11.5px;letter-spacing:.08em;cursor:pointer;
+    box-shadow:0 6px 18px rgba(60,40,20,.14);
+  }
+  .now-btn:hover{opacity:.9}
+  .panel-toggle{
+    position:absolute;top:24px;right:24px;z-index:6;
+    height:38px;padding:0 15px;border-radius:12px;cursor:pointer;
+    background:var(--glass);border:1px solid var(--line);color:var(--ink);
+    font:inherit;font-size:11.5px;letter-spacing:.06em;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    display:flex;align-items:center;gap:7px;
+  }
+  .panel-toggle:hover{background:var(--glass-strong)}
+  .panel-toggle svg{width:14px;height:14px;opacity:.7}
+  body.panel-open .panel-toggle{opacity:0;pointer-events:none;transform:translateY(-4px)}
+
+  /* ---------- 底部读数 ---------- */
+  .range-card{
+    position:absolute;left:34px;bottom:20px;z-index:4;pointer-events:none;
+    max-width:min(620px,calc(100vw - 68px));
+  }
+  .range-dates{
+    display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;
+    font-size:12.5px;letter-spacing:.02em;color:var(--ink);
+  }
+  .range-dash{color:var(--muted);font-size:11px}
+  .range-meta{
+    margin-top:5px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+    font-size:10.5px;color:var(--muted);letter-spacing:.03em;
+  }
+  .range-meta .sep{opacity:.5}
+  .hint{
+    position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:4;
+    font-size:10.5px;color:var(--muted);letter-spacing:.08em;white-space:nowrap;
+    pointer-events:none;
+  }
+  @media (max-width:1180px){ .hint{display:none} }
+
+  /* ---------- 悬停时间提示 ---------- */
+  .tip{
+    position:absolute;z-index:7;pointer-events:none;opacity:0;
+    padding:7px 10px;border-radius:9px;
+    background:rgba(42,37,30,.9);color:#fdf9f1;
+    font-size:11px;line-height:1.5;letter-spacing:.03em;white-space:nowrap;
+    box-shadow:0 8px 24px rgba(30,20,10,.18);
+    transform:translate(-50%,-100%);
+    transition:opacity .12s ease;
+  }
+  .tip.on{opacity:1}
+  .tip .tip-time{opacity:.62;margin-left:6px;font-variant-numeric:tabular-nums}
+
+  /* ---------- 参数面板 ---------- */
+  .panel{
+    position:absolute;top:18px;right:18px;bottom:18px;width:336px;z-index:10;
+    display:flex;flex-direction:column;
+    border-radius:20px;border:1px solid var(--panel-border);
+    background:var(--panel-bg);
+    box-shadow:0 24px 70px rgba(60,40,20,.16),0 2px 10px rgba(60,40,20,.05);
+    backdrop-filter:blur(22px) saturate(1.08);-webkit-backdrop-filter:blur(22px) saturate(1.08);
+    transform:translateX(calc(100% + 36px));
+    transition:transform .42s cubic-bezier(.22,.82,.24,1);
+    color:var(--panel-ink);
+  }
+  body.panel-open .panel{transform:none}
+  .panel::after{
+    content:"";position:absolute;left:1px;right:1px;bottom:57px;height:26px;
+    background:linear-gradient(to top,var(--panel-bg),rgba(255,252,246,0));
+    pointer-events:none;opacity:0;transition:opacity .2s ease;
+  }
+  .panel.can-scroll:not(.at-bottom)::after{opacity:1}
+  .panel-head{
+    display:flex;align-items:flex-start;justify-content:space-between;
+    padding:16px 18px 11px;border-bottom:1px solid var(--panel-line);
+    flex:0 0 auto;
+  }
+  .panel-kicker{font-size:9px;letter-spacing:.22em;color:var(--panel-muted);text-transform:uppercase}
+  .panel-head h2{
+    margin:6px 0 0;font-size:16px;font-weight:500;letter-spacing:.08em;
+  }
+  .icon-btn{
+    width:28px;height:28px;border-radius:50%;border:1px solid var(--panel-line);
+    background:transparent;color:var(--panel-muted);cursor:pointer;
+    font-size:15px;line-height:1;display:grid;place-items:center;
+  }
+  .icon-btn:hover{background:rgba(60,45,25,.06);color:var(--panel-ink)}
+  .panel-scroll{
+    flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;
+    padding:0 18px 14px;scrollbar-width:thin;scrollbar-color:rgba(90,70,50,.25) transparent;
+  }
+  .panel-scroll::-webkit-scrollbar{width:6px}
+  .panel-scroll::-webkit-scrollbar-thumb{background:rgba(90,70,50,.22);border-radius:3px}
+  .section{padding:10px 0 2px;border-bottom:1px solid var(--panel-line)}
+  .section:last-child{border-bottom:0}
+  .section-title{
+    font-size:9.5px;letter-spacing:.16em;color:var(--panel-muted);
+    text-transform:uppercase;margin-bottom:7px;
+  }
+
+  .presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .preset{
+    position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+    text-align:center;padding:8px 3px 7px;border-radius:11px;cursor:pointer;
+    border:1px solid transparent;background:rgba(90,70,50,.035);
+    color:var(--panel-ink);font:inherit;
+    transition:background .18s ease,border-color .18s ease;
+  }
+  .preset:hover{background:rgba(90,70,50,.065)}
+  .preset.active{
+    border-color:rgba(184,103,74,.42);background:rgba(184,103,74,.09);
+  }
+  .preset .thumb{width:54px;height:26px;flex:0 0 auto;opacity:.85}
+  .preset .thumb path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+  .preset .p-name{display:block;font-size:10.5px;letter-spacing:.02em;line-height:1.2;white-space:nowrap}
+  .preset .p-check{
+    position:absolute;top:6px;right:6px;margin:0;width:10px;height:10px;border-radius:50%;
+    border:1px solid var(--panel-line);flex:0 0 auto;
+  }
+  .preset.active .p-check{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 2px var(--panel-bg)}
+  .note{
+    margin:6px 0 0;font-size:9.5px;line-height:1.5;color:var(--panel-muted);letter-spacing:.01em;
+  }
+
+  .ctrl{display:block;margin:8px 0 9px}
+  .ctrl:last-child{margin-bottom:2px}
+  .ctrl .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:4px}
+  .ctrl .name{font-size:11.5px;letter-spacing:.03em}
+  .ctrl output{
+    font-size:10.5px;color:var(--panel-muted);font-variant-numeric:tabular-nums;
+    letter-spacing:.02em;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    display:block;width:100%;height:18px;margin:0;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:3px;background:rgba(90,70,50,.15);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;
+    background:#fffdf8;border:1px solid rgba(90,70,50,.4);
+    box-shadow:0 1px 4px rgba(60,40,20,.18);
+  }
+  input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:rgba(90,70,50,.15)}
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;background:#fffdf8;
+    border:1px solid rgba(90,70,50,.4);box-shadow:0 1px 4px rgba(60,40,20,.18);
+  }
+  input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid rgba(184,103,74,.5);outline-offset:2px}
+
+  .color-row{display:flex;align-items:center;gap:9px;margin-top:2px}
+  input[type=color]{
+    -webkit-appearance:none;appearance:none;width:36px;height:30px;padding:2px;
+    border:1px solid var(--panel-line);border-radius:9px;background:transparent;cursor:pointer;
+  }
+  input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+  input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
+  input[type=color]::-moz-color-swatch{border:0;border-radius:6px}
+  .swatches{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+  .swatch{
+    width:17px;height:17px;border-radius:50%;border:1px solid rgba(60,45,25,.18);
+    padding:0;cursor:pointer;transition:transform .12s ease;
+  }
+  .swatch:hover{transform:scale(1.14)}
+  .swatch.active{box-shadow:0 0 0 2px var(--panel-bg),0 0 0 3px rgba(60,45,25,.35)}
+
+  .switch-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin-top:9px;font-size:11.5px;cursor:pointer;
+  }
+  .switch-row input{position:absolute;opacity:0;pointer-events:none}
+  .switch{
+    width:34px;height:20px;border-radius:10px;background:rgba(90,70,50,.18);
+    position:relative;transition:background .2s ease;flex:0 0 auto;
+  }
+  .switch::after{
+    content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;
+    background:#fffdf8;box-shadow:0 1px 3px rgba(60,40,20,.2);
+    transition:transform .2s cubic-bezier(.3,.9,.3,1);
+  }
+  .switch-row input:checked + .switch{background:var(--accent)}
+  .switch-row input:checked + .switch::after{transform:translateX(14px)}
+  .switch-row input:focus-visible + .switch{outline:2px solid rgba(184,103,74,.4);outline-offset:2px}
+
+  .panel-foot{
+    flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;
+    padding:10px 18px 13px;border-top:1px solid var(--panel-line);
+  }
+  .panel-foot button{
+    height:34px;border-radius:10px;cursor:pointer;
+    border:1px solid var(--panel-line);background:transparent;color:var(--panel-ink);
+    font:inherit;font-size:11px;letter-spacing:.05em;
+  }
+  .panel-foot button:hover{background:rgba(90,70,50,.06)}
+  .panel-foot button.solid{background:rgba(59,54,47,.92);border-color:transparent;color:#fbf6ec}
+  .panel-foot button.solid:hover{opacity:.88;background:rgba(59,54,47,.92)}
+
+  /* ---------- 轻提示 ---------- */
+  .toast{
+    position:absolute;left:50%;bottom:152px;z-index:12;transform:translate(-50%,10px);
+    padding:9px 14px;border-radius:10px;
+    background:rgba(42,37,30,.9);color:#fdf9f1;font-size:11.5px;letter-spacing:.03em;
+    opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;
+    box-shadow:0 10px 30px rgba(30,20,10,.16);
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:1080px){
+    .toolbar{left:24px;right:138px;top:150px;justify-content:flex-start}
+    .brand{max-width:270px}
+    .brand h1{font-size:26px}
+    .lede{display:none}
+    .calendar-note{margin-top:9px}
+    .panel{width:min(336px,calc(100vw - 36px))}
+    body.panel-open .toolbar{right:372px}
+  }
+  @media (max-width:720px){
+    .brand{left:20px;top:18px;max-width:220px}
+    .brand h1{font-size:22px;letter-spacing:.08em}
+    .eyebrow{font-size:9px;letter-spacing:.16em}
+    .calendar-note{display:none}
+    .toolbar{
+      left:16px;right:16px;top:76px;
+      flex-direction:column;flex-wrap:nowrap;align-items:stretch;
+      justify-content:flex-start;gap:6px;
+    }
+    .find{width:100%;height:36px}
+    .find input{width:auto;flex:1 1 auto;min-width:0;font-size:11px}
+    .find .go{height:28px;padding:0 10px}
+    .quick{width:100%;height:36px;gap:2px}
+    .quick button{flex:1 1 0;min-width:0;height:28px;padding:0 2px;font-size:10.5px;white-space:nowrap}
+    .now-btn{width:100%;height:36px}
+    .panel-toggle{right:16px;top:18px}
+    .range-card{left:20px;bottom:14px}
+    .range-dates{font-size:11px}
+    .panel{top:10px;right:10px;bottom:10px;left:10px;width:auto}
+    body.panel-open .toolbar{opacity:0;pointer-events:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="timeline" role="img" aria-label="连续时间地图：一条随时间起伏的曲线，横轴为真实时间。"></canvas>
+
+  <header class="brand">
+    <div class="eyebrow">知途产品实验室 · Lab 01</div>
+    <h1>连续时间空间</h1>
+    <p class="lede">时间是一条连续起伏的线。滚动缩放，从此刻的一小时，到文明的几千年。</p>
+    <p class="calendar-note">前推格里高利历 · 天文纪年<br>0 = 公元前 1 年 · <span id="tzNote">本地时区</span></p>
+  </header>
+
+  <div class="toolbar">
+    <div class="find">
+      <input id="dateInput" type="text" spellcheck="false" autocomplete="off"
+             placeholder="1990-05-20 / 前5000-03-01" aria-label="输入日期定位"
+             title="支持 2026-03-14、2026年3月、前5000-03-01；负数年份按公元前解释">
+      <button class="go" id="dateGo" type="button">定位</button>
+    </div>
+    <div class="quick" role="group" aria-label="快捷时间定位">
+      <button type="button" data-jump="today">今日</button>
+      <button type="button" data-jump="month">本月</button>
+      <button type="button" data-jump="year">本年</button>
+      <button type="button" data-jump="century">百年</button>
+      <button type="button" data-jump="civilization">文明</button>
+    </div>
+    <button type="button" class="now-btn" id="nowBtn">回到此刻</button>
+  </div>
+
+  <button type="button" class="panel-toggle" id="panelToggle" aria-expanded="false" aria-controls="panel">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+      <path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5.5" cy="4" r="1.6" fill="var(--glass)"/><circle cx="10.5" cy="8" r="1.6" fill="var(--glass)"/><circle cx="7" cy="12" r="1.6" fill="var(--glass)"/>
+    </svg>
+    实验参数
+  </button>
+
+  <div class="range-card" aria-live="polite">
+    <div class="range-dates">
+      <span id="rangeStart">—</span>
+      <span class="range-dash">→</span>
+      <span id="rangeEnd">—</span>
+    </div>
+    <div class="range-meta">
+      <span id="spanText">—</span>
+      <span class="sep">·</span>
+      <span id="pixelText">—</span>
+      <span class="sep">·</span>
+      <span id="modeText">连续缩放</span>
+    </div>
+  </div>
+
+  <div class="hint">滚轮缩放 · 按住拖动 · 双击回到此刻</div>
+
+  <aside class="panel" id="panel" aria-label="实验参数面板">
+    <div class="panel-head">
+      <div>
+        <div class="panel-kicker">Lab Controls</div>
+        <h2>实验参数</h2>
+      </div>
+      <button type="button" class="icon-btn" id="panelClose" aria-label="收起参数面板">×</button>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="section">
+        <div class="section-title">曲线方案</div>
+        <div class="presets" role="radiogroup" aria-label="曲线方案">
+          <button type="button" class="preset" data-preset="calm" role="radio" aria-checked="true">
+            <svg class="thumb" viewBox="0 0 46 26" aria-hidden="true"><path d="M1 15c4 0 5-7 9-7s5 10 9 10 5-9 9-9 5 6 9 6 6-4 8-4"/></svg>
+            <span class="p-name">规则柔和</span>
+            <span class="p-check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="preset" data-preset="natural" role="radio" aria-checked="false">
+            <svg class="thumb" viewBox="0 0 46 26" aria-hidden="true"><path d="M1 17c5 0 4-8 8-9s5 9 9 8 4-12 8-12 4 13 8 12 5-7 8-6"/></svg>
+            <span class="p-name">自然起伏</span>
+            <span class="p-check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="preset" data-preset="restraint" role="radio" aria-checked="false">
+            <svg class="thumb" viewBox="0 0 46 26" aria-hidden="true"><path d="M1 14c6 0 7-4 12-4s7 5 12 5 7-3 12-3 5 1 8 1"/></svg>
+            <span class="p-name">克制</span>
+            <span class="p-check" aria-hidden="true"></span>
+          </button>
+        </div>
+        <p class="note" id="presetNote">规则柔和 · 均匀、平缓的连续波浪</p>
+      </section>
+
+      <section class="section">
+        <div class="section-title">曲线形态</div>
+        <label class="ctrl">
+          <span class="row"><span class="name">曲线振幅</span><output id="ampOut">7.5% 画面高度</output></span>
+          <input type="range" id="amp" min="0" max="24" step="0.5" value="7.5">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">起伏频率</span><output id="freqOut">1.00×</output></span>
+          <input type="range" id="freq" min="0.4" max="2.4" step="0.02" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">平滑程度</span><output id="smoothOut">70</output></span>
+          <input type="range" id="smooth" min="0" max="100" step="1" value="70">
+        </label>
+      </section>
+
+      <section class="section">
+        <div class="section-title">外观</div>
+        <label class="ctrl">
+          <span class="row"><span class="name">线条粗细</span><output id="widthOut">3.4 px</output></span>
+          <input type="range" id="width" min="1" max="14" step="0.2" value="3.4">
+        </label>
+        <div class="ctrl">
+          <span class="row"><span class="name">主线颜色</span><output id="colorOut">#BB6A4B</output></span>
+          <div class="color-row">
+            <input type="color" id="color" value="#bb6a4b" aria-label="主线颜色">
+            <div class="swatches" id="colorSwatches" aria-label="主线颜色预设"></div>
+          </div>
+        </div>
+        <div class="ctrl">
+          <span class="row"><span class="name">背景颜色</span><output id="bgOut">#F7F1E6</output></span>
+          <div class="color-row">
+            <input type="color" id="bg" value="#f7f1e6" aria-label="背景颜色">
+            <div class="swatches" id="bgSwatches" aria-label="背景颜色预设"></div>
+          </div>
+        </div>
+        <label class="switch-row">
+          <span>辅助网格</span>
+          <input type="checkbox" id="grid" checked>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section class="section">
+        <div class="section-title">交互</div>
+        <label class="ctrl">
+          <span class="row"><span class="name">鼠标缩放速度</span><output id="zoomOut">1.00×</output></span>
+          <input type="range" id="zoomSpeed" min="0.3" max="3" step="0.05" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">拖动灵敏度</span><output id="dragOut">1.00×</output></span>
+          <input type="range" id="dragSens" min="0.2" max="2.5" step="0.05" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">时间刻度密度</span><output id="densityOut">1.00×</output></span>
+          <input type="range" id="density" min="0.5" max="2" step="0.05" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">过渡动画</span><output id="transitionOut">420 ms</output></span>
+          <input type="range" id="transition" min="0" max="1000" step="20" value="420">
+        </label>
+      </section>
+    </div>
+
+    <div class="panel-foot">
+      <button type="button" id="resetBtn">恢复默认</button>
+      <button type="button" class="solid" id="exportBtn">导出配置</button>
+    </div>
+  </aside>
+
+  <div class="tip" id="tip"><span id="tipDate"></span><span class="tip-time" id="tipTime"></span></div>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     0. 常量
+     ========================================================= */
+  const MS_PER_DAY = 86400000;
+  const TAU = Math.PI * 2;
+  const MIN_YEAR = -120000;
+  const MAX_YEAR = 120000;
+  const MIN_SPAN = 5 / 1440;                       // 5 分钟
+  const MAX_SPAN = 100000 * 365.2425;              // 100,000 年
+
+  // 本地固定偏移：以“本地民用日”作为连续轴，避免历史时区/夏令时造成断点。
+  const TZ_MIN = -new Date().getTimezoneOffset();
+  const TZ_DAYS = TZ_MIN / 1440;
+
+  const LABEL_FONT = '11px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+  const HEADER_FONT = '10px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+
+  const PRESETS = {
+    calm:      { name: '规则柔和', desc: '均匀、平缓的连续波浪', amp: 8.0, freq: 1.45, smooth: 62, jitter: 0.10 },
+    natural:   { name: '自然起伏', desc: '长短交错，像地形一样自然', amp: 9.5, freq: 1.00, smooth: 28, jitter: 0.55 },
+    restraint: { name: '克制', desc: '起伏更浅，留白更多', amp: 5.0, freq: 1.20, smooth: 80, jitter: 0.06 }
+  };
+
+  const DEFAULTS = {
+    amplitude: 8,
+    frequency: 1.45,
+    smoothness: 62,
+    lineWidth: 3.4,
+    color: '#bb6a4b',
+    zoomSpeed: 1,
+    dragSensitivity: 1,
+    tickDensity: 1,
+    transition: 420,
+    background: '#f7f1e6',
+    grid: true
+  };
+
+  const COLOR_SWATCHES = ['#bb6a4b', '#7d8f6a', '#5f7590', '#a8843f', '#a3646f', '#3e3a34'];
+  const BG_SWATCHES = ['#f7f1e6', '#f2efe8', '#eef1ef', '#f4ecea', '#20211f'];
+
+  /* =========================================================
+     1. 历法：前推格里高利历 + 天文纪年（year 0 = 公元前 1 年）
+     所有时间用“自 1970-01-01 本地零点起的天数”作为浮点数。
+     ========================================================= */
+  function daysFromCivil(y, m, d) {
+    y -= m <= 2 ? 1 : 0;
+    const era = Math.floor(y / 400);
+    const yoe = y - era * 400;
+    const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+
+  function civilFromDays(z) {
+    z = Math.floor(z) + 719468;
+    const era = Math.floor(z / 146097);
+    const doe = z - era * 146097;
+    const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+    const y = yoe + era * 400;
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+    const mp = Math.floor((5 * doy + 2) / 153);
+    const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+    const m = mp + (mp < 10 ? 3 : -9);
+    return { y: y + (m <= 2 ? 1 : 0), m, d };
+  }
+
+  function isLeapYear(y) {
+    return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  }
+
+  function daysInMonth(y, m) {
+    if (m === 2) return isLeapYear(y) ? 29 : 28;
+    return [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  }
+
+  function splitT(t) {
+    let day = Math.floor(t);
+    let ms = Math.round((t - day) * MS_PER_DAY);
+    if (ms >= MS_PER_DAY) { day += 1; ms -= MS_PER_DAY; }
+    const c = civilFromDays(day);
+    const hh = Math.floor(ms / 3600000);
+    const mm = Math.floor(ms / 60000) % 60;
+    const ss = Math.floor(ms / 1000) % 60;
+    return { y: c.y, m: c.m, d: c.d, hh, mm, ss, day };
+  }
+
+  function splitTFloor(t) {
+    let day = Math.floor(t);
+    let ms = Math.floor((t - day) * MS_PER_DAY / 1000) * 1000;
+    if (ms >= MS_PER_DAY) { day += 1; ms -= MS_PER_DAY; }
+    const c = civilFromDays(day);
+    return {
+      y: c.y, m: c.m, d: c.d,
+      hh: Math.floor(ms / 3600000),
+      mm: Math.floor(ms / 60000) % 60,
+      ss: Math.floor(ms / 1000) % 60,
+      day
+    };
+  }
+
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+
+  function yearText(y) {
+    if (y <= 0) return `公元前${1 - y}年`;
+    if (y < 1000) return `公元${y}年`;
+    return `${y}年`;
+  }
+
+  function weekdayText(day) {
+    return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][((day + 4) % 7 + 7) % 7];
+  }
+
+  function formatDateFull(t) {
+    const s = splitT(t);
+    return `${yearText(s.y)}${s.m}月${s.d}日`;
+  }
+
+  function formatTime(t, withSeconds) {
+    const s = splitT(t);
+    return `${pad2(s.hh)}:${pad2(s.mm)}` + (withSeconds ? `:${pad2(s.ss)}` : '');
+  }
+
+  function formatDateTime(t, withSeconds) {
+    const s = splitT(t);
+    return `${yearText(s.y)}${s.m}月${s.d}日 ${weekdayText(s.day)} ${pad2(s.hh)}:${pad2(s.mm)}` + (withSeconds ? `:${pad2(s.ss)}` : '');
+  }
+
+  function formatDuration(days) {
+    const abs = Math.abs(days);
+    if (abs < 1 / 1440) return `${Math.max(1, Math.round(days * 86400))} 秒`;
+    if (abs < 1 / 24) return `${Math.round(days * 1440)} 分钟`;
+    if (abs < 1) {
+      const hours = days * 24;
+      return (hours < 10 ? hours.toFixed(1) : Math.round(hours)) + ' 小时';
+    }
+    if (abs < 45) {
+      const v = days < 10 ? days.toFixed(1) : Math.round(days);
+      return `${v} 天`;
+    }
+    if (abs < 730) {
+      const v = days / 30.436875;
+      return `${v < 10 ? v.toFixed(1) : Math.round(v)} 个月`;
+    }
+    const years = days / 365.2425;
+    if (years < 10000) return `${years < 10 ? years.toFixed(1) : Math.round(years)} 年`;
+    return `${(years / 10000).toFixed(years < 20000 ? 1 : 0)} 万年`;
+  }
+
+  /* =========================================================
+     2. 颜色工具
+     ========================================================= */
+  function hexToRgb(hex) {
+    let h = String(hex).replace('#', '').trim();
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const n = parseInt(h, 16);
+    if (!Number.isFinite(n)) return { r: 247, g: 241, b: 230 };
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function rgbToHex(r, g, b) {
+    const c = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return '#' + c(r) + c(g) + c(b);
+  }
+
+  function alpha(hex, a) {
+    const c = hexToRgb(hex);
+    return `rgba(${c.r},${c.g},${c.b},${a})`;
+  }
+
+  function shade(hex, amount) {
+    const c = hexToRgb(hex);
+    const target = amount >= 0 ? 255 : 0;
+    const k = Math.abs(amount) / 100;
+    return rgbToHex(c.r + (target - c.r) * k, c.g + (target - c.g) * k, c.b + (target - c.b) * k);
+  }
+
+  function luminance(hex) {
+    const c = hexToRgb(hex);
+    return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  }
+
+  function mixColor(a, b, k) {
+    const ca = hexToRgb(a), cb = hexToRgb(b);
+    return rgbToHex(ca.r + (cb.r - ca.r) * k, ca.g + (cb.g - ca.g) * k, ca.b + (cb.b - ca.b) * k);
+  }
+
+  /* =========================================================
+     3. 曲线：以真实时间为自变量的多尺度正弦叠加。
+     相位固定在世界时间上；随视域平滑地选取频段（类似地图分级），
+     不改变时间坐标，只让不同尺度呈现不同的细节。
+     ========================================================= */
+  const OCTAVES = (() => {
+    const list = [];
+    // 分钟级的短周期，让 5 分钟到 1 小时的视域仍有柔和起伏；
+    // 这些周期在更大的视域里权重接近 0，不会改变日/月/年尺度的曲线。
+    const shortPeriods = [1 / 1440, 2 / 1440, 4 / 1440, 8 / 1440, 15 / 1440, 30 / 1440];
+    for (let i = 0; i < shortPeriods.length; i++) {
+      const k = i - shortPeriods.length;
+      const r1 = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+      const r2 = Math.sin(k * 269.5 + 183.3) * 43758.5453;
+      list.push({
+        period: shortPeriods[i],
+        log2P: Math.log2(shortPeriods[i]),
+        phase: (r1 - Math.floor(r1)) * TAU,
+        wobble: 0.55 + 0.9 * (r2 - Math.floor(r2))
+      });
+    }
+
+    const base = 1 / 24; // 1 小时（天）
+    for (let k = 0; k <= 32; k++) {
+      const period = base * Math.pow(2, k);
+      const r1 = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+      const r2 = Math.sin(k * 269.5 + 183.3) * 43758.5453;
+      list.push({
+        period,
+        log2P: Math.log2(period),
+        phase: (r1 - Math.floor(r1)) * TAU,
+        wobble: 0.55 + 0.9 * (r2 - Math.floor(r2))
+      });
+    }
+    return list;
+  })();
+
+  function makeBand(span, cfg, preset) {
+    const sigma = Math.max(0.25, 0.25 + (1 - cfg.smoothness / 100) * 1.0);
+    const shift = Math.log2(cfg.frequency);
+    const logSpan = Math.log2(span);
+    const active = [];
+    let norm2 = 0;
+
+    for (let i = 0; i < OCTAVES.length; i++) {
+      const o = OCTAVES[i];
+      const lr = o.log2P - logSpan + shift;
+      const w = Math.exp(-(lr * lr) / (2 * sigma * sigma));
+      if (w < 0.002) continue;
+      const ampW = 1 + preset.jitter * (o.wobble - 1);
+      const wa = w * ampW;
+      active.push({ period: o.period, phase: o.phase, wa });
+      norm2 += wa * wa;
+    }
+
+    return { active, norm: Math.sqrt(norm2) || 1 };
+  }
+
+  function curveValue(t, band) {
+    let s = 0;
+    const active = band.active;
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      s += a.wa * Math.sin(TAU * t / a.period + a.phase);
+    }
+    // tanh 软限幅：峰值更柔和，且保证振幅不会无限叠加。
+    return Math.tanh(1.6 * s / band.norm) / 0.921668;
+  }
+
+  /* =========================================================
+     4. 刻度阶梯
+     ========================================================= */
+  const LADDER = (() => {
+    const out = [];
+    const push = (kind, n) => out.push({ kind, n });
+    [1, 2, 5, 10, 15, 30].forEach(n => push('sec', n));
+    [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720].forEach(n => push('min', n));
+    [1, 2, 3, 7, 14].forEach(n => push('day', n));
+    [1, 2, 3, 6].forEach(n => push('month', n));
+    [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000].forEach(n => push('year', n));
+    return out;
+  })();
+
+  function approxDays(step) {
+    switch (step.kind) {
+      case 'sec': return step.n / 86400;
+      case 'min': return step.n / 1440;
+      case 'day': return step.n;
+      case 'month': return step.n * 30.436875;
+      case 'year': return step.n * 365.2425;
+      default: return 1;
+    }
+  }
+
+  function stepUnit(step) {
+    if (step.kind === 'sec' || step.kind === 'min') return 'time';
+    return step.kind;
+  }
+
+  function buildTicks(step, from, to, includeBC) {
+    const out = [];
+    const pad = (to - from) * 0.06;
+    const lo = from - pad;
+    const hi = to + pad;
+
+    if (step.kind === 'sec' || step.kind === 'min') {
+      const stepD = approxDays(step);
+      let k = Math.ceil(lo / stepD - 1e-9);
+      const withSeconds = stepD < 1 / 1440;
+      for (let i = 0; i < 900; i++, k++) {
+        const t = k * stepD;
+        if (t > hi) break;
+        out.push({ t, label: formatTime(t, withSeconds), kind: 'time' });
+      }
+    } else if (step.kind === 'day') {
+      let d = Math.ceil(lo - 1e-9);
+      if (step.n === 7) {
+        while ((((d % 7) + 7) % 7) !== 4) d += 1; // 周一
+      }
+      for (let i = 0; i < 900 && d <= hi; i++, d += step.n) {
+        const c = civilFromDays(d);
+        out.push({ t: d, label: `${c.m}月${c.d}日`, kind: 'day' });
+      }
+    } else if (step.kind === 'month') {
+      const c0 = civilFromDays(Math.floor(lo));
+      const idx0 = c0.y * 12 + (c0.m - 1);
+      let idx = Math.ceil(idx0 / step.n - 1e-9) * step.n;
+      for (let i = 0; i < 500; i++, idx += step.n) {
+        const y = Math.floor(idx / 12);
+        const m = ((idx % 12) + 12) % 12 + 1;
+        const t = daysFromCivil(y, m, 1);
+        if (t > hi) break;
+        out.push({ t, label: `${yearText(y)}${m}月`, kind: 'month' });
+      }
+    } else if (step.kind === 'year') {
+      const y0 = civilFromDays(Math.floor(lo)).y;
+      const y1 = civilFromDays(Math.floor(hi)).y;
+
+      // 公元后：按 step 的整数倍（step=1 时才会出现公元 1 年）
+      let start = Math.max(step.n, Math.ceil(y0 / step.n - 1e-9) * step.n);
+      for (let y = start; y <= y1; y += step.n) {
+        out.push({ t: daysFromCivil(y, 1, 1), label: yearTickLabel(y, includeBC), kind: 'year' });
+      }
+      // 公元前：显示年号（1..∞）按 step 的整数倍映射到天文年 1-n
+      const nMin = Math.max(step.n, Math.ceil((1 - y1) / step.n - 1e-9) * step.n);
+      const nMax = Math.floor((1 - y0) / step.n + 1e-9) * step.n;
+      for (let n = nMin; n <= nMax; n += step.n) {
+        const y = 1 - n;
+        out.push({ t: daysFromCivil(y, 1, 1), label: yearTickLabel(y, includeBC), kind: 'year' });
+      }
+      // 大跨度时补一个公元 1 年，让公元前后的刻度间距保持均匀，并明确标出纪元边界。
+      if (includeBC && step.n >= 10 && y0 <= 1 && y1 >= 1) {
+        const t1 = daysFromCivil(1, 1, 1);
+        if (!out.some(o => Math.abs(o.t - t1) < 1e-9)) {
+          out.push({ t: t1, label: '公元1年', kind: 'year' });
+        }
+      }
+      out.sort((a, b) => a.t - b.t);
+    }
+
+    return out;
+  }
+
+  function yearTickLabel(y, includeBC) {
+    if (y <= 0) return `公元前${1 - y}年`;
+    if (includeBC || y < 1000) return `公元${y}年`;
+    return `${y}年`;
+  }
+
+  /* =========================================================
+     5. 状态
+     ========================================================= */
+  let cfg = { ...DEFAULTS };
+  let presetKey = 'calm';
+  let W = 0, H = 0, DPR = 1;
+  let nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+
+  const T_MIN = daysFromCivil(MIN_YEAR, 1, 1);
+  const T_MAX = daysFromCivil(MAX_YEAR + 1, 1, 1);
+
+  const view = { center: nowT, span: 2.5 };
+  let flight = null;
+  let zoom = null;
+  let hover = { on: false, x: 0, t: 0, cx: null, cy: null, bucket: 0 };
+  let dragging = false;
+  let dragStart = null;
+  let lastTicks = [];
+  let lastTicksMeta = null;
+  let readoutCache = '';
+  let toastTimer = 0;
+  let panelOpen = false;
+
+  const canvas = document.getElementById('timeline');
+  const ctx = canvas.getContext('2d');
+
+  const perf = { ema: 0, max: 0, frames: 0, total: 0, samples: [] };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function clampCenter(c, span) {
+    const half = Math.min(span, T_MAX - T_MIN) / 2;
+    if (c - half < T_MIN) c = T_MIN + half;
+    if (c + half > T_MAX) c = T_MAX - half;
+    return c;
+  }
+  function clampSpan(s) { return clamp(s, MIN_SPAN, MAX_SPAN); }
+
+  function tAtX(x, center = view.center, span = view.span) {
+    return center + (x - W / 2) * span / W;
+  }
+  function xAtT(t) {
+    return W / 2 + (t - view.center) / view.span * W;
+  }
+
+  /* =========================================================
+     6. 画布
+     ========================================================= */
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2.25);
+    W = Math.max(320, window.innerWidth);
+    H = Math.max(320, window.innerHeight);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    zoom = null;
+    flight = null;
+  }
+
+  function applyTheme() {
+    const lum = luminance(cfg.background);
+    const dark = lum < 0.42;
+    const root = document.documentElement.style;
+    root.setProperty('--ink', dark ? '#f1e9dc' : '#3c3730');
+    root.setProperty('--ink-soft', dark ? 'rgba(241,233,220,.66)' : 'rgba(60,55,48,.62)');
+    root.setProperty('--muted', dark ? 'rgba(241,233,220,.46)' : 'rgba(60,55,48,.48)');
+    root.setProperty('--line', dark ? 'rgba(241,233,220,.16)' : 'rgba(60,55,48,.12)');
+    root.setProperty('--glass', dark ? 'rgba(30,28,24,.5)' : 'rgba(255,252,246,.58)');
+    root.setProperty('--glass-strong', dark ? 'rgba(30,28,24,.86)' : 'rgba(255,252,246,.9)');
+    document.body.style.background = cfg.background;
+  }
+
+  /* =========================================================
+     7. 绘制
+     ========================================================= */
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, shade(cfg.background, 3));
+    g.addColorStop(0.55, cfg.background);
+    g.addColorStop(1, shade(cfg.background, -3.5));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // 极淡的纸面光晕，让画面不显得平板
+    const lum = luminance(cfg.background);
+    const glow = ctx.createRadialGradient(W * 0.32, H * 0.18, 0, W * 0.32, H * 0.18, Math.max(W, H) * 0.72);
+    glow.addColorStop(0, lum > 0.42 ? 'rgba(255,250,238,.5)' : 'rgba(255,240,220,.05)');
+    glow.addColorStop(0.55, lum > 0.42 ? 'rgba(255,250,238,.14)' : 'rgba(255,240,220,.015)');
+    glow.addColorStop(1, 'rgba(255,250,238,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function layout() {
+    const rulerY = H - 108;
+    return {
+      rulerY,
+      labelY: rulerY + 13,
+      headerY: rulerY - 28,
+      gridTop: Math.max(70, H * 0.1),
+      baseY: H * 0.465,
+      ampPx: H * cfg.amplitude / 100,
+      bottom: rulerY
+    };
+  }
+
+  function drawGrid(ticks, lay) {
+    ctx.save();
+    ctx.strokeStyle = alpha(luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730', 0.045);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const tk of ticks) {
+      const x = xAtT(tk.t);
+      if (x < -2 || x > W + 2) continue;
+      const px = Math.round(x) + 0.5;
+      ctx.moveTo(px, lay.gridTop);
+      ctx.lineTo(px, lay.rulerY - 16);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCurve(band, lay) {
+    const base = lay.baseY;
+    const amp = lay.ampPx;
+    const step = 1.2;
+
+    ctx.save();
+    ctx.beginPath();
+    for (let x = 0; x <= W + step; x += step) {
+      const t = tAtX(Math.min(x, W));
+      const y = base + curveValue(t, band) * amp;
+      if (x === 0) ctx.moveTo(0, y);
+      else ctx.lineTo(Math.min(x, W), y);
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 柔光：用两层更宽的半透明描边代替 shadowBlur，长路径下更轻。
+    ctx.strokeStyle = alpha(cfg.color, 0.10);
+    ctx.lineWidth = cfg.lineWidth * 3.6;
+    ctx.stroke();
+    ctx.strokeStyle = alpha(cfg.color, 0.17);
+    ctx.lineWidth = cfg.lineWidth * 1.9;
+    ctx.stroke();
+
+    // 实线
+    ctx.strokeStyle = cfg.color;
+    ctx.lineWidth = cfg.lineWidth;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawNow(band, lay) {
+    const x = xAtT(nowT);
+    if (x < -40 || x > W + 40) return;
+
+    const y = lay.baseY + curveValue(nowT, band) * lay.ampPx;
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+
+    ctx.save();
+    ctx.strokeStyle = alpha(cfg.color, 0.34);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 7]);
+    ctx.beginPath();
+    ctx.moveTo(x, lay.gridTop - 4);
+    ctx.lineTo(x, lay.rulerY - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 光点
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, TAU);
+    ctx.fillStyle = alpha(cfg.color, 0.14);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 6.4, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, TAU);
+    ctx.fillStyle = cfg.color;
+    ctx.fill();
+
+    // “此刻”小标签
+    const label = '此刻';
+    ctx.font = HEADER_FONT;
+    const tw = ctx.measureText(label).width;
+    const bx = clamp(x, tw / 2 + 12, W - tw / 2 - 12);
+    const by = lay.gridTop - 12;
+    ctx.fillStyle = alpha(ink, 0.72);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx, by);
+    ctx.strokeStyle = alpha(ink, 0.18);
+    ctx.beginPath();
+    ctx.moveTo(bx - tw / 2 - 8, by);
+    ctx.lineTo(bx - tw / 2 - 3, by);
+    ctx.moveTo(bx + tw / 2 + 3, by);
+    ctx.lineTo(bx + tw / 2 + 8, by);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHover(band, lay) {
+    if (!hover.on || dragging) return;
+    const x = hover.x;
+    if (x < 0 || x > W) return;
+    const y = lay.baseY + curveValue(hover.t, band) * lay.ampPx;
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+
+    ctx.save();
+    ctx.strokeStyle = alpha(ink, 0.13);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, lay.gridTop - 4);
+    ctx.lineTo(x, lay.rulerY - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(x, y, 5.6, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.strokeStyle = alpha(cfg.color, 0.85);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawRuler(ticks, lay) {
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+    const baseY = lay.rulerY;
+
+    ctx.save();
+    ctx.strokeStyle = alpha(ink, 0.13);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, baseY);
+    ctx.lineTo(W, baseY);
+    ctx.stroke();
+
+    // 日期条（仅在日尺度以上、并且每个日期有足够宽度时显示）
+    const span = view.span;
+    const dayPx = W / span;
+    if (span <= 75 && dayPx >= 112) {
+      const t0 = tAtX(0), t1 = tAtX(W);
+      const d0 = Math.floor(t0) - 1;
+      const d1 = Math.ceil(t1) + 1;
+      let lastRight = -Infinity;
+      ctx.font = HEADER_FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (let d = d0; d <= d1; d++) {
+        const x = xAtT(d);
+        if (x < 6 || x > W - 6) continue;
+        const c = civilFromDays(d);
+        const label = `${c.m}月${c.d}日 ${weekdayText(d)}`;
+        const tw = ctx.measureText(label).width;
+        if (x + 8 + tw > W - 8) continue;
+        if (x + 8 < lastRight + 14) continue;
+        if (x + 8 + tw > x + dayPx - 8) continue;
+        ctx.fillStyle = alpha(ink, 0.4);
+        ctx.fillText(label, x + 8, lay.headerY);
+        ctx.strokeStyle = alpha(ink, 0.12);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, lay.headerY - 7);
+        ctx.lineTo(Math.round(x) + 0.5, lay.headerY + 7);
+        ctx.stroke();
+        lastRight = x + 8 + tw;
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = LABEL_FONT;
+    let lastLabelRight = -Infinity;
+    for (const tk of ticks) {
+      const x = xAtT(tk.t);
+      if (x < -30 || x > W + 30) continue;
+      const px = Math.round(x) + 0.5;
+      const tall = tk.kind === 'year' || tk.kind === 'month';
+      ctx.strokeStyle = alpha(ink, 0.25);
+      ctx.beginPath();
+      ctx.moveTo(px, baseY - (tall ? 9 : 6));
+      ctx.lineTo(px, baseY);
+      ctx.stroke();
+
+      const tw = ctx.measureText(tk.label).width;
+      const left = x - tw / 2;
+      const right = x + tw / 2;
+      if (x < 20 || x > W - 20) continue;
+      if (left < lastLabelRight + 9) continue;
+      if (right > W - 10) continue;
+      ctx.fillStyle = alpha(ink, 0.62);
+      ctx.fillText(tk.label, x, lay.labelY);
+      lastLabelRight = right;
+    }
+
+    // 边缘渐隐，暗示时间向两侧继续延伸
+    const fadeW = 34;
+    const leftGrad = ctx.createLinearGradient(0, 0, fadeW, 0);
+    leftGrad.addColorStop(0, cfg.background);
+    leftGrad.addColorStop(1, alpha(cfg.background, 0));
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(0, lay.headerY - 18, fadeW, H - lay.headerY + 18);
+    const rightGrad = ctx.createLinearGradient(W - fadeW, 0, W, 0);
+    rightGrad.addColorStop(0, alpha(cfg.background, 0));
+    rightGrad.addColorStop(1, cfg.background);
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(W - fadeW, lay.headerY - 18, fadeW, H - lay.headerY + 18);
+
+    ctx.restore();
+  }
+
+  function getTicks(t0, t1, width, density) {
+    const span = t1 - t0;
+    const targetPx = 92 / clamp(density, 0.4, 2.4);
+    const targetCount = Math.max(2, width / targetPx);
+    let idx = 0;
+    while (idx < LADDER.length - 1 && span / approxDays(LADDER[idx]) > targetCount * 1.12) idx += 1;
+
+    const includeBC = splitT(t0).y <= 0 || splitT(t1).y <= 0;
+    ctx.font = LABEL_FONT;
+
+    while (idx < LADDER.length) {
+      const step = LADDER[idx];
+      const ticks = buildTicks(step, t0, t1, includeBC);
+      if (ticks.length >= 2) {
+        let minGap = width;
+        for (let i = 1; i < ticks.length; i++) {
+          minGap = Math.min(minGap, xAtT(ticks[i].t) - xAtT(ticks[i - 1].t));
+        }
+        let maxW = 0;
+        for (const tk of ticks) maxW = Math.max(maxW, ctx.measureText(tk.label).width);
+        if (idx === LADDER.length - 1 || maxW + 20 <= minGap) {
+          lastTicksMeta = step;
+          return ticks;
+        }
+      }
+      idx += 1;
+    }
+
+    lastTicksMeta = LADDER[LADDER.length - 1];
+    return buildTicks(LADDER[LADDER.length - 1], t0, t1, includeBC);
+  }
+
+  function updateReadout(t0, t1) {
+    const a = splitTFloor(t0);
+    // 右边缘是开区间：向下取整到秒，避免 23:59:59.6 被记成第二天。
+    const b = splitTFloor(t1);
+    const era = a.y <= 0 || b.y <= 0;
+    const yl = y => (y <= 0 ? `公元前${1 - y}年` : (era ? `公元${y}年` : yearText(y)));
+    let start, end;
+
+    if (view.span >= 2000) {
+      start = yl(a.y);
+      end = yl(b.y);
+    } else if (view.span >= 60) {
+      start = `${yl(a.y)}${a.m}月`;
+      end = `${yl(b.y)}${b.m}月`;
+    } else if (view.span >= 2) {
+      start = `${yl(a.y)}${a.m}月${a.d}日`;
+      end = a.y === b.y ? `${b.m}月${b.d}日` : `${yl(b.y)}${b.m}月${b.d}日`;
+    } else {
+      const withSeconds = view.span < 0.02;
+      start = `${yl(a.y)}${a.m}月${a.d}日 ${pad2(a.hh)}:${pad2(a.mm)}` + (withSeconds ? `:${pad2(a.ss)}` : '');
+      end = `${yl(b.y)}${b.m}月${b.d}日 ${pad2(b.hh)}:${pad2(b.mm)}` + (withSeconds ? `:${pad2(b.ss)}` : '');
+    }
+
+    const key = start + '|' + end + '|' + view.span.toFixed(6) + '|' + W;
+    if (key === readoutCache) return;
+    readoutCache = key;
+
+    els.rangeStart.textContent = start;
+    els.rangeEnd.textContent = end;
+    els.spanText.textContent = `视域 ${formatDuration(view.span)}`;
+    els.pixelText.textContent = `1 像素 ≈ ${formatDuration(view.span / W)}`;
+  }
+
+  function draw() {
+    if (!W || !H) return;
+    const t0 = performance.now();
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+
+    const lay = layout();
+    const left = tAtX(0), right = tAtX(W);
+    const band = makeBand(view.span, cfg, PRESETS[presetKey]);
+    const ticks = getTicks(left, right, W, cfg.tickDensity);
+    lastTicks = ticks;
+
+    refreshHoverFromView();
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
+    if (cfg.grid) drawGrid(ticks, lay);
+    drawCurve(band, lay);
+    drawNow(band, lay);
+    drawHover(band, lay);
+    drawRuler(ticks, lay);
+    updateReadout(left, right);
+
+    const ms = performance.now() - t0;
+    perf.frames += 1;
+    perf.total += ms;
+    perf.ema = perf.ema ? perf.ema * 0.92 + ms * 0.08 : ms;
+    perf.max = Math.max(perf.max, ms);
+    perf.samples.push(ms);
+    if (perf.samples.length > 2400) perf.samples.shift();
+  }
+
+  /* =========================================================
+     8. 动画与视图
+     ========================================================= */
+  function settleZoom() {
+    if (!zoom) return;
+    view.span = clampSpan(zoom.targetSpan);
+    view.center = clampCenter(zoom.t - (zoom.x - W / 2) * view.span / W, view.span);
+    zoom = null;
+  }
+
+  function flyTo(center, span, duration = cfg.transition) {
+    zoom = null;
+    span = clampSpan(span);
+    center = clampCenter(center, span);
+    if (duration <= 0) {
+      flight = null;
+      view.center = center;
+      view.span = span;
+      return;
+    }
+    flight = {
+      c0: view.center, s0: view.span,
+      c1: center, s1: span,
+      start: performance.now(), dur: duration
+    };
+  }
+
+  function updateFlight(ts) {
+    if (!flight) return;
+    const u = clamp((ts - flight.start) / flight.dur, 0, 1);
+    const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    view.span = Math.exp(Math.log(flight.s0) + (Math.log(flight.s1) - Math.log(flight.s0)) * e);
+    view.center = clampCenter(flight.c0 + (flight.c1 - flight.c0) * e, view.span);
+    if (u >= 1) {
+      view.span = flight.s1;
+      view.center = flight.c1;
+      flight = null;
+    }
+  }
+
+  function updateZoom(dt) {
+    if (!zoom) return;
+    if (cfg.transition <= 0) {
+      view.span = clampSpan(zoom.targetSpan);
+      view.center = clampCenter(zoom.t - (zoom.x - W / 2) * view.span / W, view.span);
+      zoom = null;
+      return;
+    }
+    const tau = Math.max(0.025, cfg.transition / 1000 * 0.24);
+    const k = 1 - Math.exp(-dt / tau);
+    const next = Math.exp(Math.log(view.span) + (Math.log(zoom.targetSpan) - Math.log(view.span)) * k);
+    view.span = Math.abs(Math.log(next / zoom.targetSpan)) < 0.002 ? zoom.targetSpan : next;
+    view.span = clampSpan(view.span);
+    view.center = clampCenter(zoom.t - (zoom.x - W / 2) * view.span / W, view.span);
+    if (view.span === zoom.targetSpan) zoom = null;
+  }
+
+  /* =========================================================
+     9. 交互
+     ========================================================= */
+  function zoomAt(x, factor) {
+    flight = null;
+    const anchorT = tAtX(x);
+    const target = clampSpan(view.span * factor);
+    if (Math.abs(target - view.span) < 1e-12) return;
+    zoom = { x, t: anchorT, targetSpan: target };
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const x = clamp(e.clientX - rect.left, 0, W);
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16;
+    else if (e.deltaMode === 2) dy *= 400;
+    dy = clamp(dy, -600, 600);
+    if (e.ctrlKey) dy *= 1.35;
+    const factor = Math.exp(dy * 0.0055 * cfg.zoomSpeed);
+    zoomAt(x, factor);
+  }
+
+  function onPointerDown(e) {
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
+    settleZoom();
+    flight = null;
+    dragging = true;
+    hover.on = false;
+    dragStart = { x: e.clientX, center: view.center, span: view.span };
+    canvas.classList.add('dragging');
+    canvas.setPointerCapture?.(e.pointerId);
+    hideTip();
+  }
+
+  function onPointerMove(e) {
+    // 指针在工具栏或面板上时，不产生时间读数与悬停线。
+    if (!dragging && e.target !== canvas) {
+      hover.on = false;
+      hideTip();
+      return;
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+
+    if (dragging && dragStart) {
+      const dx = e.clientX - dragStart.x;
+      const span = dragStart.span;
+      view.span = span;
+      view.center = clampCenter(dragStart.center - dx * cfg.dragSensitivity * span / W, span);
+      hover.on = false;
+      hideTip();
+      return;
+    }
+
+    if (x >= 0 && x <= W) {
+      hover.on = true;
+      hover.x = x;
+      hover.t = tAtX(x);
+      hover.cx = e.clientX;
+      hover.cy = e.clientY;
+      hover.bucket = Math.floor(hover.t * 1440);
+      updateTip(e.clientX, e.clientY, hover.t);
+    } else {
+      hover.on = false;
+      hideTip();
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!dragging) return;
+    dragging = false;
+    canvas.classList.remove('dragging');
+    canvas.releasePointerCapture?.(e.pointerId);
+  }
+
+  function updateTip(cx, cy, t) {
+    const withSeconds = view.span < 0.02;
+    els.tipDate.textContent = formatDateTime(t, false).replace(/ \d\d:\d\d$/, '');
+    els.tipTime.textContent = formatTime(t, withSeconds);
+    const pad = 14;
+    let left = cx + 14;
+    const tw = els.tip.offsetWidth || 150;
+    if (left + tw / 2 + pad > W) left = cx - 14;
+    els.tip.style.left = clamp(left, tw / 2 + pad, W - tw / 2 - pad) + 'px';
+    els.tip.style.top = Math.max(56, cy - 12) + 'px';
+    els.tip.classList.add('on');
+  }
+
+  function refreshHoverFromView() {
+    if (!hover.on) return;
+    hover.t = tAtX(hover.x);
+    const bucket = Math.floor(hover.t * 1440);
+    if (bucket !== hover.bucket) {
+      hover.bucket = bucket;
+      if (hover.cx != null) updateTip(hover.cx, hover.cy, hover.t);
+    }
+  }
+
+  function hideTip() {
+    els.tip.classList.remove('on');
+  }
+
+  function onDblClick(e) {
+    e.preventDefault();
+    flyTo(nowT, view.span, cfg.transition);
+  }
+
+  function onKeyDown(e) {
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.key === '=' || e.key === '+') {
+      zoomAt(W / 2, 1 / 1.7);
+      e.preventDefault();
+    } else if (e.key === '-' || e.key === '_') {
+      zoomAt(W / 2, 1.7);
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft') {
+      flyTo(view.center - view.span * 0.12, view.span, 120);
+      e.preventDefault();
+    } else if (e.key === 'ArrowRight') {
+      flyTo(view.center + view.span * 0.12, view.span, 120);
+      e.preventDefault();
+    } else if (e.key === 'Home' || e.key === 't' || e.key === 'T') {
+      flyTo(nowT, view.span);
+      e.preventDefault();
+    } else if (e.key === 'p' || e.key === 'P') {
+      setPanel(!panelOpen);
+    }
+  }
+
+  /* =========================================================
+     10. 导航
+     ========================================================= */
+  function jumpTo(kind) {
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+    const today = Math.floor(nowT);
+    const c = splitT(today);
+    const yearStart = daysFromCivil(c.y, 1, 1);
+    const nextYear = daysFromCivil(c.y + 1, 1, 1);
+    const monthStart = daysFromCivil(c.y, c.m, 1);
+    const nextMonth = daysFromCivil(c.y, c.m + 1, 1);
+    const dur = cfg.transition;
+
+    switch (kind) {
+      case 'today':
+        flyTo(today + 0.5, 1.08, dur);
+        break;
+      case 'month':
+        flyTo((monthStart + nextMonth) / 2, (nextMonth - monthStart) * 1.04, dur);
+        break;
+      case 'year':
+        flyTo((yearStart + nextYear) / 2, (nextYear - yearStart) * 1.03, dur);
+        break;
+      case 'century':
+        flyTo(nowT, 100 * 365.2425, dur);
+        break;
+      case 'civilization':
+        flyTo(nowT - 3000 * 365.2425, 6000 * 365.2425, dur);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function parseDateInput(raw) {
+    let s = String(raw || '').trim().replace(/\s+/g, '');
+    if (!s) return null;
+    let bc = false;
+    const prefix = s.match(/^(公元前|前|BC|bc|B\.C\.)/);
+    if (prefix) {
+      bc = true;
+      s = s.slice(prefix[0].length);
+    }
+    const m = s.match(/^(-?\d{1,6})(?:[-/.年](\d{1,2}))?(?:[-/.月](\d{1,2}))?\s*(?:日|月|年)?$/);
+    if (!m) return null;
+
+    let y = parseInt(m[1], 10);
+    const month = m[2] ? parseInt(m[2], 10) : 1;
+    const day = m[3] ? parseInt(m[3], 10) : 1;
+
+    if (!Number.isFinite(y)) return null;
+    if (y < 0 || bc) {
+      const bcYear = Math.abs(y);
+      if (bcYear === 0) return null;
+      y = 1 - bcYear;
+    }
+    if (y < MIN_YEAR || y > MAX_YEAR) return null;
+    if (month < 1 || month > 12) return null;
+    if (day < 1 || day > daysInMonth(y, month)) return null;
+
+    return { t: daysFromCivil(y, month, day), y, month, day };
+  }
+
+  function doDateFind() {
+    const parsed = parseDateInput(els.dateInput.value);
+    if (!parsed) {
+      els.dateInput.classList.add('invalid');
+      showToast('无法识别这个日期。试试 2026-03-14、1990-05、前5000-03-01。');
+      return;
+    }
+    els.dateInput.classList.remove('invalid');
+    const targetSpan = Math.min(view.span, 366);
+    // 日期定位落在当地正午，保证日尺度和小时尺度都能把这一天放进视野。
+    flyTo(parsed.t + 0.5, targetSpan, cfg.transition);
+    showToast(`已定位到 ${formatDateFull(parsed.t)}`);
+  }
+
+  /* =========================================================
+     11. UI
+     ========================================================= */
+  const els = {};
+
+  function cacheEls() {
+    const ids = [
+      'timeline', 'dateInput', 'dateGo', 'nowBtn', 'panelToggle', 'panel', 'panelClose',
+      'rangeStart', 'rangeEnd', 'spanText', 'pixelText', 'modeText', 'tzNote',
+      'amp', 'ampOut', 'freq', 'freqOut', 'smooth', 'smoothOut',
+      'width', 'widthOut', 'color', 'colorOut', 'colorSwatches',
+      'bg', 'bgOut', 'bgSwatches', 'grid',
+      'zoomSpeed', 'zoomOut', 'dragSens', 'dragOut', 'density', 'densityOut',
+      'transition', 'transitionOut', 'resetBtn', 'exportBtn', 'tip', 'tipDate', 'tipTime',
+      'toast', 'presetNote'
+    ];
+    for (const id of ids) els[id] = document.getElementById(id);
+  }
+
+  function syncControls() {
+    els.amp.value = cfg.amplitude;
+    els.ampOut.textContent = `${cfg.amplitude.toFixed(1)}% 画面高度`;
+    els.freq.value = cfg.frequency;
+    els.freqOut.textContent = `${cfg.frequency.toFixed(2)}×`;
+    els.smooth.value = cfg.smoothness;
+    els.smoothOut.textContent = String(cfg.smoothness);
+    els.width.value = cfg.lineWidth;
+    els.widthOut.textContent = `${cfg.lineWidth.toFixed(1)} px`;
+    els.color.value = cfg.color;
+    els.colorOut.textContent = cfg.color.toUpperCase();
+    els.bg.value = cfg.background;
+    els.bgOut.textContent = cfg.background.toUpperCase();
+    els.grid.checked = cfg.grid;
+    els.zoomSpeed.value = cfg.zoomSpeed;
+    els.zoomOut.textContent = `${cfg.zoomSpeed.toFixed(2)}×`;
+    els.dragSens.value = cfg.dragSensitivity;
+    els.dragOut.textContent = `${cfg.dragSensitivity.toFixed(2)}×`;
+    els.density.value = cfg.tickDensity;
+    els.densityOut.textContent = `${cfg.tickDensity.toFixed(2)}×`;
+    els.transition.value = cfg.transition;
+    els.transitionOut.textContent = `${cfg.transition} ms`;
+    updateSwatchSelection();
+    updatePresetUI();
+  }
+
+  function buildSwatches() {
+    COLOR_SWATCHES.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = c;
+      b.dataset.color = c;
+      b.title = c;
+      b.setAttribute('aria-label', `主线颜色 ${c}`);
+      b.addEventListener('click', () => {
+        cfg.color = c;
+        els.color.value = c;
+        els.colorOut.textContent = c.toUpperCase();
+        updateSwatchSelection();
+        draw();
+      });
+      els.colorSwatches.appendChild(b);
+    });
+    BG_SWATCHES.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = c;
+      b.dataset.bg = c;
+      b.title = c;
+      b.setAttribute('aria-label', `背景颜色 ${c}`);
+      b.addEventListener('click', () => {
+        cfg.background = c;
+        els.bg.value = c;
+        els.bgOut.textContent = c.toUpperCase();
+        applyTheme();
+        updateSwatchSelection();
+        draw();
+      });
+      els.bgSwatches.appendChild(b);
+    });
+  }
+
+  function updateSwatchSelection() {
+    els.colorSwatches.querySelectorAll('.swatch').forEach(b => {
+      b.classList.toggle('active', b.dataset.color.toLowerCase() === cfg.color.toLowerCase());
+    });
+    els.bgSwatches.querySelectorAll('.swatch').forEach(b => {
+      b.classList.toggle('active', b.dataset.bg.toLowerCase() === cfg.background.toLowerCase());
+    });
+  }
+
+  function updatePresetUI() {
+    document.querySelectorAll('.preset').forEach(b => {
+      const on = b.dataset.preset === presetKey;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const p = PRESETS[presetKey];
+    if (p && els.presetNote) els.presetNote.textContent = `${p.name} · ${p.desc}`;
+  }
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    presetKey = key;
+    cfg.amplitude = p.amp;
+    cfg.frequency = p.freq;
+    cfg.smoothness = p.smooth;
+    syncControls();
+    draw();
+  }
+
+  function setPanel(open) {
+    panelOpen = open;
+    document.body.classList.toggle('panel-open', open);
+    els.panelToggle.setAttribute('aria-expanded', String(open));
+    updatePanelScrollState();
+  }
+
+  function updatePanelScrollState() {
+    const sc = document.querySelector('.panel-scroll');
+    const panel = document.getElementById('panel');
+    if (!sc || !panel) return;
+    panel.classList.toggle('can-scroll', sc.scrollHeight > sc.clientHeight + 2);
+    panel.classList.toggle('at-bottom', sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2);
+  }
+
+  function showToast(msg, ms = 2400) {
+    els.toast.textContent = msg;
+    els.toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('on'), ms);
+  }
+
+  function syncThemeAndDraw() {
+    applyTheme();
+    draw();
+  }
+
+  function bindControls() {
+    const bindRange = (id, outId, key, fmt, after) => {
+      els[id].addEventListener('input', () => {
+        const v = parseFloat(els[id].value);
+        cfg[key] = v;
+        els[outId].textContent = fmt(v);
+        if (after) after();
+        draw();
+      });
+    };
+
+    bindRange('amp', 'ampOut', 'amplitude', v => `${v.toFixed(1)}% 画面高度`);
+    bindRange('freq', 'freqOut', 'frequency', v => `${v.toFixed(2)}×`);
+    bindRange('smooth', 'smoothOut', 'smoothness', v => String(v));
+    bindRange('width', 'widthOut', 'lineWidth', v => `${v.toFixed(1)} px`);
+    bindRange('zoomSpeed', 'zoomOut', 'zoomSpeed', v => `${v.toFixed(2)}×`);
+    bindRange('dragSens', 'dragOut', 'dragSensitivity', v => `${v.toFixed(2)}×`);
+    bindRange('density', 'densityOut', 'tickDensity', v => `${v.toFixed(2)}×`);
+    bindRange('transition', 'transitionOut', 'transition', v => `${v} ms`);
+
+    els.color.addEventListener('input', () => {
+      cfg.color = els.color.value;
+      els.colorOut.textContent = cfg.color.toUpperCase();
+      updateSwatchSelection();
+      draw();
+    });
+    els.bg.addEventListener('input', () => {
+      cfg.background = els.bg.value;
+      els.bgOut.textContent = cfg.background.toUpperCase();
+      applyTheme();
+      updateSwatchSelection();
+      draw();
+    });
+    els.grid.addEventListener('change', () => {
+      cfg.grid = els.grid.checked;
+      draw();
+    });
+
+    document.querySelectorAll('.preset').forEach(b => {
+      b.addEventListener('click', () => applyPreset(b.dataset.preset));
+    });
+
+    els.panelToggle.addEventListener('click', () => setPanel(true));
+    els.panelClose.addEventListener('click', () => setPanel(false));
+
+    els.dateGo.addEventListener('click', doDateFind);
+    els.dateInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') doDateFind();
+    });
+    els.dateInput.addEventListener('input', () => els.dateInput.classList.remove('invalid'));
+
+    document.querySelectorAll('[data-jump]').forEach(b => {
+      b.addEventListener('click', () => jumpTo(b.dataset.jump));
+    });
+    els.nowBtn.addEventListener('click', () => flyTo(nowT, view.span, cfg.transition));
+
+    els.resetBtn.addEventListener('click', () => {
+      cfg = { ...DEFAULTS };
+      presetKey = 'calm';
+      syncControls();
+      applyTheme();
+      draw();
+      showToast('参数已恢复默认（视域保持不变）');
+    });
+
+    els.exportBtn.addEventListener('click', exportConfig);
+
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('pointerleave', () => {
+      if (!dragging) {
+        hover.on = false;
+        hideTip();
+      }
+    });
+    canvas.addEventListener('dblclick', onDblClick);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', () => {
+      resize();
+      readoutCache = '';
+      updatePanelScrollState();
+    });
+    document.addEventListener('contextmenu', e => {
+      if (e.target === canvas) e.preventDefault();
+    });
+  }
+
+  function exportConfig() {
+    const data = {
+      lab: 'Lab01-连续时间空间',
+      exportedAt: new Date().toISOString(),
+      calendar: {
+        system: 'proleptic-gregorian',
+        yearNumbering: 'astronomical',
+        note: '0 = 公元前 1 年',
+        timezoneOffsetMinutes: TZ_MIN
+      },
+      preset: presetKey,
+      parameters: { ...cfg },
+      view: {
+        center: formatDateTime(view.center, true),
+        centerDays: view.center,
+        spanDays: view.span
+      }
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'lab01-time-space-config.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('已导出当前参数配置');
+  }
+
+  /* =========================================================
+     12. 主循环
+     ========================================================= */
+  let lastTs = performance.now();
+
+  function loop(ts) {
+    const dt = Math.min(0.06, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    updateFlight(ts);
+    updateZoom(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  /* =========================================================
+     13. 调试接口（仅用于本实验的自动化验证，不参与界面功能）
+     ========================================================= */
+  function exposeDebugApi() {
+    window.__lab01 = {
+      getView() {
+        return {
+          center: view.center,
+          span: view.span,
+          left: view.center - view.span / 2,
+          right: view.center + view.span / 2
+        };
+      },
+      setView(center, span) {
+        flight = null;
+        zoom = null;
+        view.span = clampSpan(span);
+        view.center = clampCenter(center, view.span);
+        draw();
+      },
+      timeAtX(x) { return tAtX(x); },
+      xAtTime(t) { return xAtT(t); },
+      getConfig() { return { ...cfg, preset: presetKey }; },
+      setConfig(patch) {
+        Object.assign(cfg, patch || {});
+        if (patch && patch.preset && PRESETS[patch.preset]) presetKey = patch.preset;
+        syncControls();
+        applyTheme();
+        draw();
+      },
+      getTicks() {
+        return lastTicks.map(tk => ({ t: tk.t, label: tk.label, x: xAtT(tk.t), kind: tk.kind }));
+      },
+      now() { return nowT; },
+      calendar() {
+        return { timezoneOffsetMinutes: TZ_MIN, minYear: MIN_YEAR, maxYear: MAX_YEAR };
+      },
+      formatT(t) { return formatDateTime(t, true); },
+      getPerf() {
+        const arr = perf.samples.slice().sort((a, b) => a - b);
+        const at = q => (arr.length ? arr[Math.min(arr.length - 1, Math.floor((arr.length - 1) * q))] : 0);
+        return {
+          ema: perf.ema, max: perf.max, p95: at(0.95), p99: at(0.99),
+          frames: perf.frames, total: perf.total
+        };
+      },
+      resetPerf() {
+        perf.ema = 0;
+        perf.max = 0;
+        perf.frames = 0;
+        perf.total = 0;
+        perf.samples = [];
+      },
+      panel(open) { setPanel(open); },
+      settle() { settleZoom(); if (flight) { view.center = flight.c1; view.span = flight.s1; flight = null; } }
+    };
+  }
+
+  /* =========================================================
+     14. 启动
+     ========================================================= */
+  function init() {
+    cacheEls();
+    buildSwatches();
+    resize();
+    applyTheme();
+
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+    view.center = nowT;
+    view.span = 2.5;
+
+    const tz = TZ_MIN;
+    const sign = tz >= 0 ? '+' : '-';
+    const abs = Math.abs(tz);
+    els.tzNote.textContent = `本地固定偏移 UTC${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+    els.modeText.textContent = '连续缩放';
+
+    syncControls();
+    bindControls();
+    exposeDebugApi();
+    readoutCache = '';
+
+    if (window.innerWidth >= 1080) setPanel(true);
+
+    const panelScroll = document.querySelector('.panel-scroll');
+    if (panelScroll) panelScroll.addEventListener('scroll', updatePanelScrollState, { passive: true });
+    updatePanelScrollState();
+    setTimeout(updatePanelScrollState, 400);
+    requestAnimationFrame(loop);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

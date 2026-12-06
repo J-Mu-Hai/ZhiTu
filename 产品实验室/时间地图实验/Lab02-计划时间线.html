@@ -1,0 +1,4097 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>计划时间线 · 知途产品实验室 Lab 02</title>
+<style>
+  :root{
+    --ink:#3c3730;
+    --ink-soft:rgba(60,55,48,.62);
+    --muted:rgba(60,55,48,.48);
+    --line:rgba(60,55,48,.12);
+    --glass:rgba(255,252,246,.58);
+    --glass-strong:rgba(255,252,246,.9);
+    --accent:#b8674a;
+    --panel-bg:rgba(255,252,246,.985);
+    --panel-border:rgba(120,100,75,.16);
+    --panel-ink:#3b362f;
+    --panel-muted:rgba(59,54,47,.52);
+    --panel-line:rgba(90,70,50,.13);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    font-family:var(--font);
+    color:var(--ink);
+    background:#f7f1e6;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    user-select:none;
+  }
+  #stage{position:fixed;inset:0;overflow:hidden}
+  #timeline{
+    position:absolute;inset:0;display:block;width:100%;height:100%;
+    cursor:grab;touch-action:none;
+  }
+  #timeline.dragging{cursor:grabbing}
+
+  /* ---------- 品牌区 ---------- */
+  .brand{
+    position:absolute;top:28px;left:34px;max-width:330px;
+    pointer-events:none;z-index:4;
+  }
+  .eyebrow{
+    display:flex;align-items:center;gap:8px;
+    font-size:10px;line-height:1;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--muted);
+  }
+  .eyebrow::before{
+    content:"";width:22px;height:1px;background:currentColor;opacity:.6;
+  }
+  .brand h1{
+    margin:11px 0 9px;font-size:31px;font-weight:400;letter-spacing:.11em;line-height:1.15;
+  }
+  .lede{
+    margin:0;font-size:12px;line-height:1.75;color:var(--ink-soft);letter-spacing:.02em;
+    max-width:270px;
+  }
+  .calendar-note{
+    margin:13px 0 0;font-size:10px;line-height:1.7;color:var(--muted);letter-spacing:.02em;
+    max-width:290px;
+  }
+
+  /* ---------- 顶部工具栏 ---------- */
+  .toolbar{
+    position:absolute;top:24px;right:138px;left:355px;z-index:5;
+    display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;
+    pointer-events:none;transition:right .42s cubic-bezier(.22,.82,.24,1);
+  }
+  .toolbar > *{pointer-events:auto}
+  body.panel-open .toolbar{right:372px}
+  .find{
+    display:flex;align-items:center;gap:6px;
+    height:38px;padding:0 5px 0 12px;border-radius:12px;
+    background:var(--glass);border:1px solid var(--line);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  .find input{
+    width:196px;border:0;background:transparent;outline:none;
+    font:inherit;font-size:11.5px;color:var(--ink);letter-spacing:.01em;
+  }
+  .find input::placeholder{color:var(--muted)}
+  .find input.invalid{color:#b3472f}
+  .find .go{
+    height:28px;padding:0 10px;border-radius:8px;border:0;
+    background:var(--ink);color:var(--glass-strong);
+    font:inherit;font-size:11.5px;letter-spacing:.06em;cursor:pointer;
+  }
+  .find .go:hover{opacity:.86}
+  .quick{
+    display:flex;align-items:center;gap:2px;height:38px;padding:3px;border-radius:12px;
+    background:var(--glass);border:1px solid var(--line);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  }
+  .quick button{
+    height:30px;padding:0 10px;border:0;border-radius:9px;background:transparent;
+    color:var(--ink-soft);font:inherit;font-size:11.5px;letter-spacing:.04em;cursor:pointer;
+  }
+  .quick button:hover{background:rgba(60,50,35,.07);color:var(--ink)}
+  .quick button:active{transform:translateY(.5px)}
+  .now-btn{
+    height:38px;padding:0 15px;border-radius:12px;border:1px solid transparent;
+    background:var(--ink);color:var(--glass-strong);
+    font:inherit;font-size:11.5px;letter-spacing:.08em;cursor:pointer;
+    box-shadow:0 6px 18px rgba(60,40,20,.14);
+  }
+  .now-btn:hover{opacity:.9}
+  .panel-toggle{
+    position:absolute;top:24px;right:24px;z-index:6;
+    height:38px;padding:0 15px;border-radius:12px;cursor:pointer;
+    background:var(--glass);border:1px solid var(--line);color:var(--ink);
+    font:inherit;font-size:11.5px;letter-spacing:.06em;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    display:flex;align-items:center;gap:7px;
+  }
+  .panel-toggle:hover{background:var(--glass-strong)}
+  .panel-toggle svg{width:14px;height:14px;opacity:.7}
+  body.panel-open .panel-toggle{opacity:0;pointer-events:none;transform:translateY(-4px)}
+
+  /* ---------- 底部读数 ---------- */
+  .range-card{
+    position:absolute;left:34px;bottom:20px;z-index:4;pointer-events:none;
+    max-width:min(620px,calc(100vw - 68px));
+  }
+  .range-dates{
+    display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;
+    font-size:12.5px;letter-spacing:.02em;color:var(--ink);
+  }
+  .range-dash{color:var(--muted);font-size:11px}
+  .range-meta{
+    margin-top:5px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+    font-size:10.5px;color:var(--muted);letter-spacing:.03em;
+  }
+  .range-meta .sep{opacity:.5}
+  .hint{
+    position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:4;
+    font-size:10.5px;color:var(--muted);letter-spacing:.08em;white-space:nowrap;
+    pointer-events:none;
+  }
+  @media (max-width:1180px){ .hint{display:none} }
+
+  /* ---------- 悬停时间提示 ---------- */
+  .tip{
+    position:absolute;z-index:7;pointer-events:none;opacity:0;
+    padding:7px 10px;border-radius:9px;
+    background:rgba(42,37,30,.9);color:#fdf9f1;
+    font-size:11px;line-height:1.5;letter-spacing:.03em;white-space:nowrap;
+    box-shadow:0 8px 24px rgba(30,20,10,.18);
+    transform:translate(-50%,-100%);
+    transition:opacity .12s ease;
+  }
+  .tip.on{opacity:1}
+  .tip .tip-time{opacity:.62;margin-left:6px;font-variant-numeric:tabular-nums}
+
+  /* ---------- 参数面板 ---------- */
+  .panel{
+    position:absolute;top:18px;right:18px;bottom:18px;width:336px;z-index:10;
+    display:flex;flex-direction:column;
+    border-radius:20px;border:1px solid var(--panel-border);
+    background:var(--panel-bg);
+    box-shadow:0 24px 70px rgba(60,40,20,.16),0 2px 10px rgba(60,40,20,.05);
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+    transform:translateX(calc(100% + 36px));
+    transition:transform .42s cubic-bezier(.22,.82,.24,1);
+    color:var(--panel-ink);
+  }
+  body.panel-open .panel{transform:none}
+  .panel::after{
+    content:"";position:absolute;left:1px;right:1px;bottom:57px;height:26px;
+    background:linear-gradient(to top,var(--panel-bg),rgba(255,252,246,0));
+    pointer-events:none;opacity:0;transition:opacity .2s ease;
+  }
+  .panel.can-scroll:not(.at-bottom)::after{opacity:1}
+  .panel-head{
+    display:flex;align-items:flex-start;justify-content:space-between;
+    padding:16px 18px 11px;border-bottom:1px solid var(--panel-line);
+    flex:0 0 auto;
+  }
+  .panel-kicker{font-size:9px;letter-spacing:.22em;color:var(--panel-muted);text-transform:uppercase}
+  .panel-head h2{
+    margin:6px 0 0;font-size:16px;font-weight:500;letter-spacing:.08em;
+  }
+  .icon-btn{
+    width:28px;height:28px;border-radius:50%;border:1px solid var(--panel-line);
+    background:transparent;color:var(--panel-muted);cursor:pointer;
+    font-size:15px;line-height:1;display:grid;place-items:center;
+  }
+  .icon-btn:hover{background:rgba(60,45,25,.06);color:var(--panel-ink)}
+  .panel-scroll{
+    flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;
+    padding:0 18px 14px;scrollbar-width:thin;scrollbar-color:rgba(90,70,50,.25) transparent;
+  }
+  .panel-scroll::-webkit-scrollbar{width:6px}
+  .panel-scroll::-webkit-scrollbar-thumb{background:rgba(90,70,50,.22);border-radius:3px}
+  .section{padding:10px 0 2px;border-bottom:1px solid var(--panel-line)}
+  .section:last-child{border-bottom:0}
+  .section-title{
+    font-size:9.5px;letter-spacing:.16em;color:var(--panel-muted);
+    text-transform:uppercase;margin-bottom:7px;
+  }
+
+  .presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .preset{
+    position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+    text-align:center;padding:8px 3px 7px;border-radius:11px;cursor:pointer;
+    border:1px solid transparent;background:rgba(90,70,50,.035);
+    color:var(--panel-ink);font:inherit;
+    transition:background .18s ease,border-color .18s ease;
+  }
+  .preset:hover{background:rgba(90,70,50,.065)}
+  .preset.active{
+    border-color:rgba(184,103,74,.42);background:rgba(184,103,74,.09);
+  }
+  .preset .thumb{width:54px;height:26px;flex:0 0 auto;opacity:.85}
+  .preset .thumb path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+  .preset .p-name{display:block;font-size:10.5px;letter-spacing:.02em;line-height:1.2;white-space:nowrap}
+  .preset .p-check{
+    position:absolute;top:6px;right:6px;margin:0;width:10px;height:10px;border-radius:50%;
+    border:1px solid var(--panel-line);flex:0 0 auto;
+  }
+  .preset.active .p-check{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 2px var(--panel-bg)}
+  .note{
+    margin:6px 0 0;font-size:9.5px;line-height:1.5;color:var(--panel-muted);letter-spacing:.01em;
+  }
+
+  .ctrl{display:block;margin:8px 0 9px}
+  .ctrl:last-child{margin-bottom:2px}
+  .ctrl .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:4px}
+  .ctrl .name{font-size:11.5px;letter-spacing:.03em}
+  .ctrl output{
+    font-size:10.5px;color:var(--panel-muted);font-variant-numeric:tabular-nums;
+    letter-spacing:.02em;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;
+    display:block;width:100%;height:18px;margin:0;background:transparent;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:3px;border-radius:3px;background:rgba(90,70,50,.15);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;
+    background:#fffdf8;border:1px solid rgba(90,70,50,.4);
+    box-shadow:0 1px 4px rgba(60,40,20,.18);
+  }
+  input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:rgba(90,70,50,.15)}
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;background:#fffdf8;
+    border:1px solid rgba(90,70,50,.4);box-shadow:0 1px 4px rgba(60,40,20,.18);
+  }
+  input[type=range]:focus-visible::-webkit-slider-thumb{outline:2px solid rgba(184,103,74,.5);outline-offset:2px}
+
+  .color-row{display:flex;align-items:center;gap:9px;margin-top:2px}
+  input[type=color]{
+    -webkit-appearance:none;appearance:none;width:36px;height:30px;padding:2px;
+    border:1px solid var(--panel-line);border-radius:9px;background:transparent;cursor:pointer;
+  }
+  input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+  input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
+  input[type=color]::-moz-color-swatch{border:0;border-radius:6px}
+  .swatches{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+  .swatch{
+    width:17px;height:17px;border-radius:50%;border:1px solid rgba(60,45,25,.18);
+    padding:0;cursor:pointer;transition:transform .12s ease;
+  }
+  .swatch:hover{transform:scale(1.14)}
+  .swatch.active{box-shadow:0 0 0 2px var(--panel-bg),0 0 0 3px rgba(60,45,25,.35)}
+
+  .switch-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin-top:9px;font-size:11.5px;cursor:pointer;
+  }
+  .switch-row input{position:absolute;opacity:0;pointer-events:none}
+  .switch{
+    width:34px;height:20px;border-radius:10px;background:rgba(90,70,50,.18);
+    position:relative;transition:background .2s ease;flex:0 0 auto;
+  }
+  .switch::after{
+    content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;
+    background:#fffdf8;box-shadow:0 1px 3px rgba(60,40,20,.2);
+    transition:transform .2s cubic-bezier(.3,.9,.3,1);
+  }
+  .switch-row input:checked + .switch{background:var(--accent)}
+  .switch-row input:checked + .switch::after{transform:translateX(14px)}
+  .switch-row input:focus-visible + .switch{outline:2px solid rgba(184,103,74,.4);outline-offset:2px}
+
+  .panel-foot{
+    flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;
+    padding:10px 18px 13px;border-top:1px solid var(--panel-line);
+  }
+  .panel-foot button{
+    height:34px;border-radius:10px;cursor:pointer;
+    border:1px solid var(--panel-line);background:transparent;color:var(--panel-ink);
+    font:inherit;font-size:11px;letter-spacing:.05em;
+  }
+  .panel-foot button:hover{background:rgba(90,70,50,.06)}
+  .panel-foot button.solid{background:rgba(59,54,47,.92);border-color:transparent;color:#fbf6ec}
+  .panel-foot button.solid:hover{opacity:.88;background:rgba(59,54,47,.92)}
+
+  /* ---------- 计划层 ---------- */
+  .plan-section .switch-row{margin-top:2px}
+  .plan-section .ctrl{margin-top:12px}
+  .plan-legend{
+    display:flex;flex-wrap:wrap;gap:7px 13px;margin:8px 0 0;
+    font-size:9.5px;color:var(--panel-muted);
+  }
+  .plan-legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+  .plan-legend i{
+    width:8px;height:8px;border-radius:50%;display:inline-block;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);
+  }
+  .scale-head{
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    margin-top:12px;font-size:9.5px;letter-spacing:.12em;color:var(--panel-muted);
+    text-transform:uppercase;
+  }
+  .scale-head output{
+    font-size:9px;letter-spacing:.02em;text-transform:none;color:var(--panel-muted);
+  }
+  .scale-chips{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}
+  .scale-chips button{
+    height:26px;padding:0;border-radius:7px;cursor:pointer;
+    border:1px solid var(--panel-line);background:rgba(90,70,50,.03);
+    font:inherit;font-size:10px;color:var(--panel-muted);letter-spacing:.02em;
+  }
+  .scale-chips button:hover{background:rgba(90,70,50,.07);color:var(--panel-ink)}
+  .scale-chips button.active{
+    background:rgba(184,103,74,.1);border-color:rgba(184,103,74,.4);color:var(--panel-ink);
+  }
+  .unscheduled{
+    margin-top:9px;padding-top:7px;border-top:1px dashed var(--panel-line);
+  }
+  .unscheduled summary{
+    list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
+    font-size:9.5px;color:var(--panel-muted);letter-spacing:.03em;
+  }
+  .unscheduled summary::-webkit-details-marker{display:none}
+  .unscheduled summary::after{content:"+";font-size:12px;line-height:1}
+  .unscheduled[open] summary::after{content:"−"}
+  .u-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+  .u-chip{
+    font-size:9.5px;padding:4px 7px;border-radius:6px;
+    background:rgba(90,70,50,.055);color:var(--panel-muted);
+  }
+  .plan-tip{
+    position:absolute;z-index:8;left:0;top:0;pointer-events:none;opacity:0;
+    width:max-content;max-width:min(300px,calc(100vw - 32px));
+    padding:11px 13px 10px;border-radius:12px;
+    background:rgba(255,252,246,.97);color:#3b362f;
+    border:1px solid rgba(120,100,75,.18);
+    box-shadow:0 16px 44px rgba(60,40,20,.2),0 2px 8px rgba(60,40,20,.06);
+    transform:translate(-50%,-100%);
+    transition:opacity .12s ease;
+  }
+  .plan-tip.on{opacity:1}
+  .pt-top{display:flex;align-items:center;gap:6px;font-size:9px;letter-spacing:.05em;color:rgba(59,54,47,.52)}
+  .pt-kind{display:inline-flex;align-items:center;gap:5px;color:rgba(59,54,47,.8)}
+  .pt-kind i{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .pt-status{margin-left:auto}
+  .pt-title{margin-top:6px;font-size:15px;line-height:1.35;letter-spacing:.03em}
+  .pt-date{margin-top:4px;font-size:10.5px;line-height:1.5;color:rgba(59,54,47,.64);font-variant-numeric:tabular-nums}
+  .pt-path{margin-top:5px;font-size:9.5px;line-height:1.45;color:rgba(59,54,47,.44)}
+  .pt-desc{margin-top:5px;font-size:10px;line-height:1.5;color:rgba(59,54,47,.55)}
+  .pt-hint{margin-top:7px;font-size:9px;letter-spacing:.04em;color:rgba(184,103,74,.82)}
+
+  /* ---------- 轻提示 ---------- */
+  .toast{
+    position:absolute;left:50%;bottom:152px;z-index:12;transform:translate(-50%,10px);
+    padding:9px 14px;border-radius:10px;
+    background:rgba(42,37,30,.9);color:#fdf9f1;font-size:11.5px;letter-spacing:.03em;
+    opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;
+    box-shadow:0 10px 30px rgba(30,20,10,.16);
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:1080px){
+    .toolbar{left:24px;right:138px;top:150px;justify-content:flex-start}
+    .brand{max-width:270px}
+    .brand h1{font-size:26px}
+    .lede{display:none}
+    .calendar-note{margin-top:9px}
+    .panel{width:min(336px,calc(100vw - 36px))}
+    body.panel-open .toolbar{right:372px}
+  }
+  @media (max-width:720px){
+    .brand{left:20px;top:18px;max-width:220px}
+    .brand h1{font-size:22px;letter-spacing:.08em}
+    .eyebrow{font-size:9px;letter-spacing:.16em}
+    .calendar-note{display:none}
+    .toolbar{
+      left:16px;right:16px;top:76px;
+      flex-direction:column;flex-wrap:nowrap;align-items:stretch;
+      justify-content:flex-start;gap:6px;
+    }
+    .find{width:100%;height:36px}
+    .find input{width:auto;flex:1 1 auto;min-width:0;font-size:11px}
+    .find .go{height:28px;padding:0 10px}
+    .quick{width:100%;height:36px;gap:2px}
+    .quick button{flex:1 1 0;min-width:0;height:28px;padding:0 2px;font-size:10.5px;white-space:nowrap}
+    .now-btn{width:100%;height:36px}
+    .panel-toggle{right:16px;top:18px}
+    .range-card{left:20px;bottom:14px}
+    .range-dates{font-size:11px}
+    .panel{top:10px;right:10px;bottom:10px;left:10px;width:auto}
+    body.panel-open .toolbar{opacity:0;pointer-events:none}
+  }
+  /* ---------- Lab 02 参考版页面框架 ---------- */
+  :root{
+    --page-bg:#fbfbfc;
+    --ink-2:#2f3136;
+    --muted-2:#8b9099;
+    --line-soft:#eef0f3;
+  }
+  body{background:var(--page-bg);color:var(--ink-2)}
+  #stage{background:var(--page-bg)}
+  .brand,.toolbar,.range-card,.hint{display:none!important}
+
+  .page-header{
+    position:absolute;left:0;right:0;top:0;height:160px;z-index:6;
+    background:var(--page-bg);
+    border-bottom:1px solid var(--line);
+    padding:0 40px;
+  }
+  .header-top{
+    display:flex;align-items:center;height:54px;padding-top:8px;
+  }
+  .page-title{
+    margin:0;font-size:28px;font-weight:600;letter-spacing:.02em;color:var(--ink);
+    white-space:nowrap;
+  }
+  .tabs{display:flex;align-items:center;gap:2px;margin-left:44px}
+  .tabs button{
+    border:0;background:transparent;padding:7px 14px;border-radius:9px;
+    font:inherit;font-size:14px;letter-spacing:.01em;color:var(--muted);cursor:pointer;
+  }
+  .tabs button:hover{color:var(--ink);background:var(--glass)}
+  .tabs button.active{background:var(--glass);color:var(--ink);font-weight:500}
+  .lab-toggle{
+    position:absolute;right:40px;top:18px;height:30px;padding:0 13px;
+    border:1px solid var(--line);border-radius:9px;background:var(--glass);
+    font:inherit;font-size:11px;letter-spacing:.04em;color:var(--muted);cursor:pointer;
+  }
+  .lab-toggle:hover{background:var(--glass-strong);color:var(--ink)}
+  body.panel-open .lab-toggle{opacity:0;pointer-events:none}
+  .header-main{position:relative;height:96px;padding-top:6px}
+  .growth h2{margin:0 0 5px;font-size:22px;font-weight:600;letter-spacing:.02em;color:var(--ink)}
+  .growth p{margin:0;font-size:12px;color:var(--muted);letter-spacing:.01em}
+  .month-nav{
+    position:absolute;left:50%;top:0;transform:translateX(-50%);
+    display:flex;align-items:center;gap:16px;
+  }
+  .month-nav button{
+    width:30px;height:30px;padding:0;border:0;border-radius:50%;background:transparent;
+    color:var(--muted);font-size:21px;line-height:1;cursor:pointer;
+  }
+  .month-nav button:hover{background:var(--glass);color:var(--ink)}
+  .month-title{
+    min-width:128px;text-align:center;font-size:20px;font-weight:500;letter-spacing:.02em;
+    color:var(--ink);font-variant-numeric:tabular-nums;
+  }
+  .view-tools{
+    position:absolute;right:0;top:0;display:flex;align-items:center;gap:9px;
+  }
+  .zoom-tools{
+    display:flex;align-items:center;gap:11px;height:34px;padding:0 13px;
+    border:1px solid var(--line);border-radius:18px;background:var(--glass);
+  }
+  .zoom-tools button{
+    width:18px;height:28px;padding:0;border:0;background:transparent;
+    color:var(--muted);font-size:17px;line-height:1;cursor:pointer;
+  }
+  .zoom-tools button:hover{color:var(--ink)}
+  .zoom-tools span{width:1px;height:14px;background:var(--line)}
+  .today-btn{
+    display:flex;align-items:center;gap:7px;height:34px;padding:0 15px;
+    border:1px solid var(--line);border-radius:18px;background:var(--glass);cursor:pointer;
+    font:inherit;font-size:12.5px;letter-spacing:.02em;color:var(--ink);
+  }
+  .today-btn:hover{background:var(--glass-strong)}
+  .target-dot{
+    width:12px;height:12px;border:1.5px solid #8fa9c9;border-radius:50%;
+    display:inline-block;position:relative;
+  }
+  .target-dot::after{
+    content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;border-radius:50%;
+    background:#8fa9c9;transform:translate(-50%,-50%);
+  }
+
+  .page-footer{
+    position:absolute;left:0;right:0;bottom:0;height:78px;z-index:6;
+    display:flex;align-items:center;gap:24px;padding:0 40px;
+    background:var(--page-bg);border-top:1px solid var(--line);
+  }
+  .legend{display:flex;align-items:center;gap:30px;font-size:12px;color:#9a9fa7;white-space:nowrap}
+  .legend span{display:inline-flex;align-items:center;gap:8px}
+  .lg-dot{width:9px;height:9px;border-radius:50%;background:#8fa9c9;display:inline-block}
+  .lg-diamond{
+    width:8px;height:8px;background:#fff;border:1.4px solid #d4bd92;
+    transform:rotate(45deg);display:inline-block;
+  }
+  .lg-line{width:24px;height:3px;border-radius:2px;background:#b7a4d8;display:inline-block}
+  .range-mini{
+    margin-left:auto;display:flex;align-items:center;gap:6px;
+    font-size:11px;color:#9a9fa7;font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .range-mini .sep{color:#d3d6dc}
+  .footer-hint{font-size:11px;color:#a2a7ae;letter-spacing:.02em;white-space:nowrap}
+
+  /* 面板内导航 */
+  .nav-section .panel-find{width:100%;height:34px;padding:0 4px 0 10px}
+  .nav-section .panel-find input{width:auto;flex:1 1 auto;min-width:0;font-size:11px}
+  .nav-section .panel-find .go{height:26px;padding:0 9px;font-size:10.5px}
+  .nav-section .panel-quick{
+    display:flex;flex-wrap:wrap;height:auto;padding:0;border:0;background:transparent;
+    margin-top:7px;gap:4px;backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  .nav-section .panel-quick button{
+    flex:1 1 auto;height:27px;padding:0 7px;border:1px solid var(--panel-line);
+    border-radius:7px;background:rgba(90,70,50,.03);font-size:10px;color:var(--panel-muted);
+    white-space:nowrap;
+  }
+  .nav-section .panel-quick button:hover{background:rgba(90,70,50,.07);color:var(--panel-ink)}
+  .panel-calendar{margin:10px 0 2px;font-size:9px;line-height:1.55;color:var(--panel-muted)}
+
+  /* 参考版的提示卡：白底 */
+  .tip{
+    background:rgba(255,255,255,.98);color:#3b3e43;border:1px solid #e8eaee;
+    box-shadow:0 10px 30px rgba(30,35,45,.12);font-size:11px;
+  }
+  .tip .tip-time{color:#9a9fa7}
+  .plan-tip{
+    background:rgba(255,255,255,.98);color:#2f3136;border-color:#e8eaee;
+    box-shadow:0 16px 44px rgba(30,35,45,.14),0 2px 8px rgba(30,35,45,.04);
+  }
+  .pt-top{color:#9a9fa7}
+  .pt-kind{color:#555b63}
+  .pt-date{color:#7f858e}
+  .pt-path{color:#a0a5ad}
+  .pt-desc{color:#777d86}
+  .pt-hint{color:#7b96b8}
+
+  @media (max-width:1180px){
+    .page-header{padding:0 24px}
+    .page-footer{padding:0 24px;gap:16px}
+    .tabs{margin-left:24px}
+    .lab-toggle{right:24px}
+    .legend{gap:18px;font-size:11.5px}
+    .range-mini{font-size:10.5px}
+  }
+  @media (max-width:900px){
+    .page-header{height:176px;padding:0 20px}
+    .header-top{height:52px}
+    .page-title{font-size:23px}
+    .tabs{margin-left:14px;overflow-x:auto;scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tabs button{font-size:12.5px;padding:6px 10px;white-space:nowrap}
+    .lab-toggle{right:20px;top:15px}
+    .header-main{height:112px;padding-top:2px}
+    .growth h2{font-size:19px}
+    .growth p{font-size:11px}
+    .month-nav{top:42px}
+    .month-title{font-size:18px;min-width:112px}
+    .view-tools{top:78px;right:0}
+    .page-footer{height:88px;padding:0 20px;flex-wrap:wrap;align-content:center;gap:6px 16px}
+    .legend{gap:14px;font-size:10.5px;flex-wrap:wrap}
+    .range-mini{order:3;margin-left:0;width:100%;font-size:10px}
+    .footer-hint{order:2;margin-left:auto;font-size:10px}
+  }
+  @media (max-width:600px){
+    .page-header{height:210px;padding:0 20px}
+    .header-top{height:86px;flex-wrap:wrap;align-content:flex-start;padding-top:7px}
+    .page-title{font-size:20px;flex:0 0 auto}
+    .tabs{order:3;flex:0 0 100%;margin-left:0;margin-top:1px;gap:0;overflow-x:auto}
+    .tabs button{font-size:12px;padding:5px 9px;white-space:nowrap}
+    .lab-toggle{top:14px;right:20px;font-size:10px;padding:0 9px;height:27px}
+    .header-main{height:124px;padding-top:0}
+    .growth h2{font-size:18px}
+    .growth p{font-size:10.5px}
+    .month-nav{top:44px}
+    .month-title{font-size:18px;min-width:112px}
+    .view-tools{top:84px}
+    .page-footer{height:96px}
+    .legend{gap:10px;font-size:10px}
+    .footer-hint{display:none}
+  }
+
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="timeline" role="img" aria-label="计划时间地图：一条随时间起伏的曲线，承载不同尺度的计划安排。"></canvas>
+
+  <header class="page-header">
+    <div class="header-top">
+      <h1 class="page-title">我的计划</h1>
+      <nav class="tabs" aria-label="计划视图">
+        <button type="button" data-view="day">每日</button>
+        <button type="button" data-view="week">每周</button>
+        <button type="button" data-view="month">每月</button>
+        <button type="button" data-view="overall">总体时间线</button>
+      </nav>
+      <button type="button" class="lab-toggle" id="panelToggle" aria-expanded="false" aria-controls="panel">实验参数</button>
+    </div>
+    <div class="header-main">
+      <div class="growth">
+        <h2>成长路径</h2>
+        <p>在时间中，看见自己的成长。</p>
+      </div>
+      <div class="month-nav">
+        <button type="button" id="prevMonth" aria-label="上个月">‹</button>
+        <div class="month-title" id="monthTitle">2026年12月</div>
+        <button type="button" id="nextMonth" aria-label="下个月">›</button>
+      </div>
+      <div class="view-tools">
+        <div class="zoom-tools">
+          <button type="button" id="zoomOutBtn" aria-label="缩小">−</button>
+          <span aria-hidden="true"></span>
+          <button type="button" id="zoomInBtn" aria-label="放大">+</button>
+        </div>
+        <button type="button" class="today-btn" id="nowBtn"><i class="target-dot" aria-hidden="true"></i>返回今天</button>
+      </div>
+    </div>
+  </header>
+
+  <aside class="panel" id="panel" aria-label="实验参数面板">
+    <div class="panel-head">
+      <div>
+        <div class="panel-kicker">Lab Controls</div>
+        <h2>实验参数</h2>
+      </div>
+      <button type="button" class="icon-btn" id="panelClose" aria-label="收起参数面板">×</button>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="section plan-section">
+        <div class="section-title">计划层</div>
+        <label class="switch-row">
+          <span>显示计划安排</span>
+          <input type="checkbox" id="showPlans" checked>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">动感</span><output id="motionOut">35</output></span>
+          <input type="range" id="motion" min="0" max="100" step="1" value="35">
+        </label>
+        <div class="scale-head"><span>测试视域</span><output id="planLevelOut">读取中</output></div>
+        <div class="scale-chips" role="group" aria-label="测试视域">
+          <button type="button" data-scale="hour">时</button>
+          <button type="button" data-scale="day">日</button>
+          <button type="button" data-scale="week">周</button>
+          <button type="button" data-scale="month">月</button>
+          <button type="button" data-scale="year">年</button>
+          <button type="button" data-scale="decade">十年</button>
+        </div>
+        <p class="note" id="planNote">正在读取计划数据…</p>
+        <details class="unscheduled" id="unscheduledBox">
+          <summary>未安排 <span id="unscheduledCount">0</span></summary>
+          <div class="u-list" id="unscheduledList"></div>
+        </details>
+      </section>
+
+      <section class="section">
+        <div class="section-title">曲线方案</div>
+        <div class="presets" role="radiogroup" aria-label="曲线方案">
+          <button type="button" class="preset" data-preset="calm" role="radio" aria-checked="true">
+            <svg class="thumb" viewBox="0 0 46 26" aria-hidden="true"><path d="M1 15c4 0 5-7 9-7s5 10 9 10 5-9 9-9 5 6 9 6 6-4 8-4"/></svg>
+            <span class="p-name">规则柔和</span>
+            <span class="p-check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="preset" data-preset="natural" role="radio" aria-checked="false">
+            <svg class="thumb" viewBox="0 0 46 26" aria-hidden="true"><path d="M1 17c5 0 4-8 8-9s5 9 9 8 4-12 8-12 4 13 8 12 5-7 8-6"/></svg>
+            <span class="p-name">自然起伏</span>
+            <span class="p-check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="preset" data-preset="restraint" role="radio" aria-checked="false">
+            <svg class="thumb" viewBox="0 0 46 26" aria-hidden="true"><path d="M1 14c6 0 7-4 12-4s7 5 12 5 7-3 12-3 5 1 8 1"/></svg>
+            <span class="p-name">克制</span>
+            <span class="p-check" aria-hidden="true"></span>
+          </button>
+        </div>
+        <p class="note" id="presetNote">规则柔和 · 均匀、平缓的连续波浪</p>
+      </section>
+
+      <section class="section">
+        <div class="section-title">曲线形态</div>
+        <label class="ctrl">
+          <span class="row"><span class="name">曲线振幅</span><output id="ampOut">7.5% 画面高度</output></span>
+          <input type="range" id="amp" min="0" max="24" step="0.5" value="7.5">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">起伏频率</span><output id="freqOut">1.00×</output></span>
+          <input type="range" id="freq" min="0.4" max="2.4" step="0.02" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">平滑程度</span><output id="smoothOut">70</output></span>
+          <input type="range" id="smooth" min="0" max="100" step="1" value="70">
+        </label>
+      </section>
+
+      <section class="section">
+        <div class="section-title">外观</div>
+        <label class="ctrl">
+          <span class="row"><span class="name">线条粗细</span><output id="widthOut">3.4 px</output></span>
+          <input type="range" id="width" min="1" max="14" step="0.2" value="3.4">
+        </label>
+        <div class="ctrl">
+          <span class="row"><span class="name">主线颜色</span><output id="colorOut">#BB6A4B</output></span>
+          <div class="color-row">
+            <input type="color" id="color" value="#bb6a4b" aria-label="主线颜色">
+            <div class="swatches" id="colorSwatches" aria-label="主线颜色预设"></div>
+          </div>
+        </div>
+        <div class="ctrl">
+          <span class="row"><span class="name">背景颜色</span><output id="bgOut">#F7F1E6</output></span>
+          <div class="color-row">
+            <input type="color" id="bg" value="#f7f1e6" aria-label="背景颜色">
+            <div class="swatches" id="bgSwatches" aria-label="背景颜色预设"></div>
+          </div>
+        </div>
+        <label class="switch-row">
+          <span>辅助网格</span>
+          <input type="checkbox" id="grid" checked>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section class="section">
+        <div class="section-title">交互</div>
+        <label class="ctrl">
+          <span class="row"><span class="name">鼠标缩放速度</span><output id="zoomOut">1.00×</output></span>
+          <input type="range" id="zoomSpeed" min="0.3" max="3" step="0.05" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">拖动灵敏度</span><output id="dragOut">1.00×</output></span>
+          <input type="range" id="dragSens" min="0.2" max="2.5" step="0.05" value="1">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">时间刻度密度</span><output id="densityOut">0.55×</output></span>
+          <input type="range" id="density" min="0.5" max="2" step="0.05" value="0.55">
+        </label>
+        <label class="ctrl">
+          <span class="row"><span class="name">过渡动画</span><output id="transitionOut">420 ms</output></span>
+          <input type="range" id="transition" min="0" max="1000" step="20" value="420">
+        </label>
+      </section>
+
+      <section class="section nav-section">
+        <div class="section-title">导航</div>
+        <div class="find panel-find">
+          <input id="dateInput" type="text" spellcheck="false" autocomplete="off"
+                 placeholder="1990-05-20 / 前5000-03-01" aria-label="输入日期定位"
+                 title="支持 2026-03-14、2026年3月、前5000-03-01；负数年份按公元前解释">
+          <button class="go" id="dateGo" type="button">定位</button>
+        </div>
+        <div class="quick panel-quick" role="group" aria-label="快捷时间定位">
+          <button type="button" data-jump="today">今日</button>
+          <button type="button" data-jump="month">本月</button>
+          <button type="button" data-jump="year">本年</button>
+          <button type="button" data-jump="century">百年</button>
+          <button type="button" data-jump="civilization">文明</button>
+        </div>
+      </section>
+      <p class="note panel-calendar">前推格里高利历 · 天文纪年（0 = 公元前 1 年）· <span id="tzNote">本地时区</span></p>
+    </div>
+
+    <div class="panel-foot">
+      <button type="button" id="resetBtn">恢复默认</button>
+      <button type="button" class="solid" id="exportBtn">导出配置</button>
+    </div>
+  </aside>
+
+  <footer class="page-footer">
+    <div class="legend" aria-label="图例">
+      <span><i class="lg-dot" aria-hidden="true"></i>日常事项（任务、活动等）</span>
+      <span><i class="lg-diamond" aria-hidden="true"></i>里程碑（关键节点）</span>
+      <span><i class="lg-line" aria-hidden="true"></i>计划（持续推进的事情）</span>
+    </div>
+    <div class="range-mini" aria-live="polite">
+      <span id="rangeStart">—</span>
+      <span>–</span>
+      <span id="rangeEnd">—</span>
+      <span class="sep">·</span>
+      <span id="spanText">—</span>
+      <span class="sep">·</span>
+      <span id="pixelText">—</span>
+      <span id="modeText" hidden>连续缩放</span>
+    </div>
+    <div class="footer-hint">滚轮缩放 · 拖动浏览</div>
+  </footer>
+
+  <div class="tip" id="tip"><span id="tipDate"></span><span class="tip-time" id="tipTime"></span></div>
+  <div class="plan-tip" id="planTip" role="tooltip">
+    <div class="pt-top">
+      <span class="pt-kind" id="ptKind"><i></i><span id="ptKindText"></span></span>
+      <span class="pt-status" id="ptStatus"></span>
+    </div>
+    <div class="pt-title" id="ptTitle"></div>
+    <div class="pt-date" id="ptDate"></div>
+    <div class="pt-path" id="ptPath"></div>
+    <div class="pt-desc" id="ptDesc"></div>
+    <div class="pt-hint" id="ptHint">点击缩放到此计划</div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+
+<script src="计划测试数据.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     0. 常量
+     ========================================================= */
+  const MS_PER_DAY = 86400000;
+  const TAU = Math.PI * 2;
+  const MIN_YEAR = -120000;
+  const MAX_YEAR = 120000;
+  const MIN_SPAN = 5 / 1440;                       // 5 分钟
+  const MAX_SPAN = 100000 * 365.2425;              // 100,000 年
+
+  // 本地固定偏移：以“本地民用日”作为连续轴，避免历史时区/夏令时造成断点。
+  const TZ_MIN = -new Date().getTimezoneOffset();
+  const TZ_DAYS = TZ_MIN / 1440;
+
+  const LABEL_FONT = '11px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+  const HEADER_FONT = '10px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+
+  const PRESETS = {
+    calm:      { name: '规则柔和', desc: '均匀、平缓的连续波浪', amp: 2.4, freq: 2.1, smooth: 55, jitter: 0.10 },
+    natural:   { name: '自然起伏', desc: '长短交错，像地形一样自然', amp: 3.2, freq: 1.7, smooth: 40, jitter: 0.55 },
+    restraint: { name: '克制', desc: '起伏更浅，留白更多', amp: 1.7, freq: 2.4, smooth: 70, jitter: 0.06 }
+  };
+
+  const DEFAULTS = {
+    amplitude: 2.4,
+    frequency: 2.1,
+    smoothness: 55,
+    lineWidth: 1.6,
+    color: '#8fa9c9',
+    zoomSpeed: 1,
+    dragSensitivity: 1,
+    tickDensity: 0.55,
+    transition: 420,
+    background: '#fbfbfc',
+    grid: true,
+    showPlans: true,
+    motion: 35
+  };
+
+  const COLOR_SWATCHES = ['#8fa9c9', '#b7a4d8', '#d4bd92', '#8fb8a8', '#8a94a6', '#3e3a34'];
+  const BG_SWATCHES = ['#fbfbfc', '#ffffff', '#f7f8fa', '#f4f6f8', '#20211f'];
+
+  // 计划测试数据由同目录的“计划测试数据.js”注入；缺失时曲线仍可用。
+  const FIXTURE = window.__ZHITU_MOCK_TASKS__ || null;
+  const PLAN_COLORS = {
+    span: '#6f8f7f',
+    window: '#b08a5a',
+    point: '#5f7893',
+    deadline: '#a8513f',
+    unscheduled: '#8a8376'
+  };
+  const PLAN_KIND_TEXT = { span: '持续', window: '范围内', point: '时点', deadline: '截止', unscheduled: '未安排' };
+  const PLAN_STATUS_TEXT = { completed: '已完成', in_progress: '进行中', pending: '待开始' };
+
+  /* =========================================================
+     1. 历法：前推格里高利历 + 天文纪年（year 0 = 公元前 1 年）
+     所有时间用“自 1970-01-01 本地零点起的天数”作为浮点数。
+     ========================================================= */
+  function daysFromCivil(y, m, d) {
+    y -= m <= 2 ? 1 : 0;
+    const era = Math.floor(y / 400);
+    const yoe = y - era * 400;
+    const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+
+  function civilFromDays(z) {
+    z = Math.floor(z) + 719468;
+    const era = Math.floor(z / 146097);
+    const doe = z - era * 146097;
+    const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+    const y = yoe + era * 400;
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+    const mp = Math.floor((5 * doy + 2) / 153);
+    const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+    const m = mp + (mp < 10 ? 3 : -9);
+    return { y: y + (m <= 2 ? 1 : 0), m, d };
+  }
+
+  function isLeapYear(y) {
+    return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  }
+
+  function daysInMonth(y, m) {
+    if (m === 2) return isLeapYear(y) ? 29 : 28;
+    return [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  }
+
+  function splitT(t) {
+    let day = Math.floor(t);
+    let ms = Math.round((t - day) * MS_PER_DAY);
+    if (ms >= MS_PER_DAY) { day += 1; ms -= MS_PER_DAY; }
+    const c = civilFromDays(day);
+    const hh = Math.floor(ms / 3600000);
+    const mm = Math.floor(ms / 60000) % 60;
+    const ss = Math.floor(ms / 1000) % 60;
+    return { y: c.y, m: c.m, d: c.d, hh, mm, ss, day };
+  }
+
+  function splitTFloor(t) {
+    let day = Math.floor(t);
+    let ms = Math.floor((t - day) * MS_PER_DAY / 1000) * 1000;
+    if (ms >= MS_PER_DAY) { day += 1; ms -= MS_PER_DAY; }
+    const c = civilFromDays(day);
+    return {
+      y: c.y, m: c.m, d: c.d,
+      hh: Math.floor(ms / 3600000),
+      mm: Math.floor(ms / 60000) % 60,
+      ss: Math.floor(ms / 1000) % 60,
+      day
+    };
+  }
+
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+
+  function yearText(y) {
+    if (y <= 0) return `公元前${1 - y}年`;
+    if (y < 1000) return `公元${y}年`;
+    return `${y}年`;
+  }
+
+  function weekdayText(day) {
+    return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][((day + 4) % 7 + 7) % 7];
+  }
+
+  function formatDateFull(t) {
+    const s = splitT(t);
+    return `${yearText(s.y)}${s.m}月${s.d}日`;
+  }
+
+  function formatTime(t, withSeconds) {
+    const s = splitT(t);
+    return `${pad2(s.hh)}:${pad2(s.mm)}` + (withSeconds ? `:${pad2(s.ss)}` : '');
+  }
+
+  function formatDateTime(t, withSeconds) {
+    const s = splitT(t);
+    return `${yearText(s.y)}${s.m}月${s.d}日 ${weekdayText(s.day)} ${pad2(s.hh)}:${pad2(s.mm)}` + (withSeconds ? `:${pad2(s.ss)}` : '');
+  }
+
+  function formatDuration(days) {
+    const abs = Math.abs(days);
+    if (abs < 1 / 1440) return `${Math.max(1, Math.round(days * 86400))} 秒`;
+    if (abs < 1 / 24) return `${Math.round(days * 1440)} 分钟`;
+    if (abs < 1) {
+      const hours = days * 24;
+      return (hours < 10 ? hours.toFixed(1) : Math.round(hours)) + ' 小时';
+    }
+    if (abs < 45) {
+      const v = days < 10 ? days.toFixed(1) : Math.round(days);
+      return `${v} 天`;
+    }
+    if (abs < 730) {
+      const v = days / 30.436875;
+      return `${v < 10 ? v.toFixed(1) : Math.round(v)} 个月`;
+    }
+    const years = days / 365.2425;
+    if (years < 10000) return `${years < 10 ? years.toFixed(1) : Math.round(years)} 年`;
+    return `${(years / 10000).toFixed(years < 20000 ? 1 : 0)} 万年`;
+  }
+
+  /* =========================================================
+     1.5 计划数据：只读 fixture，不做任何业务写入。
+     计划时刻按 fixture 的 Asia/Shanghai 墙钟时间放到本地民用轴上；
+     日期型区间含结束日；时刻型区间的 end 为结束时刻（不含）。
+     ========================================================= */
+  function parsePlanDate(str) {
+    if (!str) return null;
+    const m = String(str).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?(?:Z|[+-]\d{2}:\d{2})?$/);
+    if (!m) return null;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    const hasTime = m[4] != null;
+    const day = daysFromCivil(y, mo, d);
+    const seconds = hasTime ? (+m[4]) * 3600 + (+m[5]) * 60 + (+(m[6] || 0)) : 0;
+    return { t: day + seconds / 86400, hasTime, y, mo, d };
+  }
+
+  function smoothStep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  function planDateText(t, withTime) {
+    const s = splitT(t);
+    return `${yearText(s.y)}${s.m}月${s.d}日` + (withTime ? ` ${pad2(s.hh)}:${pad2(s.mm)}` : '');
+  }
+
+  function planRangeText(item) {
+    if (item.kind === 'span' || item.kind === 'window') {
+      if (item.dayPrecision) {
+        return `${planDateText(item.startT, false)} → ${planDateText(item.endT - 1, false)} · ${formatDuration(item.endT - item.startT)}`;
+      }
+      const a = splitT(item.startT), b = splitT(item.endT);
+      const sameDay = a.y === b.y && a.m === b.m && a.d === b.d;
+      const end = sameDay
+        ? `${pad2(b.hh)}:${pad2(b.mm)}`
+        : `${planDateText(item.endT, true)}`;
+      return `${planDateText(item.startT, true)} → ${end} · ${formatDuration(item.endT - item.startT)}`;
+    }
+    const withTime = !item.dayPrecision;
+    const base = planDateText(item.anchorT, withTime);
+    return item.kind === 'deadline' ? `截止 ${base}` : base;
+  }
+
+  function buildPlanData(fixture) {
+    planItems = [];
+    planById = new Map();
+    const stats = {
+      all: 0, projects: 0, daily: 0, unscheduled: 0, scheduled: 0,
+      byKind: { span: 0, window: 0, point: 0, deadline: 0, unscheduled: 0 }
+    };
+    let minT = Infinity, maxT = -Infinity;
+
+    function walk(node, parent, depth) {
+      const sch = node.schedule || {};
+      const kind = sch.kind || 'unscheduled';
+      const daily = !parent && String(node.id).startsWith('D');
+      const topId = parent ? parent.topId : node.id;
+      const item = {
+        id: node.id,
+        title: node.title || '(未命名)',
+        desc: node.description || '',
+        status: node.status || 'pending',
+        source: node.source || 'manual',
+        kind,
+        precision: sch.precision || 'day',
+        daily,
+        depth,
+        parentId: parent ? parent.id : null,
+        topId,
+        path: parent ? [...parent.path, node.title] : [node.title],
+        color: PLAN_COLORS[kind] || PLAN_COLORS.unscheduled,
+        childIds: [],
+        unscheduled: kind === 'unscheduled'
+      };
+
+      if (kind === 'span' || kind === 'window') {
+        const s = parsePlanDate(sch.start);
+        const e = parsePlanDate(sch.end);
+        if (!s || !e) return;
+        item.startT = s.t;
+        // 日期型区间的 end 含当天；时刻型区间 end 为结束时刻。
+        item.endT = e.t + (!s.hasTime && !e.hasTime ? 1 : 0);
+        item.dayPrecision = !s.hasTime && !e.hasTime;
+        item.midT = (item.startT + item.endT) / 2;
+        minT = Math.min(minT, item.startT);
+        maxT = Math.max(maxT, item.endT);
+      } else if (kind === 'point' || kind === 'deadline') {
+        const s = parsePlanDate(sch.start);
+        if (!s) return;
+        // 日期型时点/截止放在当天正午，避免全部堆在午夜。
+        item.anchorT = s.t + (s.hasTime ? 0 : 0.5);
+        item.dayPrecision = !s.hasTime;
+        minT = Math.min(minT, item.anchorT);
+        maxT = Math.max(maxT, item.anchorT);
+      }
+
+      item.index = stats.all;
+      item.dailyShort = daily && (
+        kind === 'point' || kind === 'deadline' || kind === 'unscheduled'
+        || ((item.endT ?? item.anchorT ?? 0) - (item.startT ?? item.anchorT ?? 0)) <= 2
+      );
+      stats.all += 1;
+      stats.byKind[kind] = (stats.byKind[kind] || 0) + 1;
+      if (item.unscheduled) stats.unscheduled += 1;
+      if (daily) stats.daily += 1;
+      planItems.push(item);
+      planById.set(item.id, item);
+      if (parent) parent.childIds.push(item.id);
+
+      for (const child of (node.children || [])) walk(child, item, depth + 1);
+    }
+
+    if (fixture && Array.isArray(fixture.tasks)) {
+      for (const task of fixture.tasks) walk(task, null, 0);
+    }
+    stats.projects = fixture && Array.isArray(fixture.tasks)
+      ? fixture.tasks.filter(t => !String(t.id).startsWith('D')).length
+      : 0;
+    stats.scheduled = stats.all - stats.unscheduled;
+    planStats = stats;
+    planExtent = Number.isFinite(minT) && Number.isFinite(maxT)
+      ? { min: minT, max: maxT, span: maxT - minT }
+      : null;
+  }
+
+  function planDepthAlpha(item, span) {
+    if (item.kind === 'window') return 1; // 窗口的可见性由“窗口跨度 / 视域”单独决定
+    if (item.dailyShort) return 1 - smoothStep(3, 30, span);
+    if (item.depth >= 3) return 1 - smoothStep(200, 650, span);
+    if (item.depth === 2) return 1 - smoothStep(550, 1700, span);
+    if (item.depth === 1) return 1 - smoothStep(4200, 12000, span);
+    return 1;
+  }
+
+  function planBaseAlpha(item, span) {
+    let base;
+    if (item.kind === 'window') base = 0.5;
+    else if (item.dailyShort) base = 0.62;
+    else if (item.depth >= 3) base = 0.5;
+    else if (item.depth === 2) base = 0.34;
+    else if (item.depth === 1) base = 0.08 + 0.08 * smoothStep(10, 120, span);
+    else base = 0.03 + 0.10 * smoothStep(30, 260, span);
+
+    const status = item.status === 'completed' ? 0.55 : item.status === 'in_progress' ? 1 : 0.82;
+    return base * status * planDepthAlpha(item, span);
+  }
+
+  function planLabelEligible(item, span) {
+    if (item.kind === 'window') return (item.endT - item.startT) / span < 3;
+    if (item.dailyShort) return span <= 60;
+    if (item.depth >= 3) return span <= 420;
+    if (item.depth === 2) return span <= 1300;
+    if (item.depth === 1) return span >= 14 && span <= 5500;
+    return span >= 120;
+  }
+
+  function planLevelText(span, clusterMode) {
+    if (clusterMode) return '计划聚集';
+    if (span <= 3) return '日任务 · 细节';
+    if (span <= 21) return '日任务 · 阶段';
+    if (span <= 120) return '阶段 · 周月';
+    if (span <= 1500) return '项目 · 阶段';
+    return '长期计划';
+  }
+
+  function truncatePlanTitle(text, max) {
+    const s = String(text || '');
+    return s.length > max ? s.slice(0, max - 1) + '…' : s;
+  }
+
+  const SCALE_SPANS = {
+    hour: 1 / 24,
+    day: 1.08,
+    week: 7.14,
+    month: 31,
+    year: 372,
+    decade: 3652
+  };
+
+  function scaleKeyForSpan(span) {
+    let best = null, bestD = Infinity;
+    for (const key of Object.keys(SCALE_SPANS)) {
+      const d = Math.abs(Math.log2(span / SCALE_SPANS[key]));
+      if (d < bestD) { bestD = d; best = key; }
+    }
+    return bestD <= 0.55 ? best : null;
+  }
+
+  /* =========================================================
+     2. 颜色工具
+     ========================================================= */
+  function hexToRgb(hex) {
+    let h = String(hex).replace('#', '').trim();
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const n = parseInt(h, 16);
+    if (!Number.isFinite(n)) return { r: 247, g: 241, b: 230 };
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function rgbToHex(r, g, b) {
+    const c = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return '#' + c(r) + c(g) + c(b);
+  }
+
+  function alpha(hex, a) {
+    const c = hexToRgb(hex);
+    return `rgba(${c.r},${c.g},${c.b},${a})`;
+  }
+
+  function shade(hex, amount) {
+    const c = hexToRgb(hex);
+    const target = amount >= 0 ? 255 : 0;
+    const k = Math.abs(amount) / 100;
+    return rgbToHex(c.r + (target - c.r) * k, c.g + (target - c.g) * k, c.b + (target - c.b) * k);
+  }
+
+  function luminance(hex) {
+    const c = hexToRgb(hex);
+    return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  }
+
+  function mixColor(a, b, k) {
+    const ca = hexToRgb(a), cb = hexToRgb(b);
+    return rgbToHex(ca.r + (cb.r - ca.r) * k, ca.g + (cb.g - ca.g) * k, ca.b + (cb.b - ca.b) * k);
+  }
+
+  /* =========================================================
+     3. 曲线：以真实时间为自变量的多尺度正弦叠加。
+     相位固定在世界时间上；随视域平滑地选取频段（类似地图分级），
+     不改变时间坐标，只让不同尺度呈现不同的细节。
+     ========================================================= */
+  const OCTAVES = (() => {
+    const list = [];
+    // 分钟级的短周期，让 5 分钟到 1 小时的视域仍有柔和起伏；
+    // 这些周期在更大的视域里权重接近 0，不会改变日/月/年尺度的曲线。
+    const shortPeriods = [1 / 1440, 2 / 1440, 4 / 1440, 8 / 1440, 15 / 1440, 30 / 1440];
+    for (let i = 0; i < shortPeriods.length; i++) {
+      const k = i - shortPeriods.length;
+      const r1 = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+      const r2 = Math.sin(k * 269.5 + 183.3) * 43758.5453;
+      list.push({
+        period: shortPeriods[i],
+        log2P: Math.log2(shortPeriods[i]),
+        phase: (r1 - Math.floor(r1)) * TAU,
+        wobble: 0.55 + 0.9 * (r2 - Math.floor(r2))
+      });
+    }
+
+    const base = 1 / 24; // 1 小时（天）
+    for (let k = 0; k <= 32; k++) {
+      const period = base * Math.pow(2, k);
+      const r1 = Math.sin(k * 127.1 + 311.7) * 43758.5453;
+      const r2 = Math.sin(k * 269.5 + 183.3) * 43758.5453;
+      list.push({
+        period,
+        log2P: Math.log2(period),
+        phase: (r1 - Math.floor(r1)) * TAU,
+        wobble: 0.55 + 0.9 * (r2 - Math.floor(r2))
+      });
+    }
+    return list;
+  })();
+
+  function makeBand(span, cfg, preset) {
+    const sigma = Math.max(0.25, 0.25 + (1 - cfg.smoothness / 100) * 1.0);
+    const shift = Math.log2(cfg.frequency);
+    const logSpan = Math.log2(span);
+    const active = [];
+    let norm2 = 0;
+
+    for (let i = 0; i < OCTAVES.length; i++) {
+      const o = OCTAVES[i];
+      const lr = o.log2P - logSpan + shift;
+      const w = Math.exp(-(lr * lr) / (2 * sigma * sigma));
+      if (w < 0.002) continue;
+      const ampW = 1 + preset.jitter * (o.wobble - 1);
+      const wa = w * ampW;
+      active.push({ period: o.period, phase: o.phase, wa });
+      norm2 += wa * wa;
+    }
+
+    return { active, norm: Math.sqrt(norm2) || 1 };
+  }
+
+  function curveValue(t, band) {
+    let s = 0;
+    const active = band.active;
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      s += a.wa * Math.sin(TAU * t / a.period + a.phase);
+    }
+    // tanh 软限幅：峰值更柔和，且保证振幅不会无限叠加。
+    return Math.tanh(1.6 * s / band.norm) / 0.921668;
+  }
+
+  /* =========================================================
+     4. 刻度阶梯
+     ========================================================= */
+  const LADDER = (() => {
+    const out = [];
+    const push = (kind, n) => out.push({ kind, n });
+    [1, 2, 5, 10, 15, 30].forEach(n => push('sec', n));
+    [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720].forEach(n => push('min', n));
+    [1, 2, 3, 5, 7, 14].forEach(n => push('day', n));
+    [1, 2, 3, 6].forEach(n => push('month', n));
+    [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000].forEach(n => push('year', n));
+    return out;
+  })();
+
+  function approxDays(step) {
+    switch (step.kind) {
+      case 'sec': return step.n / 86400;
+      case 'min': return step.n / 1440;
+      case 'day': return step.n;
+      case 'month': return step.n * 30.436875;
+      case 'year': return step.n * 365.2425;
+      default: return 1;
+    }
+  }
+
+  function stepUnit(step) {
+    if (step.kind === 'sec' || step.kind === 'min') return 'time';
+    return step.kind;
+  }
+
+  function buildTicks(step, from, to, includeBC) {
+    const out = [];
+    const pad = (to - from) * 0.06;
+    const lo = from - pad;
+    const hi = to + pad;
+
+    if (step.kind === 'sec' || step.kind === 'min') {
+      const stepD = approxDays(step);
+      let k = Math.ceil(lo / stepD - 1e-9);
+      const withSeconds = stepD < 1 / 1440;
+      for (let i = 0; i < 900; i++, k++) {
+        const t = k * stepD;
+        if (t > hi) break;
+        out.push({ t, label: formatTime(t, withSeconds), kind: 'time' });
+      }
+    } else if (step.kind === 'day') {
+      let d = Math.ceil(lo - 1e-9);
+      if (step.n === 7) {
+        while ((((d % 7) + 7) % 7) !== 4) d += 1; // 周一
+      }
+      for (let i = 0; i < 900 && d <= hi; i++, d += step.n) {
+        const c = civilFromDays(d);
+        out.push({ t: d, label: `${c.m}月${c.d}日`, kind: 'day' });
+      }
+    } else if (step.kind === 'month') {
+      const c0 = civilFromDays(Math.floor(lo));
+      const idx0 = c0.y * 12 + (c0.m - 1);
+      let idx = Math.ceil(idx0 / step.n - 1e-9) * step.n;
+      for (let i = 0; i < 500; i++, idx += step.n) {
+        const y = Math.floor(idx / 12);
+        const m = ((idx % 12) + 12) % 12 + 1;
+        const t = daysFromCivil(y, m, 1);
+        if (t > hi) break;
+        out.push({ t, label: `${yearText(y)}${m}月`, kind: 'month' });
+      }
+    } else if (step.kind === 'year') {
+      const y0 = civilFromDays(Math.floor(lo)).y;
+      const y1 = civilFromDays(Math.floor(hi)).y;
+
+      // 公元后：按 step 的整数倍（step=1 时才会出现公元 1 年）
+      let start = Math.max(step.n, Math.ceil(y0 / step.n - 1e-9) * step.n);
+      for (let y = start; y <= y1; y += step.n) {
+        out.push({ t: daysFromCivil(y, 1, 1), label: yearTickLabel(y, includeBC), kind: 'year' });
+      }
+      // 公元前：显示年号（1..∞）按 step 的整数倍映射到天文年 1-n
+      const nMin = Math.max(step.n, Math.ceil((1 - y1) / step.n - 1e-9) * step.n);
+      const nMax = Math.floor((1 - y0) / step.n + 1e-9) * step.n;
+      for (let n = nMin; n <= nMax; n += step.n) {
+        const y = 1 - n;
+        out.push({ t: daysFromCivil(y, 1, 1), label: yearTickLabel(y, includeBC), kind: 'year' });
+      }
+      // 大跨度时补一个公元 1 年，让公元前后的刻度间距保持均匀，并明确标出纪元边界。
+      if (includeBC && step.n >= 10 && y0 <= 1 && y1 >= 1) {
+        const t1 = daysFromCivil(1, 1, 1);
+        if (!out.some(o => Math.abs(o.t - t1) < 1e-9)) {
+          out.push({ t: t1, label: '公元1年', kind: 'year' });
+        }
+      }
+      out.sort((a, b) => a.t - b.t);
+    }
+
+    return out;
+  }
+
+  function yearTickLabel(y, includeBC) {
+    if (y <= 0) return `公元前${1 - y}年`;
+    if (includeBC || y < 1000) return `公元${y}年`;
+    return `${y}年`;
+  }
+
+  /* =========================================================
+     5. 状态
+     ========================================================= */
+  let cfg = { ...DEFAULTS };
+  let presetKey = 'calm';
+  let W = 0, H = 0, DPR = 1;
+  let nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+
+  const T_MIN = daysFromCivil(MIN_YEAR, 1, 1);
+  const T_MAX = daysFromCivil(MAX_YEAR + 1, 1, 1);
+
+  const view = { center: nowT, span: 2.5 };
+  let flight = null;
+  let zoom = null;
+  let hover = { on: false, x: 0, t: 0, cx: null, cy: null, bucket: 0 };
+  let dragging = false;
+  let dragStart = null;
+  let lastTicks = [];
+  let lastTicksMeta = null;
+  let readoutCache = '';
+  let toastTimer = 0;
+  let panelOpen = false;
+
+  let planItems = [];
+  let planById = new Map();
+  let planStats = { all: 0, projects: 0, daily: 0, unscheduled: 0, scheduled: 0, byKind: {} };
+  let planExtent = null;
+  let viewMode = 'overall';
+  let lastPlanRender = { items: [], cluster: null, band: null, lay: null };
+  let lastScene = { plans: [], milestones: [], daily: [], ticks: [], cluster: null, band: null, lay: null };
+  let hoverPlan = null;
+  let lastPlanFocusAt = 0;
+  let planLevelCache = '';
+  let animT = 0;
+
+  const canvas = document.getElementById('timeline');
+  const ctx = canvas.getContext('2d');
+
+  const perf = { ema: 0, max: 0, frames: 0, total: 0, samples: [] };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function clampCenter(c, span) {
+    const half = Math.min(span, T_MAX - T_MIN) / 2;
+    if (c - half < T_MIN) c = T_MIN + half;
+    if (c + half > T_MAX) c = T_MAX - half;
+    return c;
+  }
+  function clampSpan(s) { return clamp(s, MIN_SPAN, MAX_SPAN); }
+
+  function tAtX(x, center = view.center, span = view.span) {
+    return center + (x - W / 2) * span / W;
+  }
+  function xAtT(t) {
+    return W / 2 + (t - view.center) / view.span * W;
+  }
+
+  /* =========================================================
+     6. 画布
+     ========================================================= */
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2.25);
+    W = Math.max(320, window.innerWidth);
+    H = Math.max(320, window.innerHeight);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    zoom = null;
+    flight = null;
+  }
+
+  function applyTheme() {
+    const lum = luminance(cfg.background);
+    const dark = lum < 0.42;
+    const root = document.documentElement.style;
+    root.setProperty('--page-bg', cfg.background);
+    root.setProperty('--ink', dark ? '#f1e9dc' : '#3c3730');
+    root.setProperty('--ink-soft', dark ? 'rgba(241,233,220,.66)' : 'rgba(60,55,48,.62)');
+    root.setProperty('--muted', dark ? 'rgba(241,233,220,.46)' : 'rgba(60,55,48,.48)');
+    root.setProperty('--line', dark ? 'rgba(241,233,220,.16)' : 'rgba(60,55,48,.12)');
+    root.setProperty('--glass', dark ? 'rgba(30,28,24,.5)' : 'rgba(255,252,246,.58)');
+    root.setProperty('--glass-strong', dark ? 'rgba(30,28,24,.86)' : 'rgba(255,252,246,.9)');
+    document.body.style.background = cfg.background;
+  }
+
+  /* =========================================================
+     7. 绘制
+     ========================================================= */
+  function drawBackground() {
+    ctx.fillStyle = cfg.background;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function headerHeight() { return W <= 600 ? 210 : W <= 900 ? 176 : 160; }
+  function footerHeight() { return W <= 600 ? 96 : W <= 900 ? 88 : 78; }
+
+  function layout() {
+    const hh = headerHeight();
+    const fh = footerHeight();
+    const pad = W <= 900 ? 20 : W <= 1180 ? 24 : 40;
+    const top = hh + 18;
+    const axisY = H - fh - 30;
+    const avail = Math.max(260, axisY - top);
+    const breath = cfg.motion > 0 ? Math.sin(animT * 0.45) * 1.0 * cfg.motion / 100 : 0;
+    const dailyY = top + avail * 0.57 + breath;
+    return {
+      headerH: hh,
+      footerH: fh,
+      top,
+      axisY,
+      rulerY: axisY,
+      labelY: axisY + 14,
+      gridTop: top,
+      baseY: dailyY,
+      dailyY,
+      ampPx: H * cfg.amplitude / 100,
+      left: pad,
+      right: W - pad,
+      lanes: [
+        dailyY - Math.min(190, avail * 0.30),
+        dailyY - Math.min(96, avail * 0.155),
+        dailyY + Math.min(84, avail * 0.135),
+        dailyY + Math.min(180, avail * 0.29)
+      ],
+      breath,
+      bottom: axisY
+    };
+  }
+
+  function drawGrid(ticks, lay) {
+    ctx.save();
+    ctx.strokeStyle = alpha(luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730', 0.045);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const tk of ticks) {
+      const x = xAtT(tk.t);
+      if (x < -2 || x > W + 2) continue;
+      const px = Math.round(x) + 0.5;
+      ctx.moveTo(px, lay.gridTop);
+      ctx.lineTo(px, lay.rulerY - 16);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCurve(band, lay) {
+    const base = lay.baseY;
+    const amp = lay.ampPx;
+    const step = 1.2;
+
+    ctx.save();
+    ctx.beginPath();
+    for (let x = 0; x <= W + step; x += step) {
+      const t = tAtX(Math.min(x, W));
+      const y = base + curveValue(t, band) * amp;
+      if (x === 0) ctx.moveTo(0, y);
+      else ctx.lineTo(Math.min(x, W), y);
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 柔光：用两层更宽的半透明描边代替 shadowBlur，长路径下更轻。
+    ctx.strokeStyle = alpha(cfg.color, 0.10);
+    ctx.lineWidth = cfg.lineWidth * 3.6;
+    ctx.stroke();
+    ctx.strokeStyle = alpha(cfg.color, 0.17);
+    ctx.lineWidth = cfg.lineWidth * 1.9;
+    ctx.stroke();
+
+    // 实线
+    ctx.strokeStyle = cfg.color;
+    ctx.lineWidth = cfg.lineWidth;
+    ctx.stroke();
+
+    // 流动光：用同一路径上的长虚线 + 偏移，让一小段微光沿曲线缓缓流过。
+    if (cfg.motion > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.36 * cfg.motion / 100;
+      ctx.strokeStyle = shade(cfg.color, 18);
+      ctx.lineWidth = Math.max(1.4, cfg.lineWidth * 0.95);
+      ctx.setLineDash([120, 1100]);
+      ctx.lineDashOffset = -(animT * 60) % 1220;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function planY(t, band, lay) {
+    return lay.baseY + curveValue(t, band) * lay.ampPx;
+  }
+
+  function computePlanRender(band, lay) {
+    lastPlanRender = { items: [], cluster: null, band, lay };
+    if (!cfg.showPlans || !planStats.scheduled) return lastPlanRender;
+
+    const span = view.span;
+    const left = tAtX(0), right = tAtX(W);
+
+    // 缩到很大尺度时，把全部个人计划折叠成一个可点击的聚集点。
+    if (planExtent && planExtent.span > 0) {
+      const extentPx = planExtent.span / span * W;
+      if (extentPx < 90) {
+        const tMid = (planExtent.min + planExtent.max) / 2;
+        const x = xAtT(tMid);
+        const y = planY(tMid, band, lay) + 32;
+        lastPlanRender.cluster = {
+          cluster: true, x, y, tMid,
+          min: planExtent.min, max: planExtent.max,
+          count: planStats.scheduled
+        };
+        return lastPlanRender;
+      }
+    }
+
+    const items = [];
+    for (const item of planItems) {
+      if (item.unscheduled) continue;
+      if (planDepthAlpha(item, span) <= 0.02) continue;
+      let alpha = planBaseAlpha(item, span);
+      if (alpha <= 0.012) continue;
+
+      if (item.kind === 'span' || item.kind === 'window') {
+        if (item.endT < left - span * 0.06 || item.startT > right + span * 0.06) continue;
+        const x1 = xAtT(item.startT), x2 = xAtT(item.endT);
+        if (x2 < -80 || x1 > W + 80) continue;
+        const xm = clamp((Math.max(x1, 0) + Math.min(x2, W)) / 2, 0, W);
+        const tMid = tAtX(xm);
+        const edge = smoothStep(0, 52, Math.min(xm, W - xm));
+        if (item.kind === 'window') {
+          const ratio = (item.endT - item.startT) / span;
+          let windowScale = 1;
+          if (ratio > 1.5) windowScale *= clamp(1.5 / ratio, 0.04, 1);
+          if (ratio < 0.08) windowScale *= smoothStep(0.008, 0.08, ratio);
+          alpha *= windowScale;
+        }
+        const rec = item;
+        rec._x1 = x1; rec._x2 = x2; rec._x = xm; rec._t = tMid;
+        rec._y = planY(tMid, band, lay) + (item.kind === 'window' ? 9 : 0);
+        rec._alpha = alpha * edge;
+        rec._labelRect = null;
+        rec._labelText = null;
+        if (rec._alpha > 0.012) items.push(rec);
+      } else {
+        if (item.anchorT < left - span * 0.04 || item.anchorT > right + span * 0.04) continue;
+        const x = xAtT(item.anchorT);
+        const edge = smoothStep(0, 52, Math.min(x, W - x));
+        const rec = item;
+        rec._x1 = x; rec._x2 = x; rec._x = x; rec._t = item.anchorT;
+        rec._y = planY(item.anchorT, band, lay);
+        rec._alpha = alpha * edge;
+        rec._labelRect = null;
+        rec._labelText = null;
+        if (rec._alpha > 0.012) items.push(rec);
+      }
+    }
+
+    if (cfg.motion > 0) {
+      for (const rec of items) {
+        if (rec.status === 'in_progress') {
+          rec._alpha *= 0.92 + 0.08 * Math.sin(animT * 1.7 + rec.index * 0.9);
+        }
+      }
+    }
+
+    // 浅层先画，深层后画，视觉上“越具体越靠上”。
+    items.sort((a, b) => (a.depth - b.depth) || ((a.kind === 'window' ? 1 : 0) - (b.kind === 'window' ? 1 : 0)));
+    lastPlanRender.items = items;
+    return lastPlanRender;
+  }
+
+  function drawPlanContext(render, band, lay) {
+    if (render.cluster) return;
+    for (const rec of render.items) {
+      if (rec.kind === 'span' || rec.kind === 'window') drawPlanSpan(rec, band, lay);
+    }
+  }
+
+  function drawPlanForeground(render, band, lay) {
+    if (render.cluster) {
+      drawPlanCluster(render.cluster, band, lay);
+      return;
+    }
+    for (const rec of render.items) {
+      if (rec.kind === 'point') drawPlanPoint(rec, band, lay);
+      else if (rec.kind === 'deadline') drawPlanDeadline(rec, band, lay);
+      else if (rec.kind === 'window') {
+        if (hoverPlan && !hoverPlan.cluster && hoverPlan.id === rec.id) drawPlanAccent(rec, band, lay);
+      } else if (rec.dailyShort || rec.depth >= 3 || (hoverPlan && !hoverPlan.cluster && hoverPlan.id === rec.id)) {
+        drawPlanAccent(rec, band, lay);
+      }
+    }
+    drawPlanLabels(render.items, band, lay);
+  }
+
+  function drawPlanAccent(rec, band, lay) {
+    const hovered = hoverPlan && !hoverPlan.cluster && hoverPlan.id === rec.id;
+    const offset = rec.kind === 'window' ? 9 : 6;
+    const x1 = Math.max(rec._x1, 0), x2 = Math.min(rec._x2, W);
+    if (x2 - x1 < 0.6) return;
+
+    ctx.save();
+    ctx.beginPath();
+    const step = clamp((x2 - x1) / 120, 3, 7);
+    for (let px = x1; px < x2; px += step) {
+      const y = planY(tAtX(px), band, lay) + offset;
+      if (px === x1) ctx.moveTo(px, y);
+      else ctx.lineTo(px, y);
+    }
+    const endY = planY(tAtX(x2), band, lay) + offset;
+    ctx.lineTo(x2, endY);
+    ctx.strokeStyle = alpha(rec.color, hovered ? 0.9 : Math.min(0.62, rec._alpha * 1.4));
+    ctx.lineWidth = hovered ? 2.4 : 1.6;
+    ctx.lineCap = 'round';
+    if (rec.kind === 'window') ctx.setLineDash([3, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    for (const xx of [rec._x1, rec._x2]) {
+      if (xx < 0 || xx > W) continue;
+      const yy = planY(tAtX(xx), band, lay) + offset;
+      ctx.moveTo(xx, yy - 4);
+      ctx.lineTo(xx, yy + 4);
+    }
+    ctx.strokeStyle = alpha(rec.color, hovered ? 0.9 : Math.min(0.6, rec._alpha * 1.4));
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlanSpan(rec, band, lay) {
+    const isWindow = rec.kind === 'window';
+    const x1 = Math.max(rec._x1, 0);
+    const x2 = Math.min(rec._x2, W);
+
+    if (x2 - x1 < 0.8) {
+      drawPlanPoint(rec, band, lay, isWindow ? 3.4 : 4);
+      return;
+    }
+
+    const width = isWindow ? 2.6
+      : rec.dailyShort ? 7
+      : rec.depth >= 3 ? 8
+      : rec.depth === 2 ? 10
+      : rec.depth === 1 ? 7 + 5 * smoothStep(20, 180, view.span)
+      : 8 + 8 * smoothStep(30, 365, view.span);
+    const offset = isWindow ? 9 : 0;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    const step = clamp((x2 - x1) / 120, 4, 10);
+    let px = x1;
+    while (px < x2 - 0.01) {
+      const y = planY(tAtX(px), band, lay) + offset;
+      if (px === x1) ctx.moveTo(px, y);
+      else ctx.lineTo(px, y);
+      px += step;
+    }
+    ctx.lineTo(x2, planY(tAtX(x2), band, lay) + offset);
+
+    if (isWindow) {
+      ctx.setLineDash([4, 5]);
+      ctx.lineWidth = Math.max(2, width);
+      ctx.strokeStyle = alpha(rec.color, Math.min(0.8, rec._alpha * 1.2));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      for (const xx of [rec._x1, rec._x2]) {
+        if (xx < -2 || xx > W + 2) continue;
+        const yy = planY(tAtX(xx), band, lay) + offset;
+        ctx.moveTo(xx, yy - 6);
+        ctx.lineTo(xx, yy + 6);
+      }
+      ctx.strokeStyle = alpha(rec.color, Math.min(0.75, rec._alpha * 1.5));
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = alpha(rec.color, Math.min(0.95, rec._alpha));
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPlanPoint(rec, band, lay, radiusOverride) {
+    const hovered = hoverPlan && !hoverPlan.cluster && hoverPlan.id === rec.id;
+    const r = (radiusOverride || (rec.daily ? 4.4 : rec.depth === 0 ? 5.6 : rec.depth === 1 ? 4.9 : 4.2)) + (hovered ? 1.4 : 0);
+    const a = Math.min(0.96, rec._alpha * 1.55 + 0.08);
+    const x = rec._x, y = rec._y;
+
+    ctx.save();
+    if (rec.status === 'in_progress' && cfg.motion > 0) {
+      const p = (animT * 0.55 + rec.index * 0.17) % 1;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2 + p * 9, 0, TAU);
+      ctx.strokeStyle = alpha(rec.color, (1 - p) * 0.28 * cfg.motion / 100);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, r + 1.6, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fillStyle = alpha(rec.color, a);
+    ctx.fill();
+    if (hovered) {
+      ctx.strokeStyle = alpha(rec.color, 0.9);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPlanDeadline(rec, band, lay) {
+    const hovered = hoverPlan && !hoverPlan.cluster && hoverPlan.id === rec.id;
+    const x = rec._x, y = rec._y;
+    const a = Math.min(0.96, rec._alpha * 1.65 + 0.1);
+    const dir = x > W - 40 ? -1 : 1;
+    const top = y - (hovered ? 21 : 18);
+
+    ctx.save();
+    ctx.strokeStyle = alpha(rec.color, a);
+    ctx.lineWidth = hovered ? 2.2 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, top);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + 11 * dir, top + 4);
+    ctx.lineTo(x, top + 8);
+    ctx.closePath();
+    ctx.fillStyle = alpha(rec.color, a);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x, y, 2.6, 0, TAU);
+    ctx.fillStyle = alpha(rec.color, a);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPlanCluster(c, band, lay) {
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+    const baseY = planY(c.tMid, band, lay);
+    const hovered = hoverPlan && hoverPlan.cluster;
+
+    ctx.save();
+    ctx.strokeStyle = alpha(ink, 0.22);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 5]);
+    ctx.beginPath();
+    ctx.moveTo(c.x, baseY);
+    ctx.lineTo(c.x, c.y - 13);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (hovered) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 20, 0, TAU);
+      ctx.fillStyle = alpha(ink, 0.08);
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 13, 0, TAU);
+    ctx.fillStyle = alpha(ink, 0.92);
+    ctx.fill();
+    ctx.fillStyle = cfg.background;
+    ctx.font = '9px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(c.count), c.x, c.y + 0.5);
+
+    const y0 = splitT(c.min).y, y1 = splitT(c.max - 1).y;
+    const text = `个人计划 · ${c.count} 个节点 · ${y0}–${y1}`;
+    ctx.font = LABEL_FONT;
+    const tw = ctx.measureText(text).width;
+    const lx = clamp(c.x, tw / 2 + 14, W - tw / 2 - 14);
+    const ly = c.y + 30;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = alpha(ink, 0.74);
+    ctx.fillText(text, lx, ly);
+
+    c._labelRect = { l: lx - tw / 2 - 6, r: lx + tw / 2 + 6, t: ly - 9, b: ly + 9 };
+    ctx.restore();
+  }
+
+  function drawPlanLabels(items, band, lay) {
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+    const span = view.span;
+    const candidates = items.filter(rec => rec._alpha >= 0.07 && planLabelEligible(rec, span));
+
+    candidates.sort((a, b) => {
+      let pa = 10 - a.depth * 2;
+      let pb = 10 - b.depth * 2;
+      if (a.dailyShort) pa += 6;
+      if (b.dailyShort) pb += 6;
+      if (a.kind === 'window') pa += 8;
+      if (b.kind === 'window') pb += 8;
+      if (a.kind === 'point') pa += 3;
+      if (b.kind === 'point') pb += 3;
+      if (a.kind === 'deadline') pa += 4;
+      if (b.kind === 'deadline') pb += 4;
+      if (a.status === 'in_progress') pa += 12;
+      if (b.status === 'in_progress') pb += 12;
+      if (a.status === 'completed') pa -= 3;
+      if (b.status === 'completed') pb -= 3;
+      if (hoverPlan && !hoverPlan.cluster && hoverPlan.id === a.id) pa += 100;
+      if (hoverPlan && !hoverPlan.cluster && hoverPlan.id === b.id) pb += 100;
+      pa += Math.min(5, (a._x2 - a._x1) / 80);
+      pb += Math.min(5, (b._x2 - b._x1) / 80);
+      return pb - pa;
+    });
+
+    const rects = [];
+    let placedCount = 0;
+
+    for (const rec of candidates) {
+      if (placedCount >= 12) break;
+      let text = truncatePlanTitle(rec.title, rec.depth === 0 ? 12 : 14);
+      if (view.span <= 10 && rec.precision === 'minute') {
+        const at = (rec.kind === 'span' || rec.kind === 'window') ? rec.startT : rec.anchorT;
+        text = `${formatTime(at, false)} ${text}`;
+      }
+      const isPoint = rec.kind === 'point' || rec.kind === 'deadline';
+      const side = isPoint ? -1 : 1;
+      const anchorX = isPoint ? rec._x : clamp(rec._x, 32, W - 32);
+
+      for (let row = 0; row < 4; row++) {
+        const y = side < 0
+          ? lay.baseY - lay.ampPx - 26 - row * 17
+          : lay.baseY + lay.ampPx + 24 + row * 17;
+        const align = anchorX < 96 ? 'left' : anchorX > W - 96 ? 'right' : 'center';
+
+        ctx.font = LABEL_FONT;
+        const tw = ctx.measureText(text).width;
+        const left = align === 'center' ? anchorX - tw / 2 : align === 'left' ? anchorX : anchorX - tw;
+        const rect = { l: left - 8, r: left + tw + 8, t: y - 9, b: y + 9 };
+        if (rect.l < 8 || rect.r > W - 8) continue;
+        if (rects.some(r => !(rect.r < r.l || rect.l > r.r || rect.b < r.t || rect.t > r.b))) continue;
+
+        ctx.save();
+        ctx.strokeStyle = alpha(rec.color, Math.min(0.6, rec._alpha * 1.25));
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (side < 0) {
+          const markerTop = rec._y - (rec.kind === 'deadline' ? 21 : 8);
+          ctx.moveTo(rec._x, markerTop);
+          ctx.lineTo(rec._x, y + 7);
+        } else {
+          const curveY = planY(rec._t, band, lay) + (rec.kind === 'window' ? 9 : 0);
+          ctx.moveTo(anchorX, curveY + 7);
+          ctx.lineTo(anchorX, y - 7);
+        }
+        ctx.stroke();
+
+        const tx = align === 'center' ? anchorX : left;
+        ctx.font = LABEL_FONT;
+        ctx.textAlign = align === 'center' ? 'center' : 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = alpha(ink, 0.82);
+        ctx.fillText(text, tx, y);
+        ctx.restore();
+
+        rec._labelText = text;
+        rec._labelX = tx;
+        rec._labelY = y;
+        rec._labelRect = rect;
+        rects.push(rect);
+        placedCount += 1;
+        break;
+      }
+    }
+  }
+
+  function drawNow(band, lay) {
+    const x = xAtT(nowT);
+    if (x < -40 || x > W + 40) return;
+
+    const y = lay.baseY + curveValue(nowT, band) * lay.ampPx;
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+
+    ctx.save();
+    ctx.strokeStyle = alpha(cfg.color, 0.34);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 7]);
+    ctx.beginPath();
+    ctx.moveTo(x, lay.gridTop - 4);
+    ctx.lineTo(x, lay.rulerY - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 此刻的呼吸光环
+    if (cfg.motion > 0) {
+      const p = (animT % 3.8) / 3.8;
+      ctx.beginPath();
+      ctx.arc(x, y, 10 + p * 24, 0, TAU);
+      ctx.strokeStyle = alpha(cfg.color, (1 - p) * 0.3 * cfg.motion / 100);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // 光点
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, TAU);
+    ctx.fillStyle = alpha(cfg.color, 0.14);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 6.4, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, TAU);
+    ctx.fillStyle = cfg.color;
+    ctx.fill();
+
+    // “此刻”小标签
+    const label = '此刻';
+    ctx.font = HEADER_FONT;
+    const tw = ctx.measureText(label).width;
+    const bx = clamp(x, tw / 2 + 12, W - tw / 2 - 12);
+    const by = lay.gridTop - 12;
+    ctx.fillStyle = alpha(ink, 0.72);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx, by);
+    ctx.strokeStyle = alpha(ink, 0.18);
+    ctx.beginPath();
+    ctx.moveTo(bx - tw / 2 - 8, by);
+    ctx.lineTo(bx - tw / 2 - 3, by);
+    ctx.moveTo(bx + tw / 2 + 3, by);
+    ctx.lineTo(bx + tw / 2 + 8, by);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHover(band, lay) {
+    if (!hover.on || dragging || hoverPlan) return;
+    const x = hover.x;
+    if (x < 0 || x > W) return;
+    const y = lay.baseY + curveValue(hover.t, band) * lay.ampPx;
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+
+    ctx.save();
+    ctx.strokeStyle = alpha(ink, 0.13);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, lay.gridTop - 4);
+    ctx.lineTo(x, lay.rulerY - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(x, y, 5.6, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.strokeStyle = alpha(cfg.color, 0.85);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawRuler(ticks, lay) {
+    const ink = luminance(cfg.background) < 0.42 ? '#f1e9dc' : '#3c3730';
+    const baseY = lay.rulerY;
+
+    ctx.save();
+    ctx.strokeStyle = alpha(ink, 0.13);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, baseY);
+    ctx.lineTo(W, baseY);
+    ctx.stroke();
+
+    // 日期条（仅在日尺度以上、并且每个日期有足够宽度时显示）
+    const span = view.span;
+    const dayPx = W / span;
+    if (span <= 75 && dayPx >= 112) {
+      const t0 = tAtX(0), t1 = tAtX(W);
+      const d0 = Math.floor(t0) - 1;
+      const d1 = Math.ceil(t1) + 1;
+      let lastRight = -Infinity;
+      ctx.font = HEADER_FONT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (let d = d0; d <= d1; d++) {
+        const x = xAtT(d);
+        if (x < 6 || x > W - 6) continue;
+        const c = civilFromDays(d);
+        const label = `${c.m}月${c.d}日 ${weekdayText(d)}`;
+        const tw = ctx.measureText(label).width;
+        if (x + 8 + tw > W - 8) continue;
+        if (x + 8 < lastRight + 14) continue;
+        if (x + 8 + tw > x + dayPx - 8) continue;
+        ctx.fillStyle = alpha(ink, 0.4);
+        ctx.fillText(label, x + 8, lay.headerY);
+        ctx.strokeStyle = alpha(ink, 0.12);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, lay.headerY - 7);
+        ctx.lineTo(Math.round(x) + 0.5, lay.headerY + 7);
+        ctx.stroke();
+        lastRight = x + 8 + tw;
+      }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = LABEL_FONT;
+    let lastLabelRight = -Infinity;
+    for (const tk of ticks) {
+      const x = xAtT(tk.t);
+      if (x < -30 || x > W + 30) continue;
+      const px = Math.round(x) + 0.5;
+      const tall = tk.kind === 'year' || tk.kind === 'month';
+      ctx.strokeStyle = alpha(ink, 0.25);
+      ctx.beginPath();
+      ctx.moveTo(px, baseY - (tall ? 9 : 6));
+      ctx.lineTo(px, baseY);
+      ctx.stroke();
+
+      const tw = ctx.measureText(tk.label).width;
+      const left = x - tw / 2;
+      const right = x + tw / 2;
+      if (x < 20 || x > W - 20) continue;
+      if (left < lastLabelRight + 9) continue;
+      if (right > W - 10) continue;
+      ctx.fillStyle = alpha(ink, 0.62);
+      ctx.fillText(tk.label, x, lay.labelY);
+      lastLabelRight = right;
+    }
+
+    // 边缘渐隐，暗示时间向两侧继续延伸
+    const fadeW = 34;
+    const leftGrad = ctx.createLinearGradient(0, 0, fadeW, 0);
+    leftGrad.addColorStop(0, cfg.background);
+    leftGrad.addColorStop(1, alpha(cfg.background, 0));
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(0, lay.headerY - 18, fadeW, H - lay.headerY + 18);
+    const rightGrad = ctx.createLinearGradient(W - fadeW, 0, W, 0);
+    rightGrad.addColorStop(0, alpha(cfg.background, 0));
+    rightGrad.addColorStop(1, cfg.background);
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(W - fadeW, lay.headerY - 18, fadeW, H - lay.headerY + 18);
+
+    ctx.restore();
+  }
+
+  function getTicks(t0, t1, width, density) {
+    const span = t1 - t0;
+    const targetPx = 92 / clamp(density, 0.4, 2.4);
+    const targetCount = Math.max(2, width / targetPx);
+    let idx = 0;
+    while (idx < LADDER.length - 1 && span / approxDays(LADDER[idx]) > targetCount * 1.12) idx += 1;
+
+    const includeBC = splitT(t0).y <= 0 || splitT(t1).y <= 0;
+    ctx.font = LABEL_FONT;
+
+    while (idx < LADDER.length) {
+      const step = LADDER[idx];
+      const ticks = buildTicks(step, t0, t1, includeBC);
+      if (ticks.length >= 2) {
+        let minGap = width;
+        for (let i = 1; i < ticks.length; i++) {
+          minGap = Math.min(minGap, xAtT(ticks[i].t) - xAtT(ticks[i - 1].t));
+        }
+        let maxW = 0;
+        for (const tk of ticks) maxW = Math.max(maxW, ctx.measureText(tk.label).width);
+        if (idx === LADDER.length - 1 || maxW + 20 <= minGap) {
+          lastTicksMeta = step;
+          return ticks;
+        }
+      }
+      idx += 1;
+    }
+
+    lastTicksMeta = LADDER[LADDER.length - 1];
+    return buildTicks(LADDER[LADDER.length - 1], t0, t1, includeBC);
+  }
+
+  function updateReadout(t0, t1) {
+    const a = splitTFloor(t0);
+    // 右边缘是开区间：向下取整到秒，避免 23:59:59.6 被记成第二天。
+    const b = splitTFloor(t1);
+    const era = a.y <= 0 || b.y <= 0;
+    const yl = y => (y <= 0 ? `公元前${1 - y}年` : (era ? `公元${y}年` : yearText(y)));
+    let start, end;
+
+    if (view.span >= 2000) {
+      start = yl(a.y);
+      end = yl(b.y);
+    } else if (view.span >= 60) {
+      start = `${yl(a.y)}${a.m}月`;
+      end = `${yl(b.y)}${b.m}月`;
+    } else if (view.span >= 2) {
+      start = `${yl(a.y)}${a.m}月${a.d}日`;
+      end = a.y === b.y ? `${b.m}月${b.d}日` : `${yl(b.y)}${b.m}月${b.d}日`;
+    } else {
+      const withSeconds = view.span < 0.02;
+      start = `${yl(a.y)}${a.m}月${a.d}日 ${pad2(a.hh)}:${pad2(a.mm)}` + (withSeconds ? `:${pad2(a.ss)}` : '');
+      end = `${yl(b.y)}${b.m}月${b.d}日 ${pad2(b.hh)}:${pad2(b.mm)}` + (withSeconds ? `:${pad2(b.ss)}` : '');
+    }
+
+    const key = start + '|' + end + '|' + view.span.toFixed(6) + '|' + W;
+    if (key === readoutCache) return;
+    readoutCache = key;
+
+    els.rangeStart.textContent = start;
+    els.rangeEnd.textContent = end;
+    els.spanText.textContent = `视域 ${formatDuration(view.span)}`;
+    els.pixelText.textContent = `1 像素 ≈ ${formatDuration(view.span / W)}`;
+  }
+
+  /* =========================================================
+     7.5 参考版计划场景：计划线、里程碑、日常点、日期轴
+     ========================================================= */
+  const PLAN_STYLE = {
+    P01: { lane: 3, color: '#d4bd92', tint: '#faf5e9', text: '#8a7448' },
+    P02: { lane: 0, color: '#8fa9c9', tint: '#eef4fb', text: '#5b7fa6' },
+    P03: { lane: 1, color: '#b7a4d8', tint: '#f5f1fb', text: '#7b62a3' },
+    P04: { lane: 2, color: '#8fb8a8', tint: '#eef7f2', text: '#4f806d' },
+    P05: { lane: 2, color: '#d8a6a0', tint: '#fbf1f0', text: '#a25f58' },
+    P06: { lane: 3, color: '#a9b0bd', tint: '#f3f4f7', text: '#6e7684' }
+  };
+  const PLAN_LANE_TILT = [62, -44, 22, -16];
+  const PLAN_FALLBACK = [
+    { lane: 0, color: '#8fa9c9', tint: '#eef4fb', text: '#5b7fa6' },
+    { lane: 1, color: '#b7a4d8', tint: '#f5f1fb', text: '#7b62a3' },
+    { lane: 2, color: '#8fb8a8', tint: '#eef7f2', text: '#4f806d' },
+    { lane: 3, color: '#d4bd92', tint: '#faf5e9', text: '#8a7448' }
+  ];
+
+  function sceneInk() { return luminance(cfg.background) < 0.42 ? '#e8ebef' : '#3a3d42'; }
+  function sceneMuted() { return luminance(cfg.background) < 0.42 ? 'rgba(232,235,239,.62)' : '#9aa0a7'; }
+  function planHash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return ((h >>> 0) % 10000) / 10000;
+  }
+  function planStyleFor(project) {
+    return PLAN_STYLE[project.id] || PLAN_FALLBACK[Math.abs(project.id.charCodeAt(0)) % PLAN_FALLBACK.length];
+  }
+  function dailyYAt(t, band, lay) {
+    return lay.dailyY + curveValue(t, band) * lay.ampPx;
+  }
+  function planLineY(t, plan, lay) {
+    const g = plan.group;
+    const u = clamp((t - g.startT) / Math.max(1e-9, g.endT - g.startT), 0, 1);
+    const lane = lay.lanes[plan.lane];
+    const tilt = PLAN_LANE_TILT[plan.lane] || 0;
+    const amp = 20 + (plan.lane % 2) * 6;
+    const env = Math.pow(Math.sin(Math.PI * u), 0.5);
+    const x = xAtT(t);
+    const wave = amp * Math.sin((x - lay.left) / Math.max(1, lay.right - lay.left) * TAU * 1.25 + plan.phase) * env;
+    return lane + tilt * (u - 0.5) + wave;
+  }
+  function planPillRange(group) {
+    const a = splitT(group.startT);
+    const b = splitT(group.endT - (group.dayPrecision ? 1 : 0));
+    if (view.span > 180) return `${a.y}年${a.m}月 – ${b.y}年${b.m}月`;
+    return `${a.m}月${a.d}日 – ${b.m}月${b.d}日`;
+  }
+  function milestoneDateText(t) {
+    const s = splitT(t);
+    return view.span > 300 ? `${s.y}年${s.m}月${s.d}日` : `${s.m}月${s.d}日`;
+  }
+  function planTime(item) { return item.anchorT ?? item.startT; }
+  function planIntersects(item, left, right) {
+    if (!item || item.unscheduled) return false;
+    if (item.kind === 'point' || item.kind === 'deadline') return item.anchorT >= left && item.anchorT <= right;
+    return item.endT >= left && item.startT <= right;
+  }
+  function isPlanGroup(item) {
+    return item && !item.unscheduled && (item.kind === 'span' || item.kind === 'window');
+  }
+  function isLeafPlan(item) {
+    if (!item.childIds || item.childIds.length === 0) return true;
+    return item.childIds.every(id => planById.get(id)?.unscheduled);
+  }
+  function isDescendantPlan(item, group) {
+    let p = item.parentId;
+    while (p) {
+      if (p === group.id) return true;
+      p = planById.get(p)?.parentId;
+    }
+    return false;
+  }
+
+  function collectMilestones(group, left, right) {
+    const all = [];
+    for (const item of planItems) {
+      if (item.unscheduled || item.id === group.id) continue;
+      if (!(item.kind === 'point' || item.kind === 'deadline' || item.kind === 'span' || item.kind === 'window')) continue;
+      if (!isDescendantPlan(item, group) || !isLeafPlan(item)) continue;
+      const t = planTime(item);
+      if (t < left || t > right) continue;
+      if (t < group.startT - 0.5 || t > group.endT + 0.5) continue;
+      const priority = item.kind === 'deadline' ? 5 : item.kind === 'point' ? 4 : item.kind === 'window' ? 3 : 2;
+      all.push({ item, t, priority });
+    }
+    all.sort((a, b) => a.t - b.t || b.priority - a.priority);
+    const picked = [];
+    let lastT = -Infinity;
+    const minGapT = Math.max(0.08, view.span * 0.035);
+    for (const m of all) {
+      if (m.t - lastT < minGapT) continue;
+      picked.push(m);
+      lastT = m.t;
+      if (picked.length >= (view.span > 180 ? 2 : 4)) break;
+    }
+    return picked;
+  }
+
+  function choosePlanGroups(left, right, span) {
+    const projects = planItems.filter(i =>
+      !i.daily && i.depth === 0 && isPlanGroup(i) && planIntersects(i, left, right)
+    );
+    const candidates = [];
+
+    for (const project of projects) {
+      let focus = project;
+      const pdur = project.endT - project.startT;
+      if (span <= 90 && pdur > span * 1.8) {
+        let best = null, bestScore = -Infinity;
+        for (const p of planItems) {
+          if (p.id === project.id || p.topId !== project.id || p.depth === 0) continue;
+          if (!isPlanGroup(p) || !planIntersects(p, left, right)) continue;
+          const dur = p.endT - p.startT;
+          if (dur > Math.max(span * 2.6, 70)) continue;
+          const ms = collectMilestones(p, left, right);
+          if (ms.length < 2) continue;
+          const score = ms.length * 2 + (p.status === 'in_progress' ? 2 : 0)
+            + p.depth * 1.5 - Math.abs(Math.log2(dur / span)) * 1.1;
+          if (score > bestScore) { bestScore = score; best = p; }
+        }
+        if (best) focus = best;
+      }
+
+      const ms = collectMilestones(focus, left, right);
+      const dur = Math.max(1e-9, focus.endT - focus.startT);
+      if (dur / span * W < 28) continue;
+      const score = ms.length * 2
+        + (project.status === 'in_progress' ? 4 : 0)
+        + (focus.status === 'in_progress' ? 2 : 0)
+        + (focus.depth === 0 ? 1 : 0)
+        - Math.abs(Math.log2(dur / span)) * 1.1;
+      candidates.push({
+        group: focus, project, ms, score,
+        style: planStyleFor(project),
+        phase: planHash(focus.id) * TAU
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const selected = [];
+    const usedProjects = new Set();
+    for (const c of candidates) {
+      if (selected.length >= 4) break;
+      if (usedProjects.has(c.project.id)) continue;
+      if (selected.some(s => isDescendantPlan(c.group, s.project) || isDescendantPlan(s.group, c.project))) continue;
+      selected.push(c);
+      usedProjects.add(c.project.id);
+    }
+
+    const usedLanes = new Set();
+    for (const c of selected) {
+      let lane = c.style.lane;
+      if (usedLanes.has(lane)) {
+        for (let d = 1; d < 4; d++) {
+          const l = (c.style.lane + d) % 4;
+          if (!usedLanes.has(l)) { lane = l; break; }
+        }
+      }
+      usedLanes.add(lane);
+      c.lane = lane;
+    }
+    return selected;
+  }
+
+  function buildScene(band, lay, left, right, ticks) {    const scene = { plans: [], milestones: [], daily: [], ticks, cluster: null, band, lay };
+    for (const item of planItems) {
+      if (!item.daily || item.unscheduled) continue;
+      const t = planTime(item);
+      if (t < left || t > right) continue;
+      scene.daily.push({ item, t, x: xAtT(t), y: dailyYAt(t, band, lay) });
+    }
+    if (!cfg.showPlans) return scene;
+    if (planExtent && planExtent.span > 0 && planExtent.span / view.span * W < 90) {
+      const tMid = (planExtent.min + planExtent.max) / 2;
+      scene.cluster = {
+        x: xAtT(tMid), y: lay.dailyY - 74, count: planStats.scheduled,
+        min: planExtent.min, max: planExtent.max, rect: null
+      };
+      return scene;
+    }
+    const groups = choosePlanGroups(left, right, view.span);
+    for (const g of groups) {
+      const plan = {
+        ...g,
+        x1: xAtT(g.group.startT),
+        x2: xAtT(g.group.endT),
+        milestones: [],
+        pill: null
+      };
+      for (const m of g.ms) {
+        const x = xAtT(m.t);
+        if (x < lay.left - 30 || x > lay.right + 30) continue;
+        plan.milestones.push({
+          item: m.item, t: m.t, x, y: planLineY(m.t, plan, lay), labelRect: null
+        });
+      }
+      scene.plans.push(plan);
+      scene.milestones.push(...plan.milestones);
+    }
+    return scene;
+  }
+
+  function drawSceneGuides(ticks, lay) {
+    if (!cfg.grid) return;
+    ctx.save();
+    ctx.strokeStyle = luminance(cfg.background) < 0.42 ? 'rgba(230,235,242,.10)' : 'rgba(46,55,68,.055)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 7]);
+    ctx.beginPath();
+    for (const tk of ticks) {
+      const x = xAtT(tk.t);
+      if (x < lay.left || x > lay.right) continue;
+      ctx.moveTo(Math.round(x) + 0.5, lay.top + 10);
+      ctx.lineTo(Math.round(x) + 0.5, lay.axisY - 4);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawDailyLine(band, lay) {
+    const left = lay.left, right = lay.right;
+    ctx.save();
+    ctx.beginPath();
+    for (let x = left; x <= right; x += 1.6) {
+      const y = dailyYAt(tAtX(x), band, lay);
+      if (x === left) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = alpha(cfg.color, 0.07);
+    ctx.lineWidth = Math.max(6, cfg.lineWidth * 4.5);
+    ctx.stroke();
+    ctx.strokeStyle = cfg.color;
+    ctx.lineWidth = cfg.lineWidth;
+    ctx.stroke();
+    if (cfg.motion > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.3 * cfg.motion / 100;
+      ctx.strokeStyle = shade(cfg.color, 20);
+      ctx.lineWidth = Math.max(1.3, cfg.lineWidth * 0.9);
+      ctx.setLineDash([90, 980]);
+      ctx.lineDashOffset = -(animT * 45) % 1070;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawDailyDots(scene, lay) {
+    const ink = sceneInk();
+    const todayX = xAtT(nowT);
+    ctx.save();
+    // 每日细点：给日常线一层连续的点状节奏（仅在近尺度绘制，避免远景每帧上千次）
+    if (view.span <= 70) {
+      const firstDay = Math.floor(tAtX(lay.left));
+      const lastDay = Math.ceil(tAtX(lay.right));
+      for (let d = firstDay; d <= lastDay; d++) {
+        const t = d + 0.5;
+        const x = xAtT(t);
+        if (x < lay.left - 2 || x > lay.right + 2) continue;
+        const y = dailyYAt(t, scene.band, lay);
+        ctx.beginPath();
+        ctx.arc(x, y, 1.25, 0, TAU);
+        ctx.fillStyle = alpha(cfg.color, cfg.motion > 0 ? 0.22 + 0.04 * Math.sin(animT * 0.4 + d) : 0.24);
+        ctx.fill();
+      }
+    }
+    // 日期锚点：较大的空心圆
+    if (view.span >= 4) {
+      for (const tk of scene.ticks) {
+        const x = xAtT(tk.t);
+        if (x < lay.left - 4 || x > lay.right + 4) continue;
+        if (Math.abs(x - todayX) < 14) continue;
+        const y = dailyYAt(tk.t, scene.band, lay);
+        ctx.beginPath();
+        ctx.arc(x, y, 6.2, 0, TAU);
+        ctx.fillStyle = cfg.background;
+        ctx.fill();
+        ctx.strokeStyle = alpha(cfg.color, 0.85);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+    // 日常事项：小点
+    for (const d of scene.daily) {
+      const completed = d.item.status === 'completed';
+      const isWindow = d.item.kind === 'window';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, isWindow ? 3.1 : 2.6, 0, TAU);
+      if (isWindow) {
+        ctx.fillStyle = cfg.background;
+        ctx.fill();
+        ctx.strokeStyle = alpha(cfg.color, completed ? 0.45 : 0.8);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = alpha(cfg.color, completed ? 0.4 : 0.78);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawPlanGlyph(id, cx, cy, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.15;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (id === 'P01') {
+      ctx.beginPath();
+      ctx.moveTo(-5, -3.2);
+      ctx.quadraticCurveTo(-2, -4.2, 0, -2.6);
+      ctx.lineTo(0, 4.6);
+      ctx.quadraticCurveTo(-2, 3.2, -5, 4.0);
+      ctx.closePath();
+      ctx.moveTo(5, -3.2);
+      ctx.quadraticCurveTo(2, -4.2, 0, -2.6);
+      ctx.lineTo(0, 4.6);
+      ctx.quadraticCurveTo(2, 3.2, 5, 4.0);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (id === 'P03') {
+      ctx.beginPath();
+      ctx.moveTo(-2.2, -5);
+      ctx.lineTo(-2.2, -1.6);
+      ctx.lineTo(-5, 4.4);
+      ctx.lineTo(5, 4.4);
+      ctx.lineTo(2.2, -1.6);
+      ctx.lineTo(2.2, -5);
+      ctx.moveTo(-3.4, -5);
+      ctx.lineTo(3.4, -5);
+      ctx.moveTo(-3.7, 0.5);
+      ctx.lineTo(3.7, 0.5);
+      ctx.stroke();
+    } else if (id === 'P04') {
+      ctx.beginPath();
+      ctx.moveTo(-3.6, -5);
+      ctx.lineTo(-3.6, 5);
+      ctx.moveTo(-3.6, -4.6);
+      ctx.lineTo(4.4, -4.6);
+      ctx.lineTo(2.4, -1.8);
+      ctx.lineTo(4.4, 1.0);
+      ctx.lineTo(-3.6, 1.0);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-5, -2.6);
+      ctx.lineTo(5, -2.6);
+      ctx.lineTo(5, 2.6);
+      ctx.lineTo(-5, 2.6);
+      ctx.closePath();
+      ctx.moveTo(-6, 4.2);
+      ctx.lineTo(6, 4.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPlanPill(plan, lay) {
+    const style = plan.style;
+    const titleMax = W < 600 ? 6 : 9;
+    const title = truncatePlanTitle(plan.group.title, titleMax);
+    const range = planPillRange(plan.group);
+    ctx.font = '500 12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const tw = ctx.measureText(title).width;
+    ctx.font = '10.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const rw = ctx.measureText(range).width;
+    const padX = 10, icon = 13, gap = 7;
+    const w = Math.min(lay.right - lay.left, padX * 2 + icon + gap + tw + 10 + rw);
+    const h = 30;
+    const startX = xAtT(plan.group.startT);
+    const x = clamp(startX, lay.left, lay.right - w);
+    const lineY = planLineY(plan.group.startT, plan, lay);
+    let y = lineY - h - 9;
+    if (y < lay.top + 6) y = lineY + 12;
+    plan.pill = { x, y, w, h, text: title, range };
+
+    ctx.save();
+    roundRectPath(x, y, w, h, 9);
+    ctx.fillStyle = style.tint;
+    ctx.fill();
+    ctx.strokeStyle = alpha(style.color, 0.28);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const cx = x + padX + icon / 2;
+    const cy = y + h / 2;
+    drawPlanGlyph(plan.project.id, cx, cy, style.text);
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = '500 12px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.fillStyle = style.text;
+    ctx.fillText(title, x + padX + icon + gap, y + h / 2 - 0.5);
+    ctx.font = '10.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.fillStyle = alpha(style.text, 0.62);
+    ctx.fillText(range, x + padX + icon + gap + tw + 10, y + h / 2 + 0.5);
+    ctx.restore();
+  }
+
+  function drawMilestone(plan, m, lay, rects) {
+    const style = plan.style;
+    const ink = sceneInk();
+    const x = m.x, y = m.y;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 6.5, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = cfg.background;
+    ctx.fillRect(-4.2, -4.2, 8.4, 8.4);
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-4.2, -4.2, 8.4, 8.4);
+    ctx.restore();
+
+    const title = truncatePlanTitle(m.item.title, W < 600 ? 8 : 10);
+    const date = milestoneDateText(m.t);
+    ctx.font = '500 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const tw = ctx.measureText(title).width;
+    ctx.font = '10px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const dw = ctx.measureText(date).width;
+    const w = Math.max(tw, dw);
+    const lx = clamp(x, lay.left + w / 2 + 3, lay.right - w / 2 - 3);
+
+    const tryPlace = (below) => {
+      const ty = below ? y + 20 : y - 34;
+      const rect = { l: lx - w / 2 - 4, r: lx + w / 2 + 4, t: ty - 11, b: ty + 25 };
+      if (rect.b > lay.axisY - 6 || rect.t < lay.top + 2) return null;
+      if (rects.some(r => !(rect.r < r.l || rect.l > r.r || rect.b < r.t || rect.t > r.b))) return null;
+      return { ty, rect };
+    };
+    let spot = tryPlace(y + 56 < lay.axisY - 10);
+    if (!spot) spot = tryPlace(false);
+    if (!spot) spot = tryPlace(true);
+    if (!spot) return;
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '500 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.fillStyle = ink;
+    ctx.fillText(title, lx, spot.ty);
+    ctx.font = '10px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.fillStyle = sceneMuted();
+    ctx.fillText(date, lx, spot.ty + 14);
+    ctx.restore();
+
+    m.labelRect = spot.rect;
+    rects.push(spot.rect);
+  }
+
+  function drawPlanScene(scene, lay) {
+    if (!cfg.showPlans) return;
+    if (scene.cluster) {
+      drawClusterScene(scene, lay);
+      return;
+    }
+    const ink = sceneInk();
+    for (const plan of scene.plans) {
+      const style = plan.style;
+      const x1 = Math.max(plan.x1, lay.left);
+      const x2 = Math.min(plan.x2, lay.right);
+      if (x2 < lay.left || x1 > lay.right) continue;
+      ctx.save();
+      ctx.beginPath();
+      for (let x = x1; x <= x2; x += 2.5) {
+        const y = planLineY(tAtX(x), plan, lay);
+        if (x === x1) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = alpha(style.color, 0.08);
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = alpha(style.color, 0.85);
+      ctx.lineWidth = 1.9;
+      if (plan.group.status === 'completed') ctx.globalAlpha = 0.55;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const plan of scene.plans) drawPlanPill(plan, lay);
+    const rects = [];
+    for (const plan of scene.plans) {
+      if (!plan.pill) continue;
+      rects.push({
+        l: plan.pill.x - 2, r: plan.pill.x + plan.pill.w + 2,
+        t: plan.pill.y - 2, b: plan.pill.y + plan.pill.h + 2
+      });
+    }
+    for (const plan of scene.plans) {
+      for (const m of plan.milestones) drawMilestone(plan, m, lay, rects);
+    }
+  }
+
+  function drawClusterScene(scene, lay) {
+    const c = scene.cluster;
+    const ink = sceneInk();
+    const text = `个人计划 · ${c.count} 项`;
+    ctx.save();
+    ctx.font = '500 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const tw = ctx.measureText(text).width;
+    const w = tw + 34, h = 30;
+    const x = clamp(c.x - w / 2, lay.left, lay.right - w);
+    const y = c.y;
+    ctx.strokeStyle = alpha(ink, 0.18);
+    ctx.setLineDash([2, 5]);
+    ctx.beginPath();
+    ctx.moveTo(c.x, lay.dailyY - 6);
+    ctx.lineTo(c.x, y + h);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    roundRectPath(x, y, w, h, 10);
+    ctx.fillStyle = luminance(cfg.background) < 0.42 ? 'rgba(28,32,38,.92)' : '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = luminance(cfg.background) < 0.42 ? 'rgba(255,255,255,.14)' : '#e8eaee';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + 15, y + h / 2, 6, 0, TAU);
+    ctx.fillStyle = alpha(ink, 0.9);
+    ctx.fill();
+    ctx.fillStyle = cfg.background;
+    ctx.font = '8.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(c.count), x + 15, y + h / 2 + 0.5);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = ink;
+    ctx.font = '500 11.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    ctx.fillText(text, x + 26, y + h / 2 + 0.5);
+    c.rect = { l: x, r: x + w, t: y, b: y + h };
+    ctx.restore();
+  }
+
+  function drawTodayScene(scene, lay) {
+    const x = xAtT(nowT);
+    if (x < lay.left - 10 || x > lay.right + 10) return;
+    const y = dailyYAt(nowT, scene.band, lay);
+    const ink = sceneInk();
+    ctx.save();
+    ctx.strokeStyle = luminance(cfg.background) < 0.42 ? 'rgba(230,235,242,.25)' : '#d9dfe8';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    ctx.moveTo(x, y - 34);
+    ctx.lineTo(x, lay.axisY - 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (cfg.motion > 0) {
+      const p = (animT % 3.8) / 3.8;
+      ctx.beginPath();
+      ctx.arc(x, y, 10 + p * 18, 0, TAU);
+      ctx.strokeStyle = alpha(cfg.color, (1 - p) * 0.22 * cfg.motion / 100);
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.strokeStyle = cfg.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, TAU);
+    ctx.fillStyle = cfg.color;
+    ctx.fill();
+
+    const label = '今天';
+    ctx.font = '11px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 20, ph = 22;
+    const px = clamp(x - pw / 2, lay.left, lay.right - pw);
+    const py = y - 40;
+    roundRectPath(px, py, pw, ph, 11);
+    ctx.fillStyle = luminance(cfg.background) < 0.42 ? 'rgba(255,255,255,.12)' : '#eef2f7';
+    ctx.fill();
+    ctx.fillStyle = luminance(cfg.background) < 0.42 ? '#e8ebef' : '#54708e';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, px + pw / 2, py + ph / 2 + 0.5);
+    ctx.restore();
+  }
+
+  function monthTicksForView() {
+    const c = splitT(view.center);
+    const start = daysFromCivil(c.y, c.m, 1);
+    const end = daysFromCivil(c.y, c.m + 1, 1);
+    const step = view.span > 40 ? 7 : 5;
+    const out = [];
+    for (let t = start; t < end; t += step) {
+      const s = splitT(t + 0.5);
+      out.push({ t: t + 0.5, label: `${s.m}月${s.d}日` });
+    }
+    const lastT = end - 1;
+    if (!out.some(x => Math.abs(x.t - (lastT + 0.5)) < 0.6)) {
+      const s = splitT(lastT + 0.5);
+      out.push({ t: lastT + 0.5, label: `${s.m}月${s.d}日` });
+    }
+    return out;
+  }
+
+  function drawAxisScene(ticks, lay) {
+    const ink = sceneInk();
+    ctx.save();
+    ctx.strokeStyle = luminance(cfg.background) < 0.42 ? 'rgba(230,235,242,.16)' : '#e8eaee';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(lay.left, lay.axisY + 0.5);
+    ctx.lineTo(lay.right, lay.axisY + 0.5);
+    ctx.stroke();
+
+    ctx.font = LABEL_FONT;
+    ctx.textBaseline = 'top';
+    let lastRight = -Infinity;
+    for (const tk of ticks) {
+      const x = xAtT(tk.t);
+      if (x < lay.left - 4 || x > lay.right + 4) continue;
+      ctx.strokeStyle = luminance(cfg.background) < 0.42 ? 'rgba(230,235,242,.25)' : '#dfe3e9';
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x) + 0.5, lay.axisY);
+      ctx.lineTo(Math.round(x) + 0.5, lay.axisY + 4);
+      ctx.stroke();
+
+      const tw = ctx.measureText(tk.label).width;
+      let tx = x, align = 'center', l = x - tw / 2, r = x + tw / 2;
+      if (l < lay.left) { tx = lay.left; align = 'left'; l = lay.left; r = lay.left + tw; }
+      else if (r > lay.right) { tx = lay.right; align = 'right'; l = lay.right - tw; r = lay.right; }
+      if (l < lastRight + 10) continue;
+      ctx.textAlign = align;
+      ctx.fillStyle = alpha(ink, 0.52);
+      ctx.fillText(tk.label, tx, lay.axisY + 13);
+      lastRight = r;
+    }
+    ctx.restore();
+  }
+
+  function updateHeader() {
+    if (!els.monthTitle) return;
+    const c = splitT(view.center);
+    els.monthTitle.textContent = `${c.y}年${c.m}月`;
+    document.querySelectorAll('.tabs [data-view]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.view === viewMode);
+    });
+  }
+
+  function draw() {
+    if (!W || !H) return;
+    const t0 = performance.now();
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+
+    const lay = layout();
+    const left = tAtX(0), right = tAtX(W);
+    const band = makeBand(view.span, cfg, PRESETS[presetKey]);
+    let ticks = getTicks(left, right, W, cfg.tickDensity);
+    if (view.span >= 20 && view.span <= 45) ticks = monthTicksForView();
+    lastTicks = ticks;
+    refreshHoverFromView();
+
+    const scene = buildScene(band, lay, left, right, ticks);
+    lastScene = scene;
+
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
+    drawSceneGuides(ticks, lay);
+    drawDailyLine(band, lay);
+    drawPlanScene(scene, lay);
+    drawDailyDots(scene, lay);
+    drawTodayScene(scene, lay);
+    drawHoverScene(band, lay);
+    drawAxisScene(ticks, lay);
+    updateReadout(left, right);
+    updateHeader();
+    updatePlanPanel();
+
+    const ms = performance.now() - t0;
+    perf.frames += 1;
+    perf.total += ms;
+    perf.ema = perf.ema ? perf.ema * 0.92 + ms * 0.08 : ms;
+    perf.max = Math.max(perf.max, ms);
+    perf.samples.push(ms);
+    if (perf.samples.length > 2400) perf.samples.shift();
+  }
+
+  /* =========================================================
+     8. 动画与视图
+     ========================================================= */
+  function settleZoom() {
+    if (!zoom) return;
+    view.span = clampSpan(zoom.targetSpan);
+    view.center = clampCenter(zoom.t - (zoom.x - W / 2) * view.span / W, view.span);
+    zoom = null;
+  }
+
+  function flyTo(center, span, duration = cfg.transition) {
+    zoom = null;
+    span = clampSpan(span);
+    center = clampCenter(center, span);
+    if (duration <= 0) {
+      flight = null;
+      view.center = center;
+      view.span = span;
+      return;
+    }
+    flight = {
+      c0: view.center, s0: view.span,
+      c1: center, s1: span,
+      start: performance.now(), dur: duration
+    };
+  }
+
+  function updateFlight(ts) {
+    if (!flight) return;
+    const u = clamp((ts - flight.start) / flight.dur, 0, 1);
+    const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    view.span = Math.exp(Math.log(flight.s0) + (Math.log(flight.s1) - Math.log(flight.s0)) * e);
+    view.center = clampCenter(flight.c0 + (flight.c1 - flight.c0) * e, view.span);
+    if (u >= 1) {
+      view.span = flight.s1;
+      view.center = flight.c1;
+      flight = null;
+    }
+  }
+
+  function updateZoom(dt) {
+    if (!zoom) return;
+    if (cfg.transition <= 0) {
+      view.span = clampSpan(zoom.targetSpan);
+      view.center = clampCenter(zoom.t - (zoom.x - W / 2) * view.span / W, view.span);
+      zoom = null;
+      return;
+    }
+    const tau = Math.max(0.025, cfg.transition / 1000 * 0.24);
+    const k = 1 - Math.exp(-dt / tau);
+    const next = Math.exp(Math.log(view.span) + (Math.log(zoom.targetSpan) - Math.log(view.span)) * k);
+    view.span = Math.abs(Math.log(next / zoom.targetSpan)) < 0.002 ? zoom.targetSpan : next;
+    view.span = clampSpan(view.span);
+    view.center = clampCenter(zoom.t - (zoom.x - W / 2) * view.span / W, view.span);
+    if (view.span === zoom.targetSpan) zoom = null;
+  }
+
+  /* =========================================================
+     9. 交互
+     ========================================================= */
+  function zoomAt(x, factor) {
+    flight = null;
+    const anchorT = tAtX(x);
+    const target = clampSpan(view.span * factor);
+    if (Math.abs(target - view.span) < 1e-12) return;
+    zoom = { x, t: anchorT, targetSpan: target };
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    if (hoverPlan) {
+      hoverPlan = null;
+      hidePlanTip();
+      canvas.style.cursor = 'grab';
+    }
+    const rect = canvas.getBoundingClientRect();
+    const x = clamp(e.clientX - rect.left, 0, W);
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16;
+    else if (e.deltaMode === 2) dy *= 400;
+    dy = clamp(dy, -600, 600);
+    if (e.ctrlKey) dy *= 1.35;
+    const factor = Math.exp(dy * 0.0055 * cfg.zoomSpeed);
+    zoomAt(x, factor);
+  }
+
+  function onPointerDown(e) {
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
+    settleZoom();
+    flight = null;
+    dragging = true;
+    hover.on = false;
+    dragStart = { x: e.clientX, y: e.clientY, center: view.center, span: view.span, moved: false };
+    canvas.classList.add('dragging');
+    canvas.style.cursor = 'grabbing';
+    canvas.setPointerCapture?.(e.pointerId);
+    hideTip();
+    hidePlanTip();
+  }
+
+  function onPointerMove(e) {
+    // 指针在工具栏或面板上时，不产生时间读数与悬停线。
+    if (!dragging && e.target !== canvas) {
+      hover.on = false;
+      hideTip();
+      hidePlanTip();
+      hoverPlan = null;
+      canvas.style.cursor = 'grab';
+      return;
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+
+    if (dragging && dragStart) {
+      const dx = e.clientX - dragStart.x;
+      if (Math.abs(dx) > 4 || Math.abs(e.clientY - dragStart.y) > 4) {
+        dragStart.moved = true;
+        hoverPlan = null;
+        hidePlanTip();
+      }
+      const span = dragStart.span;
+      view.span = span;
+      view.center = clampCenter(dragStart.center - dx * cfg.dragSensitivity * span / W, span);
+      hover.on = false;
+      hideTip();
+      return;
+    }
+
+    if (x >= 0 && x <= W) {
+      const hit = hitTestScene(x, e.clientY);
+      if (hit) {
+        hoverPlan = hit;
+        hover.on = false;
+        hideTip();
+        showSceneTip(hit, e.clientX, e.clientY);
+        canvas.style.cursor = 'pointer';
+        return;
+      }
+
+      hoverPlan = null;
+      hidePlanTip();
+      canvas.style.cursor = 'grab';
+      hover.on = true;
+      hover.x = x;
+      hover.t = tAtX(x);
+      hover.cx = e.clientX;
+      hover.cy = e.clientY;
+      hover.bucket = Math.floor(hover.t * 1440);
+      updateTip(e.clientX, e.clientY, hover.t);
+    } else {
+      hover.on = false;
+      hoverPlan = null;
+      hideTip();
+      hidePlanTip();
+      canvas.style.cursor = 'grab';
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!dragging) return;
+    dragging = false;
+    canvas.classList.remove('dragging');
+    canvas.style.cursor = 'grab';
+    canvas.releasePointerCapture?.(e.pointerId);
+    const wasClick = dragStart && !dragStart.moved;
+    const item = hoverPlan;
+    dragStart = null;
+    if (wasClick && item) focusSceneTarget(item);
+  }
+
+  function updateTip(cx, cy, t) {
+    const withSeconds = view.span < 0.02;
+    els.tipDate.textContent = formatDateTime(t, false).replace(/ \d\d:\d\d$/, '');
+    els.tipTime.textContent = formatTime(t, withSeconds);
+    const pad = 14;
+    let left = cx + 14;
+    const tw = els.tip.offsetWidth || 150;
+    if (left + tw / 2 + pad > W) left = cx - 14;
+    els.tip.style.left = clamp(left, tw / 2 + pad, W - tw / 2 - pad) + 'px';
+    els.tip.style.top = Math.max(56, cy - 12) + 'px';
+    els.tip.classList.add('on');
+  }
+
+  function refreshHoverFromView() {
+    if (!hover.on) return;
+    hover.t = tAtX(hover.x);
+    const bucket = Math.floor(hover.t * 1440);
+    if (bucket !== hover.bucket) {
+      hover.bucket = bucket;
+      if (hover.cx != null) updateTip(hover.cx, hover.cy, hover.t);
+    }
+  }
+
+  function hideTip() {
+    els.tip.classList.remove('on');
+  }
+
+  function hitTestPlan(px, py) {
+    if (!cfg.showPlans) return null;
+    const cluster = lastPlanRender.cluster;
+    if (cluster) {
+      if (cluster._labelRect && px >= cluster._labelRect.l && px <= cluster._labelRect.r && py >= cluster._labelRect.t && py <= cluster._labelRect.b) {
+        return cluster;
+      }
+      if (Math.hypot(px - cluster.x, py - cluster.y) < 21) return cluster;
+      return null;
+    }
+    const band = lastPlanRender.band;
+    const lay = lastPlanRender.lay;
+    if (!band || !lay) return null;
+
+    let best = null;
+    let bestScore = -Infinity;
+    for (const rec of lastPlanRender.items) {
+      if (rec._alpha < 0.07) continue;
+      let score = -Infinity;
+
+      if (rec._labelRect
+        && px >= rec._labelRect.l - 2 && px <= rec._labelRect.r + 2
+        && py >= rec._labelRect.t - 3 && py <= rec._labelRect.b + 3) {
+        score = 200 + rec.depth;
+      } else if (rec.kind === 'span' || rec.kind === 'window') {
+        const xa = Math.min(rec._x1, rec._x2) - 5;
+        const xb = Math.max(rec._x1, rec._x2) + 5;
+        if (px >= xa && px <= xb) {
+          const yy = planY(tAtX(px), band, lay);
+          const d = Math.abs(py - yy);
+          const tol = rec.depth === 0 ? 18 : rec.depth === 1 ? 14 : 10;
+          if (d <= tol) {
+            score = (rec.dailyShort ? 45 : 0) + rec.depth * 8 + (rec.kind === 'window' ? 2 : 0) - d * 0.05;
+          }
+        }
+      } else {
+        const dx = px - rec._x;
+        const dy = py - (rec._y + (rec.kind === 'deadline' ? -10 : 0));
+        const d = Math.hypot(dx, dy);
+        if (d < 16) {
+          score = (rec.dailyShort ? 45 : 0) + rec.depth * 8 + (rec.kind === 'deadline' ? 10 : 0) + 5 - d * 0.1;
+        }
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = rec;
+      }
+    }
+    return best;
+  }
+
+  function showPlanTip(item, cx, cy) {
+    if (!item) return;
+    const dot = els.ptKind.querySelector('i');
+
+    if (item.cluster) {
+      const y0 = splitT(item.min).y, y1 = splitT(item.max - 1).y;
+      dot.style.background = PLAN_COLORS.unscheduled;
+      els.ptKindText.textContent = '计划聚集';
+      els.ptStatus.textContent = `${item.count} 项`;
+      els.ptTitle.textContent = '个人计划';
+      els.ptDate.textContent = `${y0}年 – ${y1}年 · ${item.count} 个计划项`;
+      els.ptPath.textContent = '缩到更大尺度后，计划折叠成一个可点击的点';
+      els.ptDesc.textContent = '';
+      els.ptHint.textContent = '点击展开到计划范围';
+    } else {
+      dot.style.background = item.color;
+      els.ptKindText.textContent = PLAN_KIND_TEXT[item.kind] + (item.daily ? ' · 日任务' : '');
+      els.ptStatus.textContent = PLAN_STATUS_TEXT[item.status] || '';
+      els.ptTitle.textContent = item.title;
+      els.ptDate.textContent = planRangeText(item);
+      els.ptPath.textContent = item.path.length > 1 ? item.path.slice(0, -1).join(' / ') : '';
+      els.ptDesc.textContent = item.desc || '';
+      els.ptHint.textContent = item.kind === 'span' || item.kind === 'window'
+        ? '点击缩放到这个时间段'
+        : '点击缩放到这个时点';
+    }
+
+    els.planTip.classList.add('on');
+    const tw = els.planTip.offsetWidth;
+    const th = els.planTip.offsetHeight;
+    const left = clamp(cx, tw / 2 + 14, W - tw / 2 - 14);
+    const below = cy - th - 18 < 68;
+    els.planTip.style.left = left + 'px';
+    els.planTip.style.top = (below ? cy + 20 : cy - 14) + 'px';
+    els.planTip.style.transform = below ? 'translate(-50%,0)' : 'translate(-50%,-100%)';
+    hideTip();
+  }
+
+  function hidePlanTip() {
+    els.planTip.classList.remove('on');
+  }
+
+  function focusPlan(item) {
+    if (!item) return;
+    lastPlanFocusAt = performance.now();
+
+    if (item.cluster) {
+      const span = clampSpan(Math.max(365, (item.max - item.min) * 1.15));
+      flyTo((item.min + item.max) / 2, span, cfg.transition);
+      showToast(`已展开 ${item.count} 个计划项`);
+    } else if (item.kind === 'span' || item.kind === 'window') {
+      const duration = Math.max(1 / 1440, item.endT - item.startT);
+      flyTo((item.startT + item.endT) / 2, clampSpan(Math.max(duration * 1.25, 0.08)), cfg.transition);
+      showToast(`已聚焦：${item.title}`);
+    } else {
+      flyTo(item.anchorT, clampSpan(item.dayPrecision ? 3 : 0.25), cfg.transition);
+      showToast(`已聚焦：${item.title}`);
+    }
+
+    hoverPlan = null;
+    hidePlanTip();
+  }
+
+  function hitTestScene(px, py) {
+    const scene = lastScene;
+    if (!scene || !scene.lay) return null;
+    const lay = scene.lay;
+    if (scene.cluster && scene.cluster.rect) {
+      const r = scene.cluster.rect;
+      if (px >= r.l && px <= r.r && py >= r.t && py <= r.b) return { type: 'cluster', cluster: scene.cluster };
+    }
+
+    let best = null, bestScore = -Infinity;
+    const consider = (target, score) => {
+      if (score > bestScore) { bestScore = score; best = target; }
+    };
+
+    for (const plan of scene.plans) {
+      if (!plan.pill) continue;
+      const r = plan.pill;
+      if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+        consider({ type: 'plan', plan }, 120);
+      }
+    }
+    for (const plan of scene.plans) {
+      for (const m of plan.milestones) {
+        const d = Math.hypot(px - m.x, py - m.y);
+        if (d < 14) consider({ type: 'milestone', plan, m, item: m.item }, 105 - d);
+        if (m.labelRect) {
+          const r = m.labelRect;
+          if (px >= r.l && px <= r.r && py >= r.t && py <= r.b) {
+            consider({ type: 'milestone', plan, m, item: m.item }, 155);
+          }
+        }
+      }
+    }
+    for (const d of scene.daily) {
+      const dist = Math.hypot(px - d.x, py - d.y);
+      if (dist < 10) consider({ type: 'daily', daily: d, item: d.item }, 85 - dist);
+    }
+    for (const plan of scene.plans) {
+      if (px < Math.min(plan.x1, plan.x2) - 5 || px > Math.max(plan.x1, plan.x2) + 5) continue;
+      const y = planLineY(tAtX(px), plan, lay);
+      const d = Math.abs(py - y);
+      if (d < 10) consider({ type: 'plan', plan }, 55 - d);
+    }
+    return best;
+  }
+
+  function showSceneTip(target, cx, cy) {
+    if (!target) return;
+    const dot = els.ptKind.querySelector('i');
+    let color = cfg.color;
+    let kind = '';
+    let status = '';
+    let title = '';
+    let date = '';
+    let path = '';
+    let desc = '';
+    let hint = '';
+
+    if (target.type === 'plan') {
+      const p = target.plan, g = p.group;
+      color = p.style.color;
+      kind = '计划';
+      status = PLAN_STATUS_TEXT[g.status] || '';
+      title = g.title;
+      date = `${formatDateFull(g.startT)} – ${formatDateFull(g.endT - (g.dayPrecision ? 1 : 0))}`;
+      path = `${p.milestones.length} 个里程碑` + (p.project.id !== g.id ? ` · ${p.project.title}` : '');
+      desc = g.desc || '';
+      hint = '点击缩放到该计划';
+    } else if (target.type === 'milestone') {
+      const item = target.item;
+      color = target.plan.style.color;
+      kind = PLAN_KIND_TEXT[item.kind] || '节点';
+      status = PLAN_STATUS_TEXT[item.status] || '';
+      title = item.title;
+      date = planRangeText(item);
+      path = target.plan.group.title;
+      desc = item.desc || '';
+      hint = '点击聚焦到该节点';
+    } else if (target.type === 'daily') {
+      const item = target.item;
+      color = cfg.color;
+      kind = '日常事项';
+      status = PLAN_STATUS_TEXT[item.status] || '';
+      title = item.title;
+      date = planRangeText(item);
+      path = '日任务';
+      desc = item.desc || '';
+      hint = '点击聚焦到该事项';
+    } else if (target.type === 'cluster') {
+      const c = target.cluster;
+      color = '#8a94a6';
+      kind = '计划聚集';
+      status = `${c.count} 项`;
+      title = '个人计划';
+      date = `${splitT(c.min).y}年 – ${splitT(c.max - 1).y}年`;
+      path = '缩小到这个尺度后，计划折叠成一个点';
+      hint = '点击展开到计划范围';
+    } else {
+      return;
+    }
+
+    dot.style.background = color;
+    els.ptKindText.textContent = kind;
+    els.ptStatus.textContent = status;
+    els.ptTitle.textContent = title;
+    els.ptDate.textContent = date;
+    els.ptPath.textContent = path;
+    els.ptDesc.textContent = desc;
+    els.ptHint.textContent = hint;
+
+    els.planTip.classList.add('on');
+    const tw = els.planTip.offsetWidth;
+    const th = els.planTip.offsetHeight;
+    const left = clamp(cx, tw / 2 + 14, W - tw / 2 - 14);
+    const below = cy - th - 18 < 68;
+    els.planTip.style.left = left + 'px';
+    els.planTip.style.top = (below ? cy + 20 : cy - 14) + 'px';
+    els.planTip.style.transform = below ? 'translate(-50%,0)' : 'translate(-50%,-100%)';
+    hideTip();
+  }
+
+  function focusSceneTarget(target) {
+    if (!target) return;
+    lastPlanFocusAt = performance.now();
+
+    if (target.type === 'plan') {
+      const g = target.plan.group;
+      const duration = Math.max(1, g.endT - g.startT);
+      flyTo((g.startT + g.endT) / 2, clampSpan(duration * 1.15), cfg.transition);
+      showToast(`已聚焦：${g.title}`);
+    } else if (target.type === 'milestone') {
+      const item = target.item;
+      if (item.kind === 'span' || item.kind === 'window') {
+        const duration = Math.max(0.04, item.endT - item.startT);
+        flyTo((item.startT + item.endT) / 2, clampSpan(Math.max(duration * 1.4, 0.25)), cfg.transition);
+      } else {
+        flyTo(item.anchorT, clampSpan(item.dayPrecision ? 3 : 0.25), cfg.transition);
+      }
+      showToast(`已聚焦：${item.title}`);
+    } else if (target.type === 'daily') {
+      const item = target.item;
+      const t = planTime(item);
+      if (item.kind === 'span' || item.kind === 'window') {
+        const duration = Math.max(0.04, item.endT - item.startT);
+        flyTo((item.startT + item.endT) / 2, clampSpan(Math.max(duration * 1.5, 0.25)), cfg.transition);
+      } else {
+        flyTo(t, clampSpan(item.dayPrecision ? 1.5 : 0.25), cfg.transition);
+      }
+      showToast(`已聚焦：${item.title}`);
+    } else if (target.type === 'cluster') {
+      const c = target.cluster;
+      const extent = Math.max(365, (c.max - c.min) * 1.15);
+      flyTo((c.min + c.max) / 2, clampSpan(extent), cfg.transition);
+      showToast(`已展开 ${c.count} 个计划项`);
+    }
+
+    hoverPlan = null;
+    hidePlanTip();
+  }
+
+  function drawHoverScene(band, lay) {
+    if (hoverPlan) {
+      const target = hoverPlan;
+      ctx.save();
+      ctx.strokeStyle = alpha('#3a3d42', 0.35);
+      ctx.lineWidth = 1.2;
+      if (target.type === 'milestone') {
+        ctx.beginPath();
+        ctx.arc(target.m.x, target.m.y, 10, 0, TAU);
+        ctx.stroke();
+      } else if (target.type === 'daily') {
+        ctx.beginPath();
+        ctx.arc(target.daily.x, target.daily.y, 9, 0, TAU);
+        ctx.stroke();
+      } else if (target.type === 'plan' && target.plan.pill) {
+        const p = target.plan.pill;
+        roundRectPath(p.x - 2, p.y - 2, p.w + 4, p.h + 4, 10);
+        ctx.strokeStyle = alpha(target.plan.style.color, 0.5);
+        ctx.stroke();
+      } else if (target.type === 'cluster' && target.cluster.rect) {
+        const r = target.cluster.rect;
+        roundRectPath(r.l - 2, r.t - 2, r.r - r.l + 4, r.b - r.t + 4, 11);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+    if (!hover.on || dragging) return;
+    const x = hover.x;
+    if (x < lay.left || x > lay.right) return;
+    const ink = sceneInk();
+    ctx.save();
+    ctx.strokeStyle = alpha(ink, 0.12);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 5]);
+    ctx.beginPath();
+    ctx.moveTo(x, lay.top + 10);
+    ctx.lineTo(x, lay.axisY - 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const y = dailyYAt(hover.t, band, lay);
+    ctx.beginPath();
+    ctx.arc(x, y, 4.2, 0, TAU);
+    ctx.fillStyle = cfg.background;
+    ctx.fill();
+    ctx.strokeStyle = alpha(cfg.color, 0.8);
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderPlanPanel() {
+    if (!els.planNote) return;
+    if (!FIXTURE) {
+      els.planNote.textContent = '未加载计划数据（计划测试数据.js）。';
+      els.unscheduledBox.style.display = 'none';
+      return;
+    }
+    els.planNote.textContent = `模拟数据 · ${planStats.projects} 个项目 · ${planStats.all} 个节点（含 ${planStats.daily} 个日任务）· ${planStats.unscheduled} 项未安排。日期型区间含结束日。`;
+    els.unscheduledCount.textContent = String(planStats.unscheduled);
+    els.unscheduledList.textContent = '';
+    for (const item of planItems) {
+      if (!item.unscheduled) continue;
+      const chip = document.createElement('span');
+      chip.className = 'u-chip';
+      chip.textContent = item.title;
+      chip.title = `${item.path.join(' / ')} · 未安排`;
+      chip.addEventListener('click', () => showToast('未安排项不进入日期坐标'));
+      els.unscheduledList.appendChild(chip);
+    }
+    if (!planStats.unscheduled) els.unscheduledBox.style.display = 'none';
+  }
+
+  function updatePlanPanel() {
+    if (!els.planLevelOut) return;
+    const level = lastScene.cluster
+      ? `计划聚集 · ${lastScene.cluster.count} 项`
+      : `${lastScene.plans.length} 条计划 · ${lastScene.milestones.length} 个里程碑`;
+    const scaleKey = scaleKeyForSpan(view.span);
+    const sig = level + '|' + scaleKey;
+    if (sig === planLevelCache) return;
+    planLevelCache = sig;
+    els.planLevelOut.textContent = level;
+    document.querySelectorAll('[data-scale]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.scale === scaleKey);
+    });
+  }
+
+  function onDblClick(e) {
+    e.preventDefault();
+    if (performance.now() - lastPlanFocusAt < 600) return;
+    flyTo(nowT, view.span, cfg.transition);
+  }
+
+  function onKeyDown(e) {
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.key === '=' || e.key === '+') {
+      zoomAt(W / 2, 1 / 1.7);
+      e.preventDefault();
+    } else if (e.key === '-' || e.key === '_') {
+      zoomAt(W / 2, 1.7);
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft') {
+      flyTo(view.center - view.span * 0.12, view.span, 120);
+      e.preventDefault();
+    } else if (e.key === 'ArrowRight') {
+      flyTo(view.center + view.span * 0.12, view.span, 120);
+      e.preventDefault();
+    } else if (e.key === 'Home' || e.key === 't' || e.key === 'T') {
+      flyTo(nowT, view.span);
+      e.preventDefault();
+    } else if (e.key === 'p' || e.key === 'P') {
+      setPanel(!panelOpen);
+    }
+  }
+
+  /* =========================================================
+     10. 导航
+     ========================================================= */
+  function jumpTo(kind) {
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+    const today = Math.floor(nowT);
+    const c = splitT(today);
+    const yearStart = daysFromCivil(c.y, 1, 1);
+    const nextYear = daysFromCivil(c.y + 1, 1, 1);
+    const monthStart = daysFromCivil(c.y, c.m, 1);
+    const nextMonth = daysFromCivil(c.y, c.m + 1, 1);
+    const dur = cfg.transition;
+
+    switch (kind) {
+      case 'today':
+        viewMode = 'day';
+        flyTo(today + 0.5, 1.08, dur);
+        break;
+      case 'month':
+        viewMode = 'month';
+        flyTo((monthStart + nextMonth) / 2, (nextMonth - monthStart) * 1.08, dur);
+        break;
+      case 'year':
+        viewMode = 'overall';
+        flyTo((yearStart + nextYear) / 2, (nextYear - yearStart) * 1.03, dur);
+        break;
+      case 'century':
+        viewMode = 'overall';
+        flyTo(nowT, 100 * 365.2425, dur);
+        break;
+      case 'civilization':
+        viewMode = 'overall';
+        flyTo(nowT - 3000 * 365.2425, 6000 * 365.2425, dur);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function parseDateInput(raw) {
+    let s = String(raw || '').trim().replace(/\s+/g, '');
+    if (!s) return null;
+    let bc = false;
+    const prefix = s.match(/^(公元前|前|BC|bc|B\.C\.)/);
+    if (prefix) {
+      bc = true;
+      s = s.slice(prefix[0].length);
+    }
+    const m = s.match(/^(-?\d{1,6})(?:[-/.年](\d{1,2}))?(?:[-/.月](\d{1,2}))?\s*(?:日|月|年)?$/);
+    if (!m) return null;
+
+    let y = parseInt(m[1], 10);
+    const month = m[2] ? parseInt(m[2], 10) : 1;
+    const day = m[3] ? parseInt(m[3], 10) : 1;
+
+    if (!Number.isFinite(y)) return null;
+    if (y < 0 || bc) {
+      const bcYear = Math.abs(y);
+      if (bcYear === 0) return null;
+      y = 1 - bcYear;
+    }
+    if (y < MIN_YEAR || y > MAX_YEAR) return null;
+    if (month < 1 || month > 12) return null;
+    if (day < 1 || day > daysInMonth(y, month)) return null;
+
+    return { t: daysFromCivil(y, month, day), y, month, day };
+  }
+
+  function doDateFind() {
+    const parsed = parseDateInput(els.dateInput.value);
+    if (!parsed) {
+      els.dateInput.classList.add('invalid');
+      showToast('无法识别这个日期。试试 2026-03-14、1990-05、前5000-03-01。');
+      return;
+    }
+    els.dateInput.classList.remove('invalid');
+    const targetSpan = Math.min(view.span, 366);
+    // 日期定位落在当地正午，保证日尺度和小时尺度都能把这一天放进视野。
+    flyTo(parsed.t + 0.5, targetSpan, cfg.transition);
+    showToast(`已定位到 ${formatDateFull(parsed.t)}`);
+  }
+
+  /* =========================================================
+     11. UI
+     ========================================================= */
+  const els = {};
+
+  function cacheEls() {
+    const ids = [
+      'timeline', 'dateInput', 'dateGo', 'nowBtn', 'panelToggle', 'panel', 'panelClose',
+      'rangeStart', 'rangeEnd', 'spanText', 'pixelText', 'modeText', 'tzNote',
+      'amp', 'ampOut', 'freq', 'freqOut', 'smooth', 'smoothOut',
+      'width', 'widthOut', 'color', 'colorOut', 'colorSwatches',
+      'bg', 'bgOut', 'bgSwatches', 'grid',
+      'zoomSpeed', 'zoomOut', 'dragSens', 'dragOut', 'density', 'densityOut',
+      'transition', 'transitionOut', 'resetBtn', 'exportBtn', 'tip', 'tipDate', 'tipTime',
+      'toast', 'presetNote',
+      'monthTitle', 'prevMonth', 'nextMonth', 'zoomInBtn', 'zoomOutBtn',
+      'showPlans', 'motion', 'motionOut', 'planLevelOut', 'planNote',
+      'unscheduledBox', 'unscheduledCount', 'unscheduledList',
+      'planTip', 'ptKind', 'ptKindText', 'ptStatus', 'ptTitle', 'ptDate', 'ptPath', 'ptDesc', 'ptHint'
+    ];
+    for (const id of ids) els[id] = document.getElementById(id);
+  }
+
+  function syncControls() {
+    els.amp.value = cfg.amplitude;
+    els.ampOut.textContent = `${cfg.amplitude.toFixed(1)}% 画面高度`;
+    els.freq.value = cfg.frequency;
+    els.freqOut.textContent = `${cfg.frequency.toFixed(2)}×`;
+    els.smooth.value = cfg.smoothness;
+    els.smoothOut.textContent = String(cfg.smoothness);
+    els.width.value = cfg.lineWidth;
+    els.widthOut.textContent = `${cfg.lineWidth.toFixed(1)} px`;
+    els.color.value = cfg.color;
+    els.colorOut.textContent = cfg.color.toUpperCase();
+    els.bg.value = cfg.background;
+    els.bgOut.textContent = cfg.background.toUpperCase();
+    els.grid.checked = cfg.grid;
+    els.zoomSpeed.value = cfg.zoomSpeed;
+    els.zoomOut.textContent = `${cfg.zoomSpeed.toFixed(2)}×`;
+    els.dragSens.value = cfg.dragSensitivity;
+    els.dragOut.textContent = `${cfg.dragSensitivity.toFixed(2)}×`;
+    els.density.value = cfg.tickDensity;
+    els.densityOut.textContent = `${cfg.tickDensity.toFixed(2)}×`;
+    els.transition.value = cfg.transition;
+    els.transitionOut.textContent = `${cfg.transition} ms`;
+    els.showPlans.checked = cfg.showPlans;
+    els.motion.value = cfg.motion;
+    els.motionOut.textContent = String(cfg.motion);
+    updateSwatchSelection();
+    updatePresetUI();
+  }
+
+  function buildSwatches() {
+    COLOR_SWATCHES.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = c;
+      b.dataset.color = c;
+      b.title = c;
+      b.setAttribute('aria-label', `主线颜色 ${c}`);
+      b.addEventListener('click', () => {
+        cfg.color = c;
+        els.color.value = c;
+        els.colorOut.textContent = c.toUpperCase();
+        updateSwatchSelection();
+        draw();
+      });
+      els.colorSwatches.appendChild(b);
+    });
+    BG_SWATCHES.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = c;
+      b.dataset.bg = c;
+      b.title = c;
+      b.setAttribute('aria-label', `背景颜色 ${c}`);
+      b.addEventListener('click', () => {
+        cfg.background = c;
+        els.bg.value = c;
+        els.bgOut.textContent = c.toUpperCase();
+        applyTheme();
+        updateSwatchSelection();
+        draw();
+      });
+      els.bgSwatches.appendChild(b);
+    });
+  }
+
+  function updateSwatchSelection() {
+    els.colorSwatches.querySelectorAll('.swatch').forEach(b => {
+      b.classList.toggle('active', b.dataset.color.toLowerCase() === cfg.color.toLowerCase());
+    });
+    els.bgSwatches.querySelectorAll('.swatch').forEach(b => {
+      b.classList.toggle('active', b.dataset.bg.toLowerCase() === cfg.background.toLowerCase());
+    });
+  }
+
+  function updatePresetUI() {
+    document.querySelectorAll('.preset').forEach(b => {
+      const on = b.dataset.preset === presetKey;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const p = PRESETS[presetKey];
+    if (p && els.presetNote) els.presetNote.textContent = `${p.name} · ${p.desc}`;
+  }
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    presetKey = key;
+    cfg.amplitude = p.amp;
+    cfg.frequency = p.freq;
+    cfg.smoothness = p.smooth;
+    syncControls();
+    draw();
+  }
+
+  function setPanel(open) {
+    panelOpen = open;
+    document.body.classList.toggle('panel-open', open);
+    els.panelToggle.setAttribute('aria-expanded', String(open));
+    updatePanelScrollState();
+  }
+
+  function updatePanelScrollState() {
+    const sc = document.querySelector('.panel-scroll');
+    const panel = document.getElementById('panel');
+    if (!sc || !panel) return;
+    panel.classList.toggle('can-scroll', sc.scrollHeight > sc.clientHeight + 2);
+    panel.classList.toggle('at-bottom', sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2);
+  }
+
+  function showToast(msg, ms = 2400) {
+    els.toast.textContent = msg;
+    els.toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('on'), ms);
+  }
+
+  function syncThemeAndDraw() {
+    applyTheme();
+    draw();
+  }
+
+  function setMonthView(y, m, duration = cfg.transition) {
+    const start = daysFromCivil(y, m, 1);
+    const end = daysFromCivil(y, m + 1, 1);
+    flyTo((start + end) / 2, (end - start) * 1.08, duration);
+  }
+
+  function shiftMonth(delta) {
+    const c = splitT(view.center);
+    let idx = c.y * 12 + (c.m - 1) + delta;
+    const y = Math.floor(idx / 12);
+    const m = ((idx % 12) + 12) % 12 + 1;
+    viewMode = 'month';
+    setMonthView(y, m);
+  }
+
+  function goToday() {
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+    const c = splitT(nowT);
+    if (view.span >= 10) { viewMode = 'month'; setMonthView(c.y, c.m); }
+    else flyTo(nowT, view.span, cfg.transition);
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode;
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+    const c = splitT(nowT);
+    if (mode === 'day') flyTo(nowT, 1.08, cfg.transition);
+    else if (mode === 'week') flyTo(nowT, 7.14, cfg.transition);
+    else if (mode === 'month') setMonthView(c.y, c.m);
+    else if (mode === 'overall') flyTo(nowT, 365.2425, cfg.transition);
+  }
+
+  function bindControls() {
+    const bindRange = (id, outId, key, fmt, after) => {
+      els[id].addEventListener('input', () => {
+        const v = parseFloat(els[id].value);
+        cfg[key] = v;
+        els[outId].textContent = fmt(v);
+        if (after) after();
+        draw();
+      });
+    };
+
+    bindRange('amp', 'ampOut', 'amplitude', v => `${v.toFixed(1)}% 画面高度`);
+    bindRange('freq', 'freqOut', 'frequency', v => `${v.toFixed(2)}×`);
+    bindRange('smooth', 'smoothOut', 'smoothness', v => String(v));
+    bindRange('width', 'widthOut', 'lineWidth', v => `${v.toFixed(1)} px`);
+    bindRange('zoomSpeed', 'zoomOut', 'zoomSpeed', v => `${v.toFixed(2)}×`);
+    bindRange('dragSens', 'dragOut', 'dragSensitivity', v => `${v.toFixed(2)}×`);
+    bindRange('density', 'densityOut', 'tickDensity', v => `${v.toFixed(2)}×`);
+    bindRange('transition', 'transitionOut', 'transition', v => `${v} ms`);
+
+    els.color.addEventListener('input', () => {
+      cfg.color = els.color.value;
+      els.colorOut.textContent = cfg.color.toUpperCase();
+      updateSwatchSelection();
+      draw();
+    });
+    els.bg.addEventListener('input', () => {
+      cfg.background = els.bg.value;
+      els.bgOut.textContent = cfg.background.toUpperCase();
+      applyTheme();
+      updateSwatchSelection();
+      draw();
+    });
+    els.grid.addEventListener('change', () => {
+      cfg.grid = els.grid.checked;
+      draw();
+    });
+
+    els.showPlans.addEventListener('change', () => {
+      cfg.showPlans = els.showPlans.checked;
+      if (!cfg.showPlans) {
+        hoverPlan = null;
+        hidePlanTip();
+      }
+      draw();
+    });
+    els.motion.addEventListener('input', () => {
+      cfg.motion = parseFloat(els.motion.value);
+      els.motionOut.textContent = String(cfg.motion);
+      draw();
+    });
+
+    document.querySelectorAll('[data-scale]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+        const c = splitT(nowT);
+        const key = btn.dataset.scale;
+        viewMode = key === 'day' || key === 'hour' ? 'day' : key === 'week' ? 'week' : key === 'month' ? 'month' : 'overall';
+        if (key === 'month') setMonthView(c.y, c.m);
+        else flyTo(nowT, SCALE_SPANS[key], cfg.transition);
+      });
+    });
+
+    document.querySelectorAll('.preset').forEach(b => {
+      b.addEventListener('click', () => applyPreset(b.dataset.preset));
+    });
+
+    els.panelToggle.addEventListener('click', () => setPanel(true));
+    els.panelClose.addEventListener('click', () => setPanel(false));
+
+    document.querySelectorAll('.tabs [data-view]').forEach(btn => {
+      btn.addEventListener('click', () => setViewMode(btn.dataset.view));
+    });
+    els.prevMonth.addEventListener('click', () => shiftMonth(-1));
+    els.nextMonth.addEventListener('click', () => shiftMonth(1));
+    els.zoomOutBtn.addEventListener('click', () => zoomAt(W / 2, 1 / 1.55));
+    els.zoomInBtn.addEventListener('click', () => zoomAt(W / 2, 1.55));
+
+    els.dateGo.addEventListener('click', doDateFind);
+    els.dateInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') doDateFind();
+    });
+    els.dateInput.addEventListener('input', () => els.dateInput.classList.remove('invalid'));
+
+    document.querySelectorAll('[data-jump]').forEach(b => {
+      b.addEventListener('click', () => jumpTo(b.dataset.jump));
+    });
+    els.nowBtn.addEventListener('click', goToday);
+
+    els.resetBtn.addEventListener('click', () => {
+      cfg = { ...DEFAULTS };
+      presetKey = 'calm';
+      syncControls();
+      applyTheme();
+      draw();
+      showToast('参数已恢复默认（视域保持不变）');
+    });
+
+    els.exportBtn.addEventListener('click', exportConfig);
+
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('pointerleave', () => {
+      if (!dragging) {
+        hover.on = false;
+        hideTip();
+      }
+    });
+    canvas.addEventListener('dblclick', onDblClick);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', () => {
+      resize();
+      readoutCache = '';
+      updatePanelScrollState();
+    });
+    document.addEventListener('contextmenu', e => {
+      if (e.target === canvas) e.preventDefault();
+    });
+  }
+
+  function exportConfig() {
+    const data = {
+      lab: 'Lab02-计划时间线',
+      exportedAt: new Date().toISOString(),
+      calendar: {
+        system: 'proleptic-gregorian',
+        yearNumbering: 'astronomical',
+        note: '0 = 公元前 1 年',
+        timezoneOffsetMinutes: TZ_MIN
+      },
+      preset: presetKey,
+      parameters: { ...cfg },
+      view: {
+        center: formatDateTime(view.center, true),
+        centerDays: view.center,
+        spanDays: view.span
+      }
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'lab02-plan-timeline-config.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('已导出当前参数配置');
+  }
+
+  /* =========================================================
+     12. 主循环
+     ========================================================= */
+  let lastTs = performance.now();
+
+  function loop(ts) {
+    const dt = Math.min(0.06, Math.max(0.001, (ts - lastTs) / 1000));
+    lastTs = ts;
+    animT += dt;
+    updateFlight(ts);
+    updateZoom(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  /* =========================================================
+     13. 调试接口（仅用于本实验的自动化验证，不参与界面功能）
+     ========================================================= */
+  function exposeDebugApi() {
+    window.__lab02 = {
+      getView() {
+        return {
+          center: view.center,
+          span: view.span,
+          left: view.center - view.span / 2,
+          right: view.center + view.span / 2
+        };
+      },
+      setView(center, span) {
+        flight = null;
+        zoom = null;
+        view.span = clampSpan(span);
+        view.center = clampCenter(center, view.span);
+        draw();
+      },
+      timeAtX(x) { return tAtX(x); },
+      xAtTime(t) { return xAtT(t); },
+      getConfig() { return { ...cfg, preset: presetKey }; },
+      setConfig(patch) {
+        Object.assign(cfg, patch || {});
+        if (patch && patch.preset && PRESETS[patch.preset]) presetKey = patch.preset;
+        syncControls();
+        applyTheme();
+        draw();
+      },
+      getTicks() {
+        return lastTicks.map(tk => ({ t: tk.t, label: tk.label, x: xAtT(tk.t), kind: tk.kind }));
+      },
+      now() { return nowT; },
+      calendar() {
+        return { timezoneOffsetMinutes: TZ_MIN, minYear: MIN_YEAR, maxYear: MAX_YEAR };
+      },
+      formatT(t) { return formatDateTime(t, true); },
+      getPerf() {
+        const arr = perf.samples.slice().sort((a, b) => a - b);
+        const at = q => (arr.length ? arr[Math.min(arr.length - 1, Math.floor((arr.length - 1) * q))] : 0);
+        return {
+          ema: perf.ema, max: perf.max, p95: at(0.95), p99: at(0.99),
+          frames: perf.frames, total: perf.total
+        };
+      },
+      resetPerf() {
+        perf.ema = 0;
+        perf.max = 0;
+        perf.frames = 0;
+        perf.total = 0;
+        perf.samples = [];
+      },
+      panel(open) { setPanel(open); },
+      settle() { settleZoom(); if (flight) { view.center = flight.c1; view.span = flight.s1; flight = null; } },
+      getPlanStats() {
+        return { ...planStats, extent: planExtent ? { ...planExtent } : null };
+      },
+      getPlanItems() {
+        return planItems.map(item => ({
+          id: item.id, title: item.title, kind: item.kind, status: item.status,
+          depth: item.depth, daily: item.daily, dailyShort: item.dailyShort, unscheduled: item.unscheduled,
+          startT: item.startT, endT: item.endT, anchorT: item.anchorT,
+          dayPrecision: item.dayPrecision, path: item.path
+        }));
+      },
+      getVisiblePlans() {
+        return lastScene.plans.map(plan => ({
+          id: plan.group.id, title: plan.group.title, kind: plan.group.kind,
+          status: plan.group.status, depth: plan.group.depth, lane: plan.lane,
+          milestones: plan.milestones.length,
+          hasLabel: Boolean(plan.pill),
+          pill: plan.pill ? { ...plan.pill } : null,
+          milestoneIds: plan.milestones.map(m => m.item.id)
+        }));
+      },
+      getCluster() {
+        const c = lastScene.cluster;
+        return c ? { x: c.x, y: c.y, count: c.count, min: c.min, max: c.max } : null;
+      },
+      getPlanAt(x, y) {
+        const hit = hitTestScene(x, y);
+        if (!hit) return null;
+        if (hit.type === 'cluster') return { id: '__cluster__', title: '个人计划聚集', cluster: true, type: 'cluster' };
+        if (hit.type === 'plan') return { id: hit.plan.group.id, title: hit.plan.group.title, cluster: false, type: 'plan' };
+        const item = hit.item;
+        return { id: item.id, title: item.title, cluster: false, type: hit.type };
+      },
+      focusPlanById(id) {
+        const inPlan = lastScene.plans.find(p => p.group.id === id);
+        if (inPlan) { focusSceneTarget({ type: 'plan', plan: inPlan }); return true; }
+        const inMs = lastScene.milestones.find(m => m.item.id === id);
+        if (inMs) {
+          const p = lastScene.plans.find(pp => pp.milestones.includes(inMs));
+          focusSceneTarget({ type: 'milestone', plan: p, m: inMs, item: inMs.item });
+          return true;
+        }
+        const inDaily = lastScene.daily.find(d => d.item.id === id);
+        if (inDaily) { focusSceneTarget({ type: 'daily', daily: inDaily, item: inDaily.item }); return true; }
+        const item = planItems.find(i => i.id === id);
+        if (!item) return false;
+        if (item.kind === 'span' || item.kind === 'window') {
+          flyTo((item.startT + item.endT) / 2, clampSpan(Math.max((item.endT - item.startT) * 1.15, 0.5)), cfg.transition);
+        } else {
+          flyTo(item.anchorT, clampSpan(item.dayPrecision ? 3 : 0.25), cfg.transition);
+        }
+        return true;
+      },
+      getPlanLevel() {
+        return lastScene.cluster
+          ? `计划聚集 · ${lastScene.cluster.count} 项`
+          : `${lastScene.plans.length} 条计划 · ${lastScene.milestones.length} 个里程碑`;
+      },
+      getScene() {
+        return {
+          plans: lastScene.plans.map(p => ({
+            id: p.group.id, title: p.group.title, lane: p.lane,
+            x1: p.x1, x2: p.x2, pill: p.pill ? { ...p.pill } : null,
+            milestones: p.milestones.map(m => ({ id: m.item.id, title: m.item.title, t: m.t, x: m.x, y: m.y, labelRect: m.labelRect ? { ...m.labelRect } : null }))
+          })),
+          daily: lastScene.daily.length,
+          milestones: lastScene.milestones.length,
+          cluster: lastScene.cluster ? { count: lastScene.cluster.count } : null,
+          level: lastScene.cluster ? 'cluster' : `${lastScene.plans.length} plans / ${lastScene.milestones.length} milestones`
+        };
+      },
+      getMotion() { return cfg.motion; },
+      setMotion(v) {
+        cfg.motion = clamp(Number(v) || 0, 0, 100);
+        syncControls();
+        draw();
+      },
+      setPlans(on) {
+        cfg.showPlans = Boolean(on);
+        syncControls();
+        draw();
+      }
+    };
+  }
+
+  /* =========================================================
+     14. 启动
+     ========================================================= */
+  function init() {
+    cacheEls();
+    buildSwatches();
+    buildPlanData(FIXTURE);
+    renderPlanPanel();
+    resize();
+    applyTheme();
+
+    nowT = Date.now() / MS_PER_DAY + TZ_DAYS;
+    const c = splitT(nowT);
+    const monthStart = daysFromCivil(c.y, c.m, 1);
+    const monthEnd = daysFromCivil(c.y, c.m + 1, 1);
+    view.center = (monthStart + monthEnd) / 2;
+    view.span = (monthEnd - monthStart) * 1.08;
+
+    const tz = TZ_MIN;
+    const sign = tz >= 0 ? '+' : '-';
+    const abs = Math.abs(tz);
+    els.tzNote.textContent = `本地固定偏移 UTC${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+    els.modeText.textContent = '连续缩放';
+
+    syncControls();
+    bindControls();
+    exposeDebugApi();
+    readoutCache = '';
+
+    const panelScroll = document.querySelector('.panel-scroll');
+    if (panelScroll) panelScroll.addEventListener('scroll', updatePanelScrollState, { passive: true });
+    updatePanelScrollState();
+    setTimeout(updatePanelScrollState, 400);
+    requestAnimationFrame(loop);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
