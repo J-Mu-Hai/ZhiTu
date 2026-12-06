@@ -7,7 +7,11 @@ test('timeline derives bars from the same plan and supports scale changes', asyn
   await page.getByLabel('邮箱或手机号').fill(`timeline-${Date.now()}@example.com`);
   await page.getByLabel('密码', { exact: true }).fill('PlanTime88!');
   await page.getByRole('button', { name: '创建账户' }).click();
-  await page.getByRole('button', { name: '每日', exact: true }).click();
+  await page.getByRole('link', { name: '成长空间', exact: true }).click();
+  await page.getByRole('button', { name: '新建空间' }).click();
+  await page.getByLabel('空间名称').fill('季度研究');
+  await page.getByRole('button', { name: '创建并打开' }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
 
   await page.getByRole('button', { name: '新建计划' }).click();
   await page.getByLabel('计划标题').fill('季度目标');
@@ -16,7 +20,7 @@ test('timeline derives bars from the same plan and supports scale changes', asyn
   await page.getByRole('button', { name: '保存计划' }).click();
   await expect(page.getByText('计划已创建')).toBeVisible();
 
-  await page.getByRole('button', { name: '总体时间线' }).click();
+  await page.getByRole('button', { name: '时间线', exact: true }).click();
   const timeline = page.getByRole('list', { name: '计划时间线' });
   await expect(timeline.getByText('季度目标')).toBeVisible();
   await expect(timeline.getByLabel('季度目标 时间条')).toBeVisible();

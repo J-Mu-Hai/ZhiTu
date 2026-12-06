@@ -24,6 +24,7 @@ class PersonalPlan(UuidPk, TimestampMixin, Base):
     parent_plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("plans.id"), index=True)
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(Text)
+    creation_source: Mapped[str | None] = mapped_column(String(16))
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     # Calendar date, not a timestamp: "due that day" is a human calendar fact and must

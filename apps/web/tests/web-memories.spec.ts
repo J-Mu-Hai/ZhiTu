@@ -8,9 +8,9 @@ test('manual memories keep attributes, sources, filters and status', async ({ pa
   await page.getByLabel('密码', { exact: true }).fill('MemoryFlow88!');
   await page.getByRole('button', { name: '创建账户' }).click();
   await page.getByRole('button', { name: '每日', exact: true }).click();
-  await page.getByRole('button', { name: '新建计划' }).click();
-  await page.getByLabel('计划标题').fill('来源计划');
-  await page.getByRole('button', { name: '保存计划' }).click();
+  await page.getByRole('button', { name: '新建任务' }).click();
+  await page.getByLabel('任务名称').fill('来源计划');
+  await page.getByRole('button', { name: '创建任务' }).click();
   await expect(page.getByText('计划已创建')).toBeVisible();
 
   await page.getByRole('link', { name: '个人记忆', exact: true }).click();

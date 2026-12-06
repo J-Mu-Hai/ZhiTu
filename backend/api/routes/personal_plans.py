@@ -29,6 +29,8 @@ from backend.api.write_conditions import expected_revision, idempotency_key, rev
 from backend.contracts.v1 import (
     Data,
     Page,
+    PlanChildWrite,
+    PlanCreate,
     PlanEntry,
     PlanPageQuery,
     PlanPatch,
@@ -38,7 +40,6 @@ from backend.contracts.v1 import (
     PlanRelationWrite,
     PlanTreeItem,
     PlanTreeQuery,
-    PlanWrite,
 )
 from backend.db.base import utcnow
 from backend.db.models import CanvasNode, GrowthSpace, PersonalPlan, PlanRelation
@@ -116,6 +117,8 @@ def _matches(plan: PersonalPlan, page: PlanPageQuery | PlanTreeQuery) -> bool:
         return plan.start_date is None and plan.end_date is None and plan.deadline is None
     start = _effective_start(plan)
     end = _effective_end(plan)
+    if isinstance(page, PlanTreeQuery) and page.single_day and (start is None or start != end):
+        return False
     if page.date_from or page.date_to:
         if start is None or end is None:
             return False
@@ -285,9 +288,22 @@ async def plan_tree(db: Db, context: WebAuth, page: Annotated[PlanTreeQuery, Que
     return Data(data=[build(plan) for plan in roots])
 
 
+async def _insert_children(db: Db, parent: PersonalPlan, children: list[PlanChildWrite]) -> None:
+    for child in children:
+        values = child.model_dump(exclude={"children"})
+        plan = PersonalPlan(
+            user_id=parent.user_id, workspace_id=parent.workspace_id, parent_plan_id=parent.id,
+            creation_source="parent", completed_at=utcnow() if child.status == "completed" else None,
+            **values,
+        )
+        db.add(plan)
+        await db.flush()
+        await _insert_children(db, plan, child.children)
+
+
 @router.post("", status_code=201)
 async def create_plan(
-    payload: PlanWrite, response: Response, db: Db, context: WebAuth,
+    payload: PlanCreate, response: Response, db: Db, context: WebAuth,
     key: Annotated[str, Depends(idempotency_key)],
 ) -> Data[PlanEntry]:
     user_id = context.user.user_id
@@ -307,13 +323,14 @@ async def create_plan(
             GrowthSpace.id == workspace_id, GrowthSpace.user_id == user_id,
         )) is None:
             raise NotFound("没有找到该成长空间。")
-        values = payload.model_dump()
+        values = payload.model_dump(exclude={"children"})
         values["workspace_id"] = workspace_id
         if values.get("status") == "completed":
             values["completed_at"] = utcnow()
         plan = PersonalPlan(user_id=user_id, **values)
         db.add(plan)
         await db.flush()
+        await _insert_children(db, plan, payload.children)
         entry = PlanEntry.model_validate(plan)
         return CommandResult(201, entry.model_dump(mode="json"), revision_etag(entry.revision))
 
@@ -344,7 +361,7 @@ async def patch_plan(
     plan = await _read(db, plan_id, user_id)
     if plan.revision != expected:
         raise RevisionConflict("该计划已更新，请核对后再保存。", current_revision=plan.revision)
-    values = payload.model_dump(exclude_unset=True)
+    values = payload.model_dump(exclude_unset=True, exclude={"children"})
     for required in ("status", "priority"):
         if required in values and values[required] is None:
             raise RequestInvalid("状态和优先级不能设为空。")
@@ -379,6 +396,7 @@ async def patch_plan(
         revision=PersonalPlan.revision, expected=expected,
     )
     await db.refresh(plan)
+    await _insert_children(db, plan, payload.children)
     blocked = await _blocked_by(db, user_id, [plan.id])
     entry = _entry(plan, blocked)
     await db.commit()

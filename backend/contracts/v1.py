@@ -75,7 +75,7 @@ class CsrfToken(BaseModel):
     csrf_token: str
 
 
-HomeView = Literal["day", "week", "month", "timeline"]
+HomeView = Literal["day", "week", "month", "year", "unscheduled", "timeline"]
 SecondaryPage = Literal["diary", "workspace", "chat", "memory"]
 
 
@@ -376,18 +376,13 @@ class CanvasEntry(BaseModel):
     edges: list[EdgeEntry] = Field(default_factory=list)
 
 
-class PlanWrite(BaseModel):
+class PlanBasics(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: DiaryTitle
     description: str | None = Field(default=None, max_length=20_000)
-    workspace_id: UUID | None = None
-    parent_plan_id: UUID | None = None
     start_date: date | None = None
     end_date: date | None = None
     deadline: date | None = None
-    estimated_minutes: int | None = Field(default=None, ge=0, le=1_000_000)
-    expected_outcome: str | None = Field(default=None, max_length=20_000)
-    priority: PlanPriority = "normal"
     status: PlanStatus = "pending"
 
     @model_validator(mode="after")
@@ -395,6 +390,23 @@ class PlanWrite(BaseModel):
         if self.start_date and self.end_date and self.start_date > self.end_date:
             raise ValueError("开始日期不能晚于结束日期。")
         return self
+
+
+class PlanChildWrite(PlanBasics):
+    children: list[PlanChildWrite] = Field(default_factory=list)
+
+
+class PlanWrite(PlanBasics):
+    workspace_id: UUID | None = None
+    parent_plan_id: UUID | None = None
+    estimated_minutes: int | None = Field(default=None, ge=0, le=1_000_000)
+    expected_outcome: str | None = Field(default=None, max_length=20_000)
+    priority: PlanPriority = "normal"
+    creation_source: Literal["day", "week", "month", "year", "unscheduled", "parent"] | None = None
+
+
+class PlanCreate(PlanWrite):
+    children: list[PlanChildWrite] = Field(default_factory=list)
 
 
 class PlanEntry(PlanWrite):
@@ -433,6 +445,7 @@ class PlanTreeQuery(BaseModel):
     priority: PlanPriority | None = None
     q: str | None = Field(default=None, max_length=200)
     unscheduled: bool = False
+    single_day: bool = False
 
 
 class PlanTreeItem(BaseModel):
@@ -453,6 +466,7 @@ class PlanPatch(BaseModel):
     expected_outcome: str | None = None
     priority: PlanPriority | None = None
     status: PlanStatus | None = None
+    children: list[PlanChildWrite] = Field(default_factory=list)
 
     @field_validator("title")
     @classmethod

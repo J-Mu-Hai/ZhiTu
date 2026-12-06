@@ -220,6 +220,70 @@
 .web-workspace.is-home .web-plan-title { border: 0; background: transparent; color: #171717; padding: 0; text-align: left; overflow-wrap: anywhere; min-width: 0; font-size: 1.05rem; }
 .web-workspace.is-home .web-plan-title:hover { text-decoration: underline; }
 .web-workspace.is-home .web-plan-date { color: #606060; font-size: .875rem; }
+.web-plan-completion-placeholder { width: 25px; }
+.web-workspace .web-task-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  padding: clamp(16px, 3.5vw, 28px);
+  border: 1px solid #ececef;
+  border-radius: 18px;
+  background: #fff;
+  color: #191a1c;
+  box-shadow: 0 18px 64px #17191b32;
+  overscroll-behavior: contain;
+}
+.web-task-dialog::backdrop { background: #17191d55; }
+.web-task-dialog form { margin: 0; gap: 18px; max-width: none; }
+.web-task-header, .web-task-section-heading, .web-task-footer, .web-task-add-child {
+  display: flex; align-items: center; gap: 8px;
+}
+.web-task-header h2 { flex: 1; margin: 0; font-size: 23px; }
+.web-task-fields { display: grid; gap: 12px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.web-task-dialog :is(input, select, textarea) {
+  width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 11px;
+  border: 1px solid #d7d8dc; border-radius: 9px; color: inherit; background: #fff; font: inherit;
+}
+.web-task-dialog :is(input, select, textarea, button, a):focus-visible {
+  outline: 2px solid #3469ad; outline-offset: 2px;
+}
+.web-task-dialog textarea { resize: vertical; min-height: 62px; }
+.web-task-dialog p { margin: 0; }
+.web-task-dialog h3 { margin: 0; font-size: 16px; }
+.web-task-section-heading { justify-content: space-between; flex-wrap: wrap; }
+.web-task-section-heading h3 { display: flex; align-items: center; gap: 8px; }
+.web-task-section-heading select { width: auto; max-width: 100%; border-radius: 999px; }
+.web-task-schedule, .web-task-subplans { display: grid; gap: 8px; margin-top: 4px; }
+.web-task-muted { font-size: 13px; color: #656873; }
+.web-task-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.web-task-dates label, .web-task-state { font-size: 13px; }
+.web-task-dialog .web-task-state { display: flex; align-items: center; gap: 8px; }
+.web-task-state select { width: auto; }
+.web-task-warning { background: #fdf3e3; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.web-task-warning button { margin-inline-start: 8px; }
+.web-task-dialog .web-task-children { display: grid; gap: 0; margin: 0; }
+.web-task-dialog .web-task-children > li { display: block; min-width: 0; border-bottom: 1px solid #ececef; }
+.web-task-child-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
+  min-height: 39px;
+}
+.web-task-child-row button { text-align: left; overflow-wrap: anywhere; }
+.web-task-child-row small { background: #eaf2fc; color: #275786; border-radius: 999px; padding: 3px 7px; }
+.web-task-child-branch { padding-inline-start: 12px; }
+.web-task-dialog :is(.web-task-child-row button, .web-task-header button, .web-task-add-button) {
+  background: transparent; border-color: transparent;
+}
+.web-task-dialog .web-task-add-button { display: flex; align-items: center; gap: 6px; justify-self: start; }
+.web-task-add-child button { flex: 0 0 auto; }
+.web-task-footer { justify-content: flex-end; flex-wrap: wrap; padding-top: 6px; }
+.web-task-footer .web-task-extra { display: flex; align-items: center; gap: 8px; margin-inline-end: auto; }
+.web-task-footer a { font-size: 13px; color: #515663; }
+.web-task-dialog .web-task-primary { background: #202124; color: white; border-color: #202124; }
+@media (max-width: 450px) {
+  .web-task-child-row small { max-width: 88px; overflow-wrap: anywhere; }
+  .web-task-dates { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 640px) {
   .web-workspace.is-home .web-plan-list li { grid-template-columns: auto minmax(0, 1fr); }
   .web-workspace.is-home .web-plan-date { grid-column: 2; }

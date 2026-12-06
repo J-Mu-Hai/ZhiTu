@@ -439,18 +439,45 @@ export type Page_TagListItem_ = {
   "next_cursor": string | null;
 };
 
+export type PlanChildWrite = {
+  "title": DiaryTitle;
+  "description"?: string | null;
+  "start_date"?: string | null;
+  "end_date"?: string | null;
+  "deadline"?: string | null;
+  "status"?: "pending" | "in_progress" | "completed" | "cancelled";
+  "children"?: Array<PlanChildWrite>;
+};
+
+export type PlanCreate = {
+  "title": DiaryTitle;
+  "description"?: string | null;
+  "start_date"?: string | null;
+  "end_date"?: string | null;
+  "deadline"?: string | null;
+  "status"?: "pending" | "in_progress" | "completed" | "cancelled";
+  "workspace_id"?: string | null;
+  "parent_plan_id"?: string | null;
+  "estimated_minutes"?: number | null;
+  "expected_outcome"?: string | null;
+  "priority"?: "low" | "normal" | "high";
+  "creation_source"?: "day" | "week" | "month" | "year" | "unscheduled" | "parent" | null;
+  "children"?: Array<PlanChildWrite>;
+};
+
 export type PlanEntry = {
   "title": DiaryTitle;
   "description": string | null;
-  "workspace_id": string | null;
-  "parent_plan_id": string | null;
   "start_date": string | null;
   "end_date": string | null;
   "deadline": string | null;
+  "status": "pending" | "in_progress" | "completed" | "cancelled";
+  "workspace_id": string | null;
+  "parent_plan_id": string | null;
   "estimated_minutes": number | null;
   "expected_outcome": string | null;
   "priority": "low" | "normal" | "high";
-  "status": "pending" | "in_progress" | "completed" | "cancelled";
+  "creation_source": "day" | "week" | "month" | "year" | "unscheduled" | "parent" | null;
   "id": string;
   "revision": number;
   "created_at": string;
@@ -470,6 +497,7 @@ export type PlanPatch = {
   "expected_outcome"?: string | null;
   "priority"?: "low" | "normal" | "high" | null;
   "status"?: "pending" | "in_progress" | "completed" | "cancelled" | null;
+  "children"?: Array<PlanChildWrite>;
 };
 
 export type PlanRelationEntry = {
@@ -499,27 +527,13 @@ export type PlanTreeItem = {
   "children"?: Array<PlanTreeItem>;
 };
 
-export type PlanWrite = {
-  "title": DiaryTitle;
-  "description"?: string | null;
-  "workspace_id"?: string | null;
-  "parent_plan_id"?: string | null;
-  "start_date"?: string | null;
-  "end_date"?: string | null;
-  "deadline"?: string | null;
-  "estimated_minutes"?: number | null;
-  "expected_outcome"?: string | null;
-  "priority"?: "low" | "normal" | "high";
-  "status"?: "pending" | "in_progress" | "completed" | "cancelled";
-};
-
 export type ProfilePatch = {
   "display_name": string;
 };
 
 export type SettingsPatch = {
   "timezone"?: string | null;
-  "default_home_view"?: "day" | "week" | "month" | "timeline" | null;
+  "default_home_view"?: "day" | "week" | "month" | "year" | "unscheduled" | "timeline" | null;
   "primary_nav_collapsed"?: boolean | null;
   "secondary_nav_collapsed"?: Record<string, boolean> | null;
 };
@@ -619,7 +633,7 @@ export type WebSession = {
 
 export type WebSettings = {
   "timezone": string;
-  "default_home_view": "day" | "week" | "month" | "timeline";
+  "default_home_view": "day" | "week" | "month" | "year" | "unscheduled" | "timeline";
   "primary_nav_collapsed": boolean;
   "secondary_nav_collapsed": Record<string, boolean>;
 };

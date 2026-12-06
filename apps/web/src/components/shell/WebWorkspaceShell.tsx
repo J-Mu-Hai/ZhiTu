@@ -13,7 +13,7 @@ import { WebPlans } from '@/features/growth/WebPlans';
 import { WorkspaceSidebarTarget } from './WorkspaceSidebar';
 
 const icons = { home: House, conversations: MessagesSquare, spaces: Layers3, journal: NotebookPen, memory: UserRound };
-const homeViews = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['timeline', '总体时间线'], ['unscheduled', '未排期']] as const;
+const homeViews = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['year', '年度'], ['unscheduled', '待安排']] as const;
 const panelTitles = { diary: '日记目录', workspace: '空间目录', chat: '历史会话', memory: '记忆分类' };
 
 export function WebWorkspaceShell({ children }: { children: ReactNode }) {
@@ -28,7 +28,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [focused, setFocused] = useState(false);
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
-  const [homeView, setHomeView] = useState<WebSettings['default_home_view'] | 'unscheduled' | null>(null);
+  const [homeView, setHomeView] = useState<(typeof homeViews)[number][0] | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -68,7 +68,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const panel = section?.panel;
   const panelClosed = !!(panel && settings.secondary_nav_collapsed[panel]);
   const primaryClosed = settings.primary_nav_collapsed;
-  const activeView = homeView ?? settings.default_home_view;
+  const activeView = homeView ?? (settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view);
 
   const isHome = section?.slug === 'home';
   // A canvas page needs the whole viewport: its own compact top bar replaces the

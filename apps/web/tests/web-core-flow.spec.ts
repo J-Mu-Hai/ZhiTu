@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { createTextNode } from './support/canvas';
 
-test('space text and the same plan survive navigation to both timelines', async ({ page }, testInfo) => {
+test('space text and the same plan survive navigation between the space and home', async ({ page }, testInfo) => {
   await page.goto('/workspace');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
   await page.getByLabel('显示名').fill('空间测试');
@@ -32,8 +32,8 @@ test('space text and the same plan survive navigation to both timelines', async 
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   await expect(page.getByRole('list', { name: '计划时间线' }).getByText('收集项目资料')).toBeVisible();
   await navigation.getByRole('link', { name: '首页', exact: true }).click();
-  await page.getByRole('button', { name: '总体时间线' }).click();
-  await expect(page.getByRole('list', { name: '计划时间线' }).getByText('收集项目资料')).toBeVisible();
+  await page.getByRole('button', { name: '年度', exact: true }).click();
+  await expect(page.getByRole('list', { name: '计划列表' }).getByText('收集项目资料')).toBeVisible();
   await page.goto(canvas);
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   await expect(page.getByRole('list', { name: '计划时间线' }).getByText('收集项目资料')).toBeVisible();

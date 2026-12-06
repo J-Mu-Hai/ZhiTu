@@ -3,11 +3,12 @@
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { v1Fetch, webAuth } from '@/lib/v1-api';
+import { PlanTaskEditor } from './PlanTaskEditor';
 import type {
-  PlanEntry, PlanRelationEntry, PlanTreeItem, PlanWrite,
+  PlanCreate, PlanEntry, PlanRelationEntry, PlanTreeItem,
 } from '@/lib/v1-types';
 
-type View = 'day' | 'week' | 'month' | 'timeline' | 'list' | 'unscheduled';
+type View = 'day' | 'week' | 'month' | 'year' | 'timeline' | 'list' | 'unscheduled';
 type PlanPage = { items: PlanEntry[]; next_cursor: string | null };
 type RelationType = 'depends_on' | 'related';
 
@@ -17,7 +18,8 @@ const STATUS_LABEL: Record<PlanEntry['status'], string> = {
 const PRIORITY_LABEL: Record<PlanEntry['priority'], string> = {
   low: '低', normal: '普通', high: '高',
 };
-const isTreeView = (view: View) => view === 'day' || view === 'week' || view === 'month' || view === 'timeline';
+const isTreeView = (view: View) => view !== 'list' && view !== 'unscheduled';
+const PERIOD_LABEL = { day: '今日', week: '本周', month: '本月', year: '本年' } as const;
 
 function todayIn(timezone: string): string {
   return new Intl.DateTimeFormat('sv-SE', {
@@ -53,6 +55,7 @@ function rangeFor(view: View, anchor: string, timelineMonths: number): [string, 
     return [start, end];
   }
   if (view === 'day') return [anchor, anchor];
+  if (view === 'year') return [`${anchor.slice(0, 4)}-01-01`, `${anchor.slice(0, 4)}-12-31`];
   if (view === 'week') {
     const weekday = new Date(`${anchor}T00:00:00Z`).getUTCDay();
     const start = shiftDate(anchor, -((weekday + 6) % 7));
@@ -82,7 +85,7 @@ function plansPath(filters: URLSearchParams, cursor?: string): `/${string}` {
   return `/plans?${query}`;
 }
 
-function planBody(form: FormData, includeStatus: boolean): PlanWrite {
+function planBody(form: FormData, includeStatus: boolean): PlanCreate {
   const estimated = String(form.get('estimated_minutes') ?? '').trim();
   return {
     title: String(form.get('title')),
@@ -121,13 +124,16 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   const key = useRef<string | null>(null);
   const focusedOnce = useRef<string | null>(null);
   const range = rangeFor(view, anchor, timelineMonths);
+  const [rangeStart, rangeEnd] = range ?? [];
+  const isHome = !!homeViews;
   const filters = useMemo(() => {
     const query = new URLSearchParams();
     if (workspaceId) query.set('workspace_id', workspaceId);
-    if (range) { query.set('date_from', range[0]); query.set('date_to', range[1]); }
+    if (rangeStart && rangeEnd) { query.set('date_from', rangeStart); query.set('date_to', rangeEnd); }
     if (view === 'unscheduled') query.set('unscheduled', 'true');
+    if (isHome && view === 'day') query.set('single_day', 'true');
     return query;
-  }, [workspaceId, range?.[0], range?.[1], view]);
+  }, [workspaceId, rangeStart, rangeEnd, view, isHome]);
   const filterKey = filters.toString();
 
   useEffect(() => {
@@ -193,13 +199,13 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   }, [workspaceId, reload]);
 
   useEffect(() => {
-    if (!editing) { setRelations([]); return; }
+    if (!editing || isHome) { setRelations([]); return; }
     const controller = new AbortController();
     v1Fetch<PlanRelationEntry[]>(`/plans/${editing.id}/relations`, { signal: controller.signal })
       .then(({ data }) => setRelations(data))
       .catch(() => setRelations([]));
     return () => controller.abort();
-  }, [editing?.id, editing?.revision, reload]);
+  }, [editing?.id, editing?.revision, reload, isHome]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -290,6 +296,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     if (view === 'day') setAnchor((value) => shiftDate(value, direction));
     else if (view === 'week') setAnchor((value) => shiftDate(value, direction * 7));
     else if (view === 'month') setAnchor((value) => shiftDate(monthStart(value), direction > 0 ? 32 : -1));
+    else if (view === 'year') setAnchor((value) => monthShift(value, direction * 12));
     else if (view === 'timeline') setAnchor((value) => monthShift(value, direction * timelineMonths));
   }
 
@@ -370,7 +377,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     ? plans.filter((plan) => !!(effectiveStart(plan) || effectiveEnd(plan)))
     : plans;
 
-  const form = (editing || creating) ? <form key={editing?.id ?? 'new'}
+  const form = !homeViews && (editing || creating) ? <form key={editing?.id ?? 'new'}
     onSubmit={save} onChange={() => { key.current = null; }}>
     <label>计划标题<input name="title" required maxLength={200} disabled={busy}
       defaultValue={editing?.title}/></label>
@@ -433,12 +440,18 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   </form> : null;
 
   const createButton = view !== 'timeline' && <button type="button" disabled={busy}
-    className="web-plan-create" aria-label={creating ? '取消创建' : '新建计划'} onClick={() => {
+    className="web-plan-create" aria-label={creating ? '取消创建' : homeViews ? '新建任务' : '新建计划'} onClick={() => {
+      setError(''); setNotice('');
       setEditing(null); setConfirmDelete(false); setCreating(!creating);
     }}>
     {homeViews ? (creating ? <X size={22}/> : <Plus size={22}/>) : (creating ? '取消创建' : '新建计划')}
   </button>;
-  const sectionTitle = { day: '每日计划', week: '每周计划', month: '每月计划', timeline: '总体时间线', unscheduled: '未排期计划', list: '计划' }[view];
+  const sectionTitle = { day: '每日计划', week: '每周计划', month: '每月计划', year: '年度计划', timeline: '总体时间线', unscheduled: '待安排任务', list: '计划' }[view];
+  const scheduleOptions = (['day', 'week', 'month', 'year'] as const).map((period) => ({
+    value: period,
+    label: PERIOD_LABEL[period],
+    range: rangeFor(period, today, 3)!,
+  }));
 
   return <section className="web-workspace-module web-journal">
     <div className="web-plan-heading">
@@ -450,11 +463,11 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     {notice && <p role="status">{notice}</p>}
     {range && <>
       {!homeViews && <p>{range[0]} — {range[1]}</p>}
-      {(view === 'day' || view === 'week' || view === 'month' || view === 'timeline') &&
+      {isTreeView(view) &&
         <div className="web-plan-nav">
           <button aria-label="上一段" disabled={busy} onClick={() => moveAnchor(-1)}>{homeViews ? <ChevronLeft/> : '上一段'}</button>
           {homeViews && <span className="web-plan-period">{view === 'day' && anchor === todayIn(timezone)
-            ? '今日' : range[0] === range[1] ? range[0] : `${range[0]} — ${range[1]}`}</span>}
+            ? '今日' : view === 'year' ? `${anchor.slice(0, 4)} 年` : range[0] === range[1] ? range[0] : `${range[0]} — ${range[1]}`}</span>}
           <button aria-label="下一段" disabled={busy} onClick={() => moveAnchor(1)}>{homeViews ? <ChevronRight/> : '下一段'}</button>
           <button aria-label="回到今天" disabled={busy} onClick={() => setAnchor(todayIn(timezone))}>{homeViews ? '返回当前' : '回到今天'}</button>
           {view === 'timeline' && <span className="web-plan-scale" aria-label="时间尺度">
@@ -467,6 +480,13 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     </>}
     {!homeViews && createButton}
     {form}
+    {homeViews && (creating || editing) && view !== 'timeline' && view !== 'list' &&
+      <PlanTaskEditor key={editing?.id ?? 'new'} plan={editing} source={view} initialRange={range}
+        scheduleOptions={scheduleOptions} onClose={() => { setCreating(false); setEditing(null); }}
+        onChange={(message) => {
+          setReload((count) => count + 1);
+          setNotice(message);
+        }}/>}
     {homeViews && view !== 'timeline' && <h2 className="web-plan-section-title">{sectionTitle}</h2>}
     {ready && !visible.length && <p>暂无计划</p>}
     {!ready && !error && <p role="status">正在读取计划…</p>}
@@ -516,11 +536,12 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
             const plan = item.plan;
             return <li key={plan.id} className={item.matches_filter ? undefined : 'is-context'}
               style={{ paddingLeft: depth * 18 }}>
-              {homeViews && <button type="button" className="web-plan-completion" disabled={busy}
+              {homeViews && item.matches_filter && <button type="button" className="web-plan-completion" disabled={busy}
                 aria-label={plan.status === 'completed' ? '重新打开' : '标记完成'}
                 onClick={() => changeStatus(plan, plan.status === 'completed' ? 'pending' : 'completed')}>
                 {plan.status === 'completed' && <Check size={14}/>}
               </button>}
+              {homeViews && !item.matches_filter && <span aria-hidden="true" className="web-plan-completion-placeholder"/>}
               <div className="web-plan-summary">
               <button className="web-plan-title" disabled={busy} onClick={() => {
                 setCreating(false); setConfirmDelete(false); setEditing(plan); setNotice('');
@@ -528,10 +549,12 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
               <span className={`web-plan-status is-${plan.status}`}>{STATUS_LABEL[plan.status]}</span>
               {!homeViews && <span className="web-plan-status">{PRIORITY_LABEL[plan.priority]}</span>}
               {!item.matches_filter && <span className="web-plan-context">层级</span>}
+              {homeViews && item.matches_filter && effectiveStart(plan) !== effectiveEnd(plan) &&
+                <span className="web-plan-context">跨日</span>}
               {!!plan.blocked_by.length && <span className="web-plan-blocked">前置未完成</span>}
               {homeViews && plan.description && <small>{plan.description}</small>}
               </div>
-              <span className="web-plan-date">{[plan.start_date, plan.end_date].filter(Boolean).join(' — ')
+              <span className="web-plan-date">{[...new Set([plan.start_date, plan.end_date].filter(Boolean))].join(' — ')
                 || (plan.deadline ? `截止 ${plan.deadline}` : '未排期')}</span>
               {!homeViews && (plan.status !== 'completed'
                 ? <button type="button" disabled={busy} onClick={() => changeStatus(plan, 'completed')}>标记完成</button>

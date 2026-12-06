@@ -37,6 +37,45 @@ def tree_plans(items: list[dict]) -> dict[str, dict]:
     return flattened
 
 
+async def test_create_branch_is_idempotent_and_daily_filter_keeps_context(app_client):
+    headers = await register(app_client, "plan-branch@example.com")
+    body = {
+        "title": "年度目标", "creation_source": "year",
+        "start_date": "2026-01-01", "end_date": "2026-12-31",
+        "children": [{
+            "title": "阶段", "start_date": "2026-12-01", "end_date": "2026-12-31",
+            "children": [{"title": "单日任务", "deadline": "2026-12-06"}],
+        }],
+    }
+    root = await create_plan(app_client, headers, "branch", **body)
+    assert await create_plan(app_client, headers, "branch", **body) == root
+    assert root["creation_source"] == "year"
+
+    result = await app_client.get("/api/v1/plans/tree", params={
+        "date_from": "2026-12-06", "date_to": "2026-12-06", "single_day": True,
+    })
+    items = result.json()["data"]
+    assert len(items) == 1
+    assert list(tree_plans(items))[:1] == [root["id"]]
+    assert len(tree_plans(items)) == 3
+    middle = items[0]["children"][0]
+    leaf = middle["children"][0]
+    assert not items[0]["matches_filter"] and not middle["matches_filter"]
+    assert leaf["matches_filter"] and leaf["plan"]["creation_source"] == "parent"
+    assert leaf["plan"]["parent_plan_id"] == middle["plan"]["id"]
+
+    rejected = await app_client.patch(
+        f"/api/v1/plans/{root['id']}", headers={**headers, "If-Match": '"1"'},
+        json={"title": "不应提交", "children": [{
+            "title": "日期错误", "start_date": "2026-12-07", "end_date": "2026-12-06",
+        }]},
+    )
+    assert rejected.status_code == 422
+    unchanged = await app_client.get(f"/api/v1/plans/{root['id']}")
+    assert unchanged.json()["data"]["revision"] == 1
+    assert unchanged.json()["data"]["title"] == "年度目标"
+
+
 async def test_plan_execution_state_and_calendar_deadline(app_client):
     headers = await register(app_client, "plan-state@example.com")
     created = await create_plan(

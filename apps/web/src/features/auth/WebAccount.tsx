@@ -7,7 +7,7 @@ import { ApiError } from '@/lib/api';
 import { webAuth } from '@/lib/v1-api';
 import type { SettingsPatch, WebSettings, WebUser } from '@/lib/v1-types';
 
-const views = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['timeline', '总体时间线']] as const;
+const views = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['year', '年度'], ['unscheduled', '待安排']] as const;
 const panels = [['diary', '日记'], ['workspace', '成长空间'], ['chat', '对话'], ['memory', '个人记忆']] as const;
 
 export function WebAccount() {
@@ -118,7 +118,7 @@ export function WebAccount() {
       </form>
       {settings && <form onSubmit={saveSettings}>
         <label>时区<input name="timezone" required defaultValue={settings.timezone}/></label>
-        <label>默认首页<select name="home" defaultValue={settings.default_home_view}>
+        <label>默认首页<select name="home" defaultValue={settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view}>
           {views.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         <label><input type="checkbox" name="main" defaultChecked={settings.primary_nav_collapsed}/>收起主导航</label>
