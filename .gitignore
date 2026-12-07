@@ -58,3 +58,6 @@ artifacts/
 .next-dev/
 .next-release/
 /ZhiTu历史数据缓存/
+
+# 本机沙箱权限修复记录(DSH 诊断脚本产物)
+.acl-recovery/

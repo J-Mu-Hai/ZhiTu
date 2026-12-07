@@ -92,12 +92,11 @@ export function WebAccount() {
     });
   }
 
-  if (!ready) return <p role="status">正在读取账户…</p>;
-  return <section className="auth-card web-account">
-    <h1>{user ? '个人设置' : (register ? '创建知途账户' : '登录知途')}</h1>
+  const card = <section className="auth-card web-account" aria-labelledby="account-heading">
+    <h1 id="account-heading">{user ? '个人设置' : (register ? '创建知途账户' : '登录知途')}</h1>
     {error && <p role="alert" className="auth-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {restoreFailed ? <button onClick={() => {
+    {!ready ? <p role="status">正在读取账户…</p> : restoreFailed ? <button onClick={() => {
       setReady(false); setRestoreFailed(false); setError(''); setRestoreAttempt((current) => current + 1);
     }}>重试</button> : !user ? <>
       <form onSubmit={signIn}>
@@ -106,8 +105,9 @@ export function WebAccount() {
         <label>密码<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} required minLength={register ? 8 : undefined} maxLength={128}/></label>
         <button className="auth-submit" disabled={pending}>{register ? '创建账户' : '登录'}</button>
       </form>
-      <button className="auth-switch" disabled={pending} onClick={() => { setRegister(!register); setError(''); }}>
-        {register ? '已有账户？登录' : '还没有账户？注册'}
+      <button className="auth-switch" disabled={pending} aria-label={register ? '已有账户？登录' : '还没有账户？注册'}
+        onClick={() => { setRegister(!register); setError(''); }}>
+        {register ? '已有账户？' : '还没有账户？'}<strong>{register ? '登录' : '注册'}</strong>
       </button>
     </> : <>
       <Link href="/workspace">进入新版工作台</Link>
@@ -139,4 +139,14 @@ export function WebAccount() {
       })}>退出登录</button>
     </>}
   </section>;
+
+  if (user) return card;
+  return <main className="web-sign-in">
+    <div className="web-sign-in-mist" aria-hidden="true"/>
+    <span className="web-sign-in-brand">知途</span>
+    <div className="web-sign-in-leaves" aria-hidden="true">
+      <i/><i/><i/><i/><i/><i/><i/>
+    </div>
+    {card}
+  </main>;
 }
