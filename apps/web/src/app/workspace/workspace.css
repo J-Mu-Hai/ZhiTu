@@ -674,3 +674,80 @@
   .web-canvas-page .web-canvas-zoom { bottom: 70px; }
   .web-canvas-page .web-canvas-minimap { display: none; }
 }
+
+/* ---------------------------------------------------------------- 导航折叠过渡 */
+/*
+ * 折叠不再等一次设置写入：宽度、标签和水墨背景都走同一组动效令牌，
+ * 于是展开／收起连续滑动，而不是一次跳变。
+ */
+.web-workspace-sidebar {
+  overflow-x: clip;
+  transition:
+    width var(--motion-panel) var(--ease-ui),
+    background-position var(--motion-panel) var(--ease-ui);
+}
+.web-workspace-panel {
+  overflow: hidden;
+  transition:
+    width var(--motion-panel) var(--ease-ui),
+    padding var(--motion-panel) var(--ease-ui);
+}
+.web-workspace-label {
+  display: inline-block;
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
+  transition:
+    max-width var(--motion-panel) var(--ease-ui),
+    opacity var(--motion-hover) var(--ease-ui);
+}
+.web-workspace-sidebar.is-collapsed .web-workspace-label,
+.web-workspace-panel.is-collapsed .web-workspace-label {
+  max-width: 0;
+  opacity: 0;
+}
+.web-workspace-sidebar :is(.web-workspace-brand a, .web-workspace-settings, nav a) {
+  transition: gap var(--motion-panel) var(--ease-ui);
+}
+.web-workspace-sidebar.is-collapsed :is(.web-workspace-brand a, .web-workspace-settings, nav a) { gap: 0; }
+.web-workspace-sidebar.is-collapsed :is(.web-workspace-brand a, .web-workspace-settings, nav a) {
+  justify-content: center;
+  padding-inline: 0;
+}
+.web-workspace-sidebar.is-collapsed .web-workspace-brand { align-items: center; }
+.web-workspace-panel.is-collapsed .web-workspace-panel-header { justify-content: center; }
+.web-workspace-brand button svg,
+.web-workspace-panel-header button svg { transition: transform var(--motion-panel) var(--ease-ui); }
+.web-workspace-sidebar.is-collapsed .web-workspace-brand button svg,
+.web-workspace-panel.is-collapsed .web-workspace-panel-header button svg { transform: rotate(180deg); }
+.web-workspace-panel-content { transition: opacity var(--motion-hover) var(--ease-ui); }
+.web-workspace-panel.is-collapsed .web-workspace-panel-content { opacity: 0; visibility: hidden; }
+.web-workspace.is-journal .web-workspace-panel.is-collapsed { padding-inline: 12px; }
+.web-workspace.is-journal .web-workspace-panel:not(.is-collapsed) { padding-inline: clamp(12px, 1.5vw, 24px); }
+
+/* ------------------------------------------------------------ 日记侧栏读入反馈 */
+/*
+ * 列表刷新时保留旧内容，只在被点开的那一行上给一个轻提示。
+ * 不再把整排按钮压暗或先闪成空态。
+ */
+.web-diary-list[aria-busy="true"] { transition: none; }
+.web-diary-list button[data-opening] { opacity: .7; }
+.web-diary-loading-note { margin: 4px 0 0; color: #6a6a6a; font-size: 13px; animation: diary-note-in var(--motion-hover) var(--ease-ui) 1; }
+/* 日期／标签／目录的列表在切换视图时才挂载，用一次轻微淡入代替硬切。 */
+.web-diary-list,
+.web-diary-tag-list,
+.web-diary-outline { animation: diary-view-in var(--motion-state) var(--ease-ui) 1; }
+@keyframes diary-view-in {
+  from { opacity: 0; translate: 0 4px; }
+  to   { opacity: 1; translate: 0 0; }
+}
+@keyframes diary-note-in {
+  from { opacity: 0; translate: 0 -3px; }
+  to   { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes diary-note-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes diary-view-in { from { opacity: 0; } to { opacity: 1; } }
+}

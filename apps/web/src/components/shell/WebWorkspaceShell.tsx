@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, Sprout, UserRound } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
 import { webAuth } from '@/lib/v1-api';
 import type { SettingsPatch, WebSettings } from '@/lib/v1-types';
@@ -28,6 +28,18 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const [focused, setFocused] = useState(false);
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
   const [homeView, setHomeView] = useState<(typeof homeViews)[number][0] | null>(null);
+  /*
+   * 折叠状态先落在本地，再异步写回设置。
+   *
+   * 原来点击折叠按钮要等一次网络往返，用户看到的是「点了没反应 → 突然跳变」。
+   * 现在侧栏宽度用一个统一的过渡时长跟随这个本地状态，网络只负责持久化；
+   * 写入失败时把本地状态退回服务端的值，界面不会停在错误状态上。
+   */
+  const [localNav, setLocalNav] = useState<{ primary?: boolean; panels: Record<string, boolean> }>({
+    panels: {},
+  });
+  const saveQueue = useRef<SettingsPatch[]>([]);
+  const saving = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -45,16 +57,25 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   }, [retry, router]);
 
   async function save(patch: SettingsPatch) {
-    if (pending) return;
+    saveQueue.current.push(patch);
+    if (saving.current) return;
+    saving.current = true;
     setPending(true);
     setError('');
     try {
-      const { data: { csrf_token } } = await webAuth.csrf();
-      setSettings((await webAuth.updateSettings(patch, csrf_token)).data);
+      while (saveQueue.current.length) {
+        const next = saveQueue.current.shift()!;
+        const { data: { csrf_token } } = await webAuth.csrf();
+        setSettings((await webAuth.updateSettings(next, csrf_token)).data);
+      }
+      // 本地状态就是最后一次点击的结果，保留它，避免服务端回声到达时再闪一次。
     } catch (reason) {
+      saveQueue.current = [];
+      setLocalNav({ panels: {} });
       if (reason instanceof ApiError && reason.status === 401) router.replace('/account?next=workspace');
       else setError('导航设置没有保存，请重试。');
     } finally {
+      saving.current = false;
       setPending(false);
     }
   }
@@ -65,9 +86,32 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   </main>;
 
   const panel = section?.panel;
-  const panelClosed = !!(panel && settings.secondary_nav_collapsed[panel]);
-  const primaryClosed = settings.primary_nav_collapsed;
+  const panelClosed = panel
+    ? localNav.panels[panel] ?? settings.secondary_nav_collapsed[panel]
+    : false;
+  const primaryClosed = localNav.primary ?? settings.primary_nav_collapsed;
   const activeView = homeView ?? (settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view);
+
+  function togglePrimary() {
+    const next = !primaryClosed;
+    setLocalNav((current) => ({ ...current, primary: next }));
+    void save({ primary_nav_collapsed: next });
+  }
+
+  function togglePanel() {
+    if (!panel) return;
+    const next = !panelClosed;
+    setLocalNav((current) => ({ ...current, panels: { ...current.panels, [panel]: next } }));
+    void save({ secondary_nav_collapsed: { [panel]: next } });
+  }
+
+  function revealPanel() {
+    if (!panel) return;
+    setFocused(false);
+    if (!panelClosed) return;
+    setLocalNav((current) => ({ ...current, panels: { ...current.panels, [panel]: false } }));
+    void save({ secondary_nav_collapsed: { [panel]: false } });
+  }
 
   const isHome = section?.slug === 'home';
   // A canvas page needs the whole viewport: its own compact top bar replaces the
@@ -77,18 +121,18 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   return <div className={`web-workspace${section ? ` is-${section.slug}` : ''}${isCanvas ? ' is-canvas' : ''}`}>
     {!focused && <aside className={`web-workspace-sidebar${primaryClosed ? ' is-collapsed' : ''}`}>
       <div className="web-workspace-brand">
-        <Link href="/workspace/home" aria-label="知途首页"><Sprout size={25} aria-hidden="true"/>{!primaryClosed && <strong>知途</strong>}</Link>
+        <Link href="/workspace/home" aria-label="知途首页"><Sprout size={25} aria-hidden="true"/><strong className="web-workspace-label">知途</strong></Link>
         <button aria-label={primaryClosed ? '展开主导航' : '收起主导航'} aria-expanded={!primaryClosed}
-          disabled={pending} onClick={() => void save({ primary_nav_collapsed: !primaryClosed })}><PanelLeftClose size={18}/></button>
+          aria-busy={pending} onClick={togglePrimary}><PanelLeftClose size={18}/></button>
       </div>
       <nav aria-label="主导航">
         {workspaceSections.map(({ slug, label }) => {
           const Icon = icons[slug];
           return <Link key={slug} href={`/workspace/${slug}`} aria-label={label}
-            aria-current={section?.slug === slug ? 'page' : undefined}><Icon size={18}/>{!primaryClosed && <span>{label}</span>}</Link>;
+            aria-current={section?.slug === slug ? 'page' : undefined}><Icon size={18}/><span className="web-workspace-label">{label}</span></Link>;
         })}
       </nav>
-      <Link className="web-workspace-settings" href="/account" aria-label="个人设置"><Settings size={18}/>{!primaryClosed && '个人设置'}</Link>
+      <Link className="web-workspace-settings" href="/account" aria-label="个人设置"><Settings size={18}/><span className="web-workspace-label">个人设置</span></Link>
     </aside>}
     <div className="web-workspace-body">
       {!isCanvas && <header className="web-workspace-header"><span>{section?.label ?? '工作台'}</span>
@@ -98,21 +142,17 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
       <div className="web-workspace-content">
         {panel && <aside hidden={focused && !isCanvas} className={`web-workspace-panel${panelClosed ? ' is-collapsed' : ''}`} aria-label={panelTitles[panel]}>
           <div className="web-workspace-panel-header">
-          {!panelClosed && <h2>{panel === 'diary' ? '我的日记' : panelTitles[panel]}</h2>}
+          <h2 className="web-workspace-label">{panel === 'diary' ? '我的日记' : panelTitles[panel]}</h2>
           <button aria-label={panelClosed ? '展开页面侧栏' : '收起页面侧栏'} aria-expanded={!panelClosed}
-            disabled={pending} onClick={() => void save({
-              secondary_nav_collapsed: { [panel]: !panelClosed },
-            })}><PanelLeftClose size={18}/></button>
+            aria-busy={pending} onClick={togglePanel}><PanelLeftClose size={18}/></button>
           </div>
-          <div ref={setSidebar} hidden={panelClosed} className="web-workspace-panel-content web-journal"/>
+          <div ref={setSidebar} inert={panelClosed || undefined} aria-hidden={panelClosed || undefined}
+            className="web-workspace-panel-content web-journal"/>
         </aside>}
         <main className="web-workspace-main">
           <WorkspaceSidebarTarget.Provider value={panel ? {
             target: sidebar,
-            reveal: () => {
-              setFocused(false);
-              if (panelClosed) void save({ secondary_nav_collapsed: { [panel]: false } });
-            },
+            reveal: revealPanel,
           } : null}>
             {isHome ? <WebPlans view={activeView} timezone={settings.timezone} homeViews={
               <div className="web-workspace-views" aria-label="计划视图">

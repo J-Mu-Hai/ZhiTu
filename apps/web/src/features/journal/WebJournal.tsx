@@ -76,6 +76,16 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [timezone, setTimezone] = useState('Asia/Shanghai');
   const [loading, setLoading] = useState(true);
+  /*
+   * `refreshing` 只表达「换筛选条件后正在重读」。
+   *
+   * 这里刻意不再把列表清空、也不再禁用「新建」：清空列表会让侧栏先闪成空态再长回来，
+   * 而禁用按钮会在每次请求期间把整排操作压暗一次。列表保留到新结果替换为止，
+   * 只用 `aria-busy` 和一条淡入提示表示在读取。
+   */
+  const [refreshing, setRefreshing] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const openingRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -138,7 +148,11 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
       setTimezone(settings.data.timezone);
       setTags(tagPage.data.items);
     }).catch(() => { if (active) setError('暂时无法读取日记。'); })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => {
+        if (!active) return;
+        setLoading(false);
+        setRefreshing(false);
+      });
     return () => { active = false; };
   }, [filterDate, filterTag, filterQuery, reload]);
 
@@ -271,6 +285,28 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
     finally { busyRef.current = false; setBusy(false); }
   }
 
+  /*
+   * 打开另一篇日记是「读」，不是「写」：不进入 busy、不禁用整排按钮。
+   * 只标记正在打开的那一行，读回来之前界面保持原样。
+   */
+  async function openEntry(entry: DiaryListItem) {
+    if (draftRef.current?.id === entry.id) return;
+    if (openingRef.current || !await flushDraft()) return;
+    openingRef.current = true;
+    setOpeningId(entry.id);
+    setError('');
+    try {
+      const { data } = await v1Fetch<DiaryEntry>(`/diaries/${entry.id}`);
+      edit(data);
+      document.getElementById('diary-document-top')?.closest('main')?.scrollTo({ top: 0 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '暂时无法打开这篇日记。');
+    } finally {
+      openingRef.current = false;
+      setOpeningId(null);
+    }
+  }
+
   function edit(entry: DiaryEntry) {
     setConfirmDelete(false);
     setNotice('');
@@ -316,8 +352,7 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
   function applyFilter(update: () => void) {
     update();
     setCursor(null);
-    setDiaries([]);
-    setLoading(true);
+    setRefreshing(true);
     setError('');
   }
 
@@ -440,25 +475,20 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
   }
 
   const diaryResults = <>
-    {loading && <p role="status">正在读取日记…</p>}
+    {loading && <p role="status" className="web-diary-loading-note">正在读取日记…</p>}
     {!loading && error && <button disabled={busy} onClick={() => {
       setLoading(true); setError(''); setReload((value) => value + 1);
     }}>重新读取列表</button>}
-    {!loading && !error && !diaries.length && (!draft || draft.id) && <p>暂无日记</p>}
-    {(diaries.length > 0 || (draft && !draft.id)) && <ul className="web-diary-list" aria-label="日记列表">
+    {!loading && !refreshing && !error && !diaries.length && (!draft || draft.id) && <p>暂无日记</p>}
+    {(diaries.length > 0 || (draft && !draft.id)) && <ul className="web-diary-list" aria-label="日记列表"
+      aria-busy={refreshing || undefined}>
     {draft && !draft.id && <li><span className="web-diary-local-row" aria-current="true">
       {diaryLabel(draft.values.title, draft.values.content)}
     </span></li>}
     {diaries.map((entry) => <li key={entry.id}>
       <button disabled={busy} aria-label={`${diaryLabel(entry.title, entry.excerpt)} · ${entry.diary_date}`}
-        aria-current={draft?.id === entry.id ? 'true' : undefined} onClick={async () => {
-          if (draftRef.current?.id === entry.id || !await flushDraft()) return;
-          await action(async () => {
-          const { data } = await v1Fetch<DiaryEntry>(`/diaries/${entry.id}`);
-          edit(data);
-          document.getElementById('diary-document-top')?.closest('main')?.scrollTo({ top: 0 });
-          });
-        }}>
+        aria-current={draft?.id === entry.id ? 'true' : undefined} data-opening={openingId === entry.id || undefined}
+        onClick={() => void openEntry(entry)}>
         <span>{diaryLabel(entry.title, entry.excerpt)}</span><time dateTime={entry.diary_date}>{entry.diary_date.slice(5).replace('-', '/')}</time>
         {entry.title && entry.excerpt.trim() && <small>{entry.excerpt.trim().replace(/^#{1,6}\s+/, '')}</small>}
       </button>
@@ -474,7 +504,7 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
   return <section className="web-workspace-module web-journal" data-diary-mode={draft && !preview ? 'editing' : undefined}>
     <WorkspaceSidebar>
     <div className="web-diary-sidebar" data-view={sidebarView}>
-    <button className="web-diary-add web-diary-add-entry" aria-label="新建日记" disabled={busy || loading} onClick={async () => {
+    <button className="web-diary-add web-diary-add-entry" aria-label="新建日记" disabled={busy} onClick={async () => {
       if (!await flushDraft()) return;
       setNotice(''); setConfirmDelete(false); setPreview(false); setActiveHeading(''); setPendingHeading(null);
       setClosedHeadings(new Set());
