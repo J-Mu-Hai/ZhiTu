@@ -76,6 +76,7 @@ class CsrfToken(BaseModel):
 
 
 HomeView = Literal["day", "week", "month", "year", "unscheduled", "timeline"]
+ThemeColor = Literal["default", "moss", "mist"]
 SecondaryPage = Literal["diary", "workspace", "chat", "memory"]
 
 
@@ -88,6 +89,7 @@ class WebSettings(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
     timezone: str
     default_home_view: HomeView = "day"
+    theme_color: ThemeColor = "default"
     primary_nav_collapsed: bool = False
     secondary_nav_collapsed: dict[SecondaryPage, bool] = Field(default_factory=dict)
 
@@ -96,6 +98,7 @@ class SettingsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     timezone: str | None = None
     default_home_view: HomeView | None = None
+    theme_color: ThemeColor | None = None
     primary_nav_collapsed: bool | None = None
     secondary_nav_collapsed: dict[SecondaryPage, bool] | None = None
 
@@ -289,12 +292,16 @@ class TextNodeEntry(BaseModel):
     plan_status: PlanStatus | None = None
 
 
+EdgeLineStyle = Literal["solid", "dashed"]
+
+
 class EdgeWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_node_id: UUID
     target_node_id: UUID
     label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
     relation_type: Literal["related", "directed"] = "related"
+    line_style: EdgeLineStyle = "solid"
 
 
 class EdgeEntry(EdgeWrite):
@@ -312,6 +319,7 @@ class EdgePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     label: str | None = Field(default=None, max_length=200)
     relation_type: Literal["related", "directed"] | None = None
+    line_style: EdgeLineStyle | None = None
     source_node_id: UUID | None = None
     target_node_id: UUID | None = None
 

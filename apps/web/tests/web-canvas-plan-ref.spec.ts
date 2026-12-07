@@ -24,7 +24,7 @@ test('a canvas plan reference opens the live plan and protects it from deletion'
   await createPlanRefNode(page, '被引用计划');
   await expect(page.getByText('计划引用 · 待执行')).toBeVisible();
 
-  await page.getByLabel('画布节点 被引用计划').click();
+  await page.getByLabel('画布节点 被引用计划').dblclick();
   await expect(page.getByLabel('计划标题')).toHaveValue('被引用计划');
   await page.getByLabel('状态').selectOption('in_progress');
   await page.getByRole('button', { name: '保存计划' }).click();
@@ -41,7 +41,7 @@ test('a canvas plan reference opens the live plan and protects it from deletion'
   await expect(page.locator('p[role="alert"]')).toContainText('画布引用');
 
   await page.getByRole('button', { name: '画布', exact: true }).click();
-  await page.getByLabel('画布节点 被引用计划').click({ button: 'right' });
+  await page.getByRole('button', { name: '被引用计划 更多操作' }).click();
   await page.getByRole('menuitem', { name: '删除' }).click();
   await page.getByRole('button', { name: '确认删除所选' }).click();
   await expect(page.getByText('选中节点已删除')).toBeVisible();

@@ -88,6 +88,7 @@ class CanvasEdge(UuidPk, TimestampMixin, Base):
     )
     label: Mapped[str | None] = mapped_column(String(200))
     relation_type: Mapped[str] = mapped_column(String(16), default="related")
+    line_style: Mapped[str] = mapped_column(String(16), default="solid", server_default="solid")
 
     __table_args__ = (
         CheckConstraint("source_node_id <> target_node_id", name="ck_edges_no_self_loop"),

@@ -830,9 +830,9 @@ async def patch_edge(
     if edge is None:
         raise NotFound("没有找到该连线。")
     values = payload.model_dump(exclude_unset=True)
-    non_nullable = {"relation_type", "source_node_id", "target_node_id"}
+    non_nullable = {"relation_type", "line_style", "source_node_id", "target_node_id"}
     if any(values[field] is None for field in non_nullable & values.keys()):
-        raise InvalidInput("连线类型及端点不能设为空。")
+        raise InvalidInput("连线类型、样式及端点不能设为空。")
     source = values.get("source_node_id", edge.source_node_id)
     target = values.get("target_node_id", edge.target_node_id)
     if source == target:

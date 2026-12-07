@@ -20,11 +20,13 @@ test('nodes can move back to the parent canvas and a subspace can be ungrouped',
 
   await page.getByRole('link', { name: '进入子空间' }).first().click();
   await page.getByLabel('选择 节点 A').check();
-  await page.getByRole('button', { name: /移回上级画布/ }).click();
+  await page.getByRole('button', { name: '节点 A 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '移回上级画布' }).click();
   await expect(page.getByRole('button', { name: '节点 A', exact: true })).toBeVisible();
 
   await page.getByLabel('选择 研究子空间').check();
-  await page.getByRole('button', { name: '解组选中子空间' }).click();
+  await page.getByRole('button', { name: '研究子空间 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '解组子空间' }).click();
   await expect(page.getByText('子空间已解组')).toBeVisible();
   await expect(page.getByRole('button', { name: '节点 A', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '进入子空间' })).toHaveCount(0);

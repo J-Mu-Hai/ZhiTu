@@ -16,7 +16,7 @@ test('rubber-band selection picks intersecting nodes and feeds grouping', async 
 
   for (const title of ['节点一', '节点二']) await createTextNode(page, title);
 
-  await page.getByRole('button', { name: '框选模式' }).click();
+  await page.getByRole('button', { name: '关闭节点详情' }).click();
   const first = await page.getByLabel('画布节点 节点一').boundingBox();
   const second = await page.getByLabel('画布节点 节点二').boundingBox();
   expect(first).not.toBeNull();

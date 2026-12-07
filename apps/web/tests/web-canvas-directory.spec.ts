@@ -42,7 +42,8 @@ test('an empty subspace accepts content and the root directory locates and manag
   await expect(page.getByLabel('画布节点 参考资料')).toBeVisible();
   await directory.getByLabel('搜索空间内容').fill('');
   await directory.getByRole('checkbox', { name: '选择 参考资料' }).check();
-  await page.getByRole('button', { name: '删除所选' }).click();
+  await page.getByRole('button', { name: '参考资料 更多操作' }).click();
+  await page.getByRole('menuitem', { name: '删除', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '删除所选节点' })).toContainText('内部 2 个节点');
   await page.getByRole('button', { name: '确认删除所选' }).click();
   await expect(page.getByText('选中节点已删除')).toBeVisible();

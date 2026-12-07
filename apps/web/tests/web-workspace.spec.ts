@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('new workspace uses independent, durable left navigation', async ({ page }) => {
+test('new workspace uses independent, durable left navigation', async ({ page }, testInfo) => {
   const legacyRequests: string[] = [];
   page.on('request', (request) => {
     if (/^\/api\/(?!v1\/)/.test(new URL(request.url()).pathname)) legacyRequests.push(request.url());
@@ -14,10 +14,18 @@ test('new workspace uses independent, durable left navigation', async ({ page })
   await page.getByRole('button', { name: '创建账户' }).click();
   await expect(page).toHaveURL(/\/workspace\/home$/);
   await page.getByRole('link', { name: '个人设置', exact: true }).click();
+  await expect(page).toHaveURL(/\/workspace\/settings$/);
+  await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  await page.getByRole('radio', { name: '浅苔绿' }).check();
+  await expect(page.locator('.web-workspace')).toHaveAttribute('data-theme', 'moss');
+  await page.screenshot({ path: testInfo.outputPath('personal-settings-moss.png') });
   await page.getByLabel('默认首页').selectOption('week');
   await page.getByRole('button', { name: '保存设置' }).click();
   await expect(page.getByRole('status')).toHaveText('个人设置已保存');
-  await page.getByRole('link', { name: '进入新版工作台' }).click();
+  await page.reload();
+  await expect(page.getByRole('radio', { name: '浅苔绿' })).toBeChecked();
+  await page.getByRole('link', { name: '返回工作台' }).click();
+  await expect(page.locator('.web-workspace')).toHaveAttribute('data-theme', 'moss');
   await expect(page.getByRole('button', { name: '每周' })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '日记' }).click();
@@ -60,5 +68,12 @@ test('new workspace uses independent, durable left navigation', async ({ page })
   await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
   await page.getByRole('button', { name: '退出专注模式' }).click();
   await expect(page.getByRole('button', { name: '展开主导航' })).toBeVisible();
+  await page.getByRole('link', { name: '个人设置', exact: true }).click();
+  await page.getByLabel('收起主导航').uncheck();
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByRole('button', { name: '收起主导航' })).toBeVisible();
+  await page.getByRole('button', { name: '退出登录' }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole('heading', { name: '登录知途' })).toBeVisible();
   expect(legacyRequests).toEqual([]);
 });

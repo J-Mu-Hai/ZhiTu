@@ -11,6 +11,7 @@ export default async function SectionPage({ params, searchParams }: {
 }) {
   const { section } = await params;
   const { diary, conversation, sequence } = await searchParams;
+  if (section === 'settings') return null;
   const entry = workspaceSections.find((item) => item.slug === section);
   if (!entry) notFound();
   if (section === 'journal') return <WebJournal focusDiaryId={typeof diary === 'string' ? diary : undefined}/>;

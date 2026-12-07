@@ -108,6 +108,7 @@ async def test_profile_and_settings_persist_and_are_account_scoped(app_client):
     headers = {**ORIGIN, "X-CSRF-Token": session["csrf_token"]}
     defaults = (await app_client.get("/api/v1/me/settings")).json()["data"]
     assert defaults["default_home_view"] == "day"
+    assert defaults["theme_color"] == "default"
     forbidden = await app_client.patch(
         "/api/v1/me/settings", json={"timezone": "UTC"}, headers=ORIGIN,
     )
@@ -116,6 +117,10 @@ async def test_profile_and_settings_persist_and_are_account_scoped(app_client):
         "/api/v1/me/settings", json={"timezone": "Unknown/Timezone"}, headers=headers,
     )
     assert invalid.status_code == 422
+    invalid_theme = await app_client.patch(
+        "/api/v1/me/settings", json={"theme_color": "unrecognized"}, headers=headers,
+    )
+    assert invalid_theme.status_code == 422
     injected = await app_client.patch(
         "/api/v1/me", json={"display_name": "新名字", "user_id": "someone-else"}, headers=headers,
     )
@@ -126,6 +131,7 @@ async def test_profile_and_settings_persist_and_are_account_scoped(app_client):
     assert changed.json()["data"]["display_name"] == "新名字"
     preferences = {
         "timezone": "UTC", "default_home_view": "week", "primary_nav_collapsed": True,
+        "theme_color": "moss",
         "secondary_nav_collapsed": {"diary": True},
     }
     saved = await app_client.patch("/api/v1/me/settings", json=preferences, headers=headers)

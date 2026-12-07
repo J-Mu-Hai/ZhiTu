@@ -5,5 +5,6 @@ export default async function CanvasPage({ params, searchParams }: {
   searchParams: Promise<{ node?: string | string[] }>;
 }) {
   const { node } = await searchParams;
-  return <WebCanvas canvasId={(await params).canvasId} focusNodeId={typeof node === 'string' ? node : undefined}/>;
+  const { canvasId } = await params;
+  return <WebCanvas key={canvasId} canvasId={canvasId} focusNodeId={typeof node === 'string' ? node : undefined}/>;
 }

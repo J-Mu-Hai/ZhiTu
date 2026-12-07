@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api';
 import { webAuth } from '@/lib/v1-api';
 import type { SettingsPatch, WebSettings } from '@/lib/v1-types';
 import { workspaceSections } from './workspace-sections';
+import { WebAccount } from '@/features/auth/WebAccount';
 import { WebPlans } from '@/features/growth/WebPlans';
 import { WorkspaceSidebarTarget } from './WorkspaceSidebar';
 
@@ -22,6 +23,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
     pathname === `/workspace/${slug}` || pathname.startsWith(`/workspace/${slug}/`),
   );
   const [settings, setSettings] = useState<WebSettings | null>(null);
+  const [themePreview, setThemePreview] = useState<WebSettings['theme_color']>();
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -92,6 +94,12 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const primaryClosed = localNav.primary ?? settings.primary_nav_collapsed;
   const activeView = homeView ?? (settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view);
 
+  function applyPreferences(updated: WebSettings) {
+    setSettings(updated);
+    setLocalNav({ panels: {} });
+    setHomeView(null);
+  }
+
   function togglePrimary() {
     const next = !primaryClosed;
     setLocalNav((current) => ({ ...current, primary: next }));
@@ -113,12 +121,14 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
     void save({ secondary_nav_collapsed: { [panel]: false } });
   }
 
+  const isSettings = pathname === '/workspace/settings';
   const isHome = section?.slug === 'home';
   // A canvas page needs the whole viewport: its own compact top bar replaces the
   // shell header, and the left directory stays available.
   const isCanvas = section?.slug === 'spaces' && pathname !== '/workspace/spaces';
 
-  return <div className={`web-workspace${section ? ` is-${section.slug}` : ''}${isCanvas ? ' is-canvas' : ''}`}>
+  return <div data-theme={(isSettings ? themePreview : undefined) ?? settings.theme_color}
+    className={`web-workspace${section ? ` is-${section.slug}` : ''}${isCanvas ? ' is-canvas' : ''}`}>
     {!focused && <aside className={`web-workspace-sidebar${primaryClosed ? ' is-collapsed' : ''}`}>
       <div className="web-workspace-brand">
         <Link href="/workspace/home" aria-label="知途首页"><Sprout size={25} aria-hidden="true"/><strong className="web-workspace-label">知途</strong></Link>
@@ -132,10 +142,11 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
             aria-current={section?.slug === slug ? 'page' : undefined}><Icon size={18}/><span className="web-workspace-label">{label}</span></Link>;
         })}
       </nav>
-      <Link className="web-workspace-settings" href="/account" aria-label="个人设置"><Settings size={18}/><span className="web-workspace-label">个人设置</span></Link>
+      <Link className="web-workspace-settings" href="/workspace/settings" aria-label="个人设置"
+        aria-current={isSettings ? 'page' : undefined}><Settings size={18}/><span className="web-workspace-label">个人设置</span></Link>
     </aside>}
     <div className="web-workspace-body">
-      {!isCanvas && <header className="web-workspace-header"><span>{section?.label ?? '工作台'}</span>
+      {!isCanvas && <header className="web-workspace-header"><span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>
         <button aria-pressed={focused} onClick={() => setFocused(!focused)}>{focused ? '退出专注模式' : '专注模式'}</button>
       </header>}
       {error && <p role="alert">{error}</p>}
@@ -159,7 +170,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
                 {homeViews.map(([value, label]) => <button key={value} aria-pressed={value === activeView}
                   onClick={() => setHomeView(value)}>{label}</button>)}
               </div>
-            }/> : children}
+            }/> : isSettings ? <WebAccount embedded onThemePreview={setThemePreview} onSettingsSaved={applyPreferences}/> : children}
           </WorkspaceSidebarTarget.Provider>
         </main>
       </div>

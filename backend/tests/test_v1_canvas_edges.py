@@ -31,6 +31,7 @@ async def test_edges_cross_canvases_and_edit_label(app_client):
     )
     assert created.status_code == 201, created.text
     edge = created.json()["data"]
+    assert edge["line_style"] == "solid"
     assert edge["source_node_title"] == "根节点"
     assert edge["target_node_title"] == "子节点"
     assert edge["target_canvas_id"] == child_id
@@ -44,7 +45,7 @@ async def test_edges_cross_canvases_and_edit_label(app_client):
 
     edited = await app_client.patch(
         f"/api/v1/edges/{edge['id']}",
-        json={"label": "改后的关联", "relation_type": "directed"},
+        json={"label": "改后的关联", "relation_type": "directed", "line_style": "dashed"},
         headers=headers,
     )
     assert edited.status_code == 200, edited.text
@@ -52,6 +53,7 @@ async def test_edges_cross_canvases_and_edit_label(app_client):
     assert edited.json()["data"]["relation_type"] == "directed"
     reread = (await app_client.get(f"/api/v1/canvases/{root_id}")).json()["data"]["edges"]
     assert reread[0]["label"] == "改后的关联"
+    assert reread[0]["line_style"] == "dashed"
 
     options = await app_client.get(f"/api/v1/workspaces/{space_id}/nodes")
     assert {(item["title"], item["canvas_id"]) for item in options.json()["data"]} == {

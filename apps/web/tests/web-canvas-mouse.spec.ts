@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { clickEdgeBetween, connectNodes, groupSelection } from './support/canvas';
+import { clickEdgeBetween, groupSelection } from './support/canvas';
 
 test('a mouse-only loop creates, connects, groups and reopens canvas content', async ({ page }) => {
   await page.goto('/workspace/spaces');
@@ -17,9 +17,9 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   const board = await page.getByLabel('画布视野').boundingBox();
   expect(board).not.toBeNull();
 
-  // Right-click on empty canvas: the new node uses the clicked board position.
+  // A click on empty canvas: the new node uses the clicked board position.
   const firstPoint = { x: board!.x + 200, y: board!.y + 180 };
-  await page.mouse.click(firstPoint.x, firstPoint.y, { button: 'right' });
+  await page.mouse.click(firstPoint.x, firstPoint.y);
   await page.getByRole('menuitem', { name: '文本节点' }).click();
   await page.getByLabel('节点标题').fill('鼠标节点一');
   await page.getByRole('button', { name: '创建节点' }).click();
@@ -30,24 +30,36 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   expect(Math.abs(firstBox!.y - firstPoint.y)).toBeLessThan(8);
 
   const secondPoint = { x: board!.x + 480, y: board!.y + 380 };
-  await page.mouse.click(secondPoint.x, secondPoint.y, { button: 'right' });
+  await page.getByRole('button', { name: '关闭节点详情' }).click();
+  await first.locator('strong').click();
+  await page.mouse.click(secondPoint.x, secondPoint.y);
+  await expect(page.getByRole('menu', { name: '新建内容' })).toHaveCount(0);
+  await page.mouse.click(secondPoint.x, secondPoint.y);
   await page.getByRole('menuitem', { name: '文本节点' }).click();
   await page.getByLabel('节点标题').fill('鼠标节点二');
   await page.getByRole('button', { name: '创建节点' }).click();
   await expect(page.getByLabel('画布节点 鼠标节点二')).toBeVisible();
 
-  // Drag from the connection handle to the other node.
-  await connectNodes(page, '鼠标节点一', '鼠标节点二');
+  await page.getByRole('button', { name: '关闭节点详情' }).click();
+  await first.locator('strong').click({ button: 'right' });
+  await page.mouse.move(board!.x + 470, board!.y + 160);
+  await expect(page.locator('.web-canvas-connect-draft')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.web-canvas-connect-draft')).toHaveCount(0);
+  await first.locator('strong').click({ button: 'right' });
+  await page.getByLabel('画布节点 鼠标节点二').locator('strong').click();
+  await expect(page.getByText('连线已创建')).toBeVisible();
   await clickEdgeBetween(page, '鼠标节点一', '鼠标节点二');
   const editor = page.getByRole('dialog', { name: '编辑连线' });
   await editor.getByLabel('连线关系').selectOption('directed');
+  await editor.getByLabel('线型').selectOption('dashed');
   await editor.getByLabel('连线标签').fill('鼠标关系');
   await editor.getByRole('button', { name: '保存连线' }).click();
   await expect(page.getByText('连线已更新')).toBeVisible();
   await expect(page.locator('.web-canvas-edges text')).toHaveText('鼠标关系');
 
-  // Rubber-band selection with the visible selection tool, then group.
-  await page.getByRole('button', { name: '框选模式' }).click();
+  await expect(page.getByRole('group', { name: '画布工具' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '放大', exact: true })).toHaveCount(0);
   await page.mouse.move(board!.x + 120, board!.y + 100);
   await page.mouse.down();
   await page.mouse.move(board!.x + 860, board!.y + 460, { steps: 6 });
@@ -57,18 +69,19 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   await expect(page.getByLabel('画布节点 鼠标子空间')).toBeVisible();
 
   // Double-click enters the subspace; return and refresh, then re-enter.
-  await page.getByLabel('画布节点 鼠标子空间').dblclick();
+  await page.getByLabel('画布节点 鼠标子空间').locator('strong').dblclick();
   await expect(page.getByRole('link', { name: '返回上级画布' })).toBeVisible();
   await expect(page.getByLabel('画布节点 鼠标节点一')).toBeVisible();
   await expect(page.getByLabel('画布节点 鼠标节点二')).toBeVisible();
   await expect(page.locator('.web-canvas-edge-line')).toHaveCount(1);
+  await expect(page.locator('.web-canvas-edge[data-dashed="true"]')).toHaveCount(1);
   await expect(page.locator('.web-canvas-edges text')).toHaveText('鼠标关系');
 
   await page.getByRole('link', { name: '返回上级画布' }).click();
   await expect(page.getByLabel('画布节点 鼠标子空间')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('画布节点 鼠标子空间')).toBeVisible();
-  await page.getByLabel('画布节点 鼠标子空间').dblclick();
+  await page.getByLabel('画布节点 鼠标子空间').locator('strong').dblclick();
   await expect(page.getByLabel('画布节点 鼠标节点一')).toBeVisible();
   await expect(page.getByLabel('画布节点 鼠标节点二')).toBeVisible();
   await expect(page.locator('.web-canvas-edges text')).toHaveText('鼠标关系');

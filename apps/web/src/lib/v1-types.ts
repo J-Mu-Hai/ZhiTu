@@ -253,6 +253,7 @@ export type EdgeEntry = {
   "target_node_id": string;
   "label"?: string | null;
   "relation_type"?: "related" | "directed";
+  "line_style"?: "solid" | "dashed";
   "id": string;
   "created_at": string;
   "updated_at": string;
@@ -265,6 +266,7 @@ export type EdgeEntry = {
 export type EdgePatch = {
   "label"?: string | null;
   "relation_type"?: "related" | "directed" | null;
+  "line_style"?: "solid" | "dashed" | null;
   "source_node_id"?: string | null;
   "target_node_id"?: string | null;
 };
@@ -274,6 +276,7 @@ export type EdgeWrite = {
   "target_node_id": string;
   "label"?: string | null;
   "relation_type"?: "related" | "directed";
+  "line_style"?: "solid" | "dashed";
 };
 
 export type GroupWrite = {
@@ -536,6 +539,7 @@ export type ProfilePatch = {
 export type SettingsPatch = {
   "timezone"?: string | null;
   "default_home_view"?: "day" | "week" | "month" | "year" | "unscheduled" | "timeline" | null;
+  "theme_color"?: "default" | "moss" | "mist" | null;
   "primary_nav_collapsed"?: boolean | null;
   "secondary_nav_collapsed"?: Record<string, boolean> | null;
 };
@@ -636,6 +640,7 @@ export type WebSession = {
 export type WebSettings = {
   "timezone": string;
   "default_home_view": "day" | "week" | "month" | "year" | "unscheduled" | "timeline";
+  "theme_color": "default" | "moss" | "mist";
   "primary_nav_collapsed": boolean;
   "secondary_nav_collapsed": Record<string, boolean>;
 };

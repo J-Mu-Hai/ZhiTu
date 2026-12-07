@@ -8,7 +8,8 @@ import { expect, type Page } from '@playwright/test';
  * takes: 「新建」菜单 → 类型 → 标题 → 创建。
  */
 export async function createTextNode(page: Page, title: string) {
-  await page.getByRole('button', { name: '新建节点' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '新建节点' }).click();
   await page.getByRole('menuitem', { name: '文本节点' }).click();
   await page.getByLabel('节点标题').fill(title);
   await page.getByRole('button', { name: '创建节点' }).click();
@@ -16,7 +17,8 @@ export async function createTextNode(page: Page, title: string) {
 }
 
 export async function createSubspaceNode(page: Page, title: string) {
-  await page.getByRole('button', { name: '新建节点' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '新建节点' }).click();
   await page.getByRole('menuitem', { name: '空白子空间' }).click();
   await page.getByLabel('节点标题').fill(title);
   await page.getByRole('button', { name: '创建空白子空间' }).click();
@@ -25,7 +27,8 @@ export async function createSubspaceNode(page: Page, title: string) {
 }
 
 export async function createPlanRefNode(page: Page, planTitle: string) {
-  await page.getByRole('button', { name: '新建节点' }).click();
+  await openMore(page);
+  await page.getByRole('menuitem', { name: '新建节点' }).click();
   await page.getByRole('menuitem', { name: '计划引用…' }).click();
   await page.getByLabel('引用计划').selectOption({ label: planTitle });
   await page.getByRole('button', { name: '添加计划引用' }).click();
@@ -34,14 +37,20 @@ export async function createPlanRefNode(page: Page, planTitle: string) {
 
 /** Select nodes in the directory, then merge them through the selection bar. */
 export async function groupSelection(page: Page, title: string) {
-  await page.getByRole('button', { name: '合并为子空间' }).click();
+  const batch = page.getByRole('button', { name: '合并为子空间' });
+  if (await batch.isVisible()) {
+    await batch.click();
+  } else {
+    await page.locator('.web-canvas-node[data-selected="true"]').getByRole('button', { name: /更多操作/ }).click();
+    await page.getByRole('menuitem', { name: '合并为子空间' }).click();
+  }
   await page.getByLabel('子空间名称').fill(title);
   await page.getByRole('button', { name: /创建子空间（已选/ }).click();
   await expect(page.getByText('子空间已创建')).toBeVisible();
 }
 
 export async function openMore(page: Page) {
-  await page.getByRole('button', { name: '更多操作' }).click();
+  await page.getByRole('button', { name: '画布更多操作', exact: true }).click();
 }
 
 /** Drag from a node's connection handle onto another node. */

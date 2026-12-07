@@ -8,9 +8,14 @@ import { webAuth } from '@/lib/v1-api';
 import type { SettingsPatch, WebSettings, WebUser } from '@/lib/v1-types';
 
 const views = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['year', '年度'], ['unscheduled', '待安排']] as const;
+const themes = [['default', '知途默认'], ['moss', '浅苔绿'], ['mist', '雾霭蓝']] as const;
 const panels = [['diary', '日记'], ['workspace', '成长空间'], ['chat', '对话'], ['memory', '个人记忆']] as const;
 
-export function WebAccount() {
+export function WebAccount({ embedded = false, onThemePreview, onSettingsSaved }: {
+  embedded?: boolean;
+  onThemePreview?: (theme?: WebSettings['theme_color']) => void;
+  onSettingsSaved?: (settings: WebSettings) => void;
+} = {}) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -29,14 +34,20 @@ export function WebAccount() {
       setUser(profile.data);
       setSettings(preferences.data);
     }).catch((reason) => {
-      if (!active || (reason instanceof ApiError && reason.status === 401)) return;
+      if (!active) return;
+      if (reason instanceof ApiError && reason.status === 401) {
+        if (embedded) router.replace('/account?next=workspace');
+        return;
+      }
       setError('暂时无法读取账户，请重试。');
       setRestoreFailed(true);
     }).finally(() => {
       if (active) setReady(true);
     });
     return () => { active = false; };
-  }, [restoreAttempt]);
+  }, [embedded, restoreAttempt, router]);
+
+  useEffect(() => () => onThemePreview?.(), [onThemePreview]);
 
   async function perform(action: () => Promise<void>) {
     if (pending) return;
@@ -82,23 +93,27 @@ export function WebAccount() {
     const body: SettingsPatch = {
       timezone: String(fields.get('timezone')),
       default_home_view: selected,
+      theme_color: themes.find(([value]) => value === fields.get('theme'))?.[0],
       primary_nav_collapsed: fields.has('main'),
       secondary_nav_collapsed: Object.fromEntries(panels.map(([key]) => [key, fields.has(key)])),
     };
     void perform(async () => {
       const { data: { csrf_token } } = await webAuth.csrf();
-      setSettings((await webAuth.updateSettings(body, csrf_token)).data);
+      const { data } = await webAuth.updateSettings(body, csrf_token);
+      setSettings(data);
+      onSettingsSaved?.(data);
+      onThemePreview?.();
       setNotice('个人设置已保存');
     });
   }
 
-  const card = <section className="auth-card web-account" aria-labelledby="account-heading">
-    <h1 id="account-heading">{user ? '个人设置' : (register ? '创建知途账户' : '登录知途')}</h1>
+  const card = <section className={embedded ? "web-personal-settings" : "auth-card web-account"} aria-labelledby="account-heading">
+    <h1 id="account-heading">{embedded || user ? '个人设置' : (register ? '创建知途账户' : '登录知途')}</h1>
     {error && <p role="alert" className="auth-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {!ready ? <p role="status">正在读取账户…</p> : restoreFailed ? <button onClick={() => {
       setReady(false); setRestoreFailed(false); setError(''); setRestoreAttempt((current) => current + 1);
-    }}>重试</button> : !user ? <>
+    }}>重试</button> : !user && embedded ? null : !user ? <>
       <form onSubmit={signIn}>
         {register && <label>显示名<input name="name" required maxLength={80}/></label>}
         <label>邮箱或手机号<input name="email" autoComplete="username" required maxLength={320}/></label>
@@ -110,13 +125,23 @@ export function WebAccount() {
         {register ? '已有账户？' : '还没有账户？'}<strong>{register ? '登录' : '注册'}</strong>
       </button>
     </> : <>
-      <Link href="/workspace">进入新版工作台</Link>
+      <Link href="/workspace">{embedded ? '返回工作台' : '进入新版工作台'}</Link>
       <form onSubmit={saveProfile}>
+        {embedded && <h2>个人资料</h2>}
         <p>{user.email}</p>
         <label>显示名<input name="name" required maxLength={80} defaultValue={user.display_name}/></label>
         <button disabled={pending}>保存资料</button>
       </form>
       {settings && <form onSubmit={saveSettings}>
+        {embedded && <h2>工作台偏好</h2>}
+        <fieldset className="web-theme-options" disabled={pending}>
+          <legend>主题颜色</legend>
+          {themes.map(([value, label]) => <label key={value}>
+            <input type="radio" name="theme" value={value} defaultChecked={value === settings.theme_color}
+              onChange={() => onThemePreview?.(value)}/>
+            <span data-swatch={value} aria-hidden="true"/>{label}
+          </label>)}
+        </fieldset>
         <label>时区<input name="timezone" required defaultValue={settings.timezone}/></label>
         <label>默认首页<select name="home" defaultValue={settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view}>
           {views.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -133,6 +158,7 @@ export function WebAccount() {
       <button disabled={pending} onClick={() => void perform(async () => {
         const { data: { csrf_token } } = await webAuth.csrf();
         await webAuth.logout(csrf_token);
+        if (embedded) { router.replace('/account'); return; }
         setUser(null);
         setSettings(null);
         setRegister(false);
@@ -140,7 +166,7 @@ export function WebAccount() {
     </>}
   </section>;
 
-  if (user) return card;
+  if (embedded || user) return card;
   return <main className="web-sign-in">
     <div className="web-sign-in-mist" aria-hidden="true"/>
     <span className="web-sign-in-brand">知途</span>
