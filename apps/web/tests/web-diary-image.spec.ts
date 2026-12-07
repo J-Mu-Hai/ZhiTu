@@ -23,13 +23,15 @@ test('an uploaded diary image is inserted as Markdown and renders after reload',
   await page.getByLabel('标题', { exact: true }).fill('图片日记');
   await page.getByLabel('日期', { exact: true }).fill(localDate());
   await page.getByRole('textbox', { name: '正文', exact: true }).fill('图片：');
+  const editorTop = page.locator('.web-diary-document-bar');
+  const initialTop = (await editorTop.boundingBox())!.y;
 
   await page.getByLabel('上传图片').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('图片已插入')).toBeVisible();
+  expect((await editorTop.boundingBox())!.y).toBe(initialTop);
   await expect(page.getByRole('textbox', { name: '正文', exact: true })).toHaveText(/!\[dot\.png\]\(\/api\/v1\/assets\/[^)]+\/download\)/);
 
-  await page.getByRole('button', { name: '保存日记' }).click();
-  await expect(page.getByText('日记已保存')).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '预览正文' }).click();
   const preview = page.getByLabel('日记预览');
   const image = preview.locator('img');

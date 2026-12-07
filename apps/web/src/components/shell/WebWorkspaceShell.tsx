@@ -2,12 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, UserRound } from 'lucide-react';
+import { House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, Sprout, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
 import { webAuth } from '@/lib/v1-api';
 import type { SettingsPatch, WebSettings } from '@/lib/v1-types';
-import { BrandMark } from '@/components/ui/BrandMark';
 import { workspaceSections } from './workspace-sections';
 import { WebPlans } from '@/features/growth/WebPlans';
 import { WorkspaceSidebarTarget } from './WorkspaceSidebar';
@@ -78,7 +77,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   return <div className={`web-workspace${section ? ` is-${section.slug}` : ''}${isCanvas ? ' is-canvas' : ''}`}>
     {!focused && <aside className={`web-workspace-sidebar${primaryClosed ? ' is-collapsed' : ''}`}>
       <div className="web-workspace-brand">
-        <Link href="/workspace/home" aria-label="知途首页"><BrandMark size={26}/>{!primaryClosed && <strong>知途</strong>}</Link>
+        <Link href="/workspace/home" aria-label="知途首页"><Sprout size={25} aria-hidden="true"/>{!primaryClosed && <strong>知途</strong>}</Link>
         <button aria-label={primaryClosed ? '展开主导航' : '收起主导航'} aria-expanded={!primaryClosed}
           disabled={pending} onClick={() => void save({ primary_nav_collapsed: !primaryClosed })}><PanelLeftClose size={18}/></button>
       </div>

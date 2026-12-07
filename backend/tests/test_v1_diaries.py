@@ -9,8 +9,10 @@ async def test_diary_crud_paging_conflicts_and_ownership(app_client):
     assert first.status_code == 201, first.text
     same = await app_client.post("/api/v1/diaries", json=content, headers={**headers, "Idempotency-Key": "first"})
     assert same.json() == first.json()
-    second = await app_client.post("/api/v1/diaries", json=content, headers={**headers, "Idempotency-Key": "second"})
+    untitled = {key: value for key, value in content.items() if key != "title"}
+    second = await app_client.post("/api/v1/diaries", json=untitled, headers={**headers, "Idempotency-Key": "second"})
     assert second.status_code == 201
+    assert second.json()["data"]["title"] == ""
     page = (await app_client.get("/api/v1/diaries", params={"limit": 1})).json()["data"]
     next_page = (await app_client.get("/api/v1/diaries", params={"cursor": page["next_cursor"]})).json()["data"]
     assert len(next_page["items"]) == 1 and next_page["items"][0]["id"] != page["items"][0]["id"]
@@ -21,6 +23,10 @@ async def test_diary_crud_paging_conflicts_and_ownership(app_client):
     )
     assert updated.status_code == 200 and updated.json()["data"]["revision"] == 2
     assert (await app_client.delete(path, headers={**headers, "If-Match": first.headers["ETag"]})).status_code == 412
+    cleared = await app_client.patch(
+        path, json={"title": "  "}, headers={**headers, "If-Match": updated.headers["ETag"]},
+    )
+    assert cleared.status_code == 200 and cleared.json()["data"]["title"] == ""
     other = await app_client.post(
         "/api/v1/auth/register", json={**ACCOUNT, "email": "diary-other@example.com"}, headers=ORIGIN,
     )
@@ -29,5 +35,5 @@ async def test_diary_crud_paging_conflicts_and_ownership(app_client):
     credentials = {key: ACCOUNT[key] for key in ("email", "password")}
     login = await app_client.post("/api/v1/auth/login", json=credentials, headers=ORIGIN)
     assert (await app_client.delete(path, headers={
-        **ORIGIN, "X-CSRF-Token": login.json()["data"]["csrf_token"], "If-Match": updated.headers["ETag"],
+        **ORIGIN, "X-CSRF-Token": login.json()["data"]["csrf_token"], "If-Match": cleared.headers["ETag"],
     })).status_code == 204

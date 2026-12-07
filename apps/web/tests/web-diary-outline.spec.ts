@@ -38,6 +38,7 @@ test('diary preview and outline follow Markdown headings but skip code fences', 
   ].join('\n'));
 
   const outline = page.getByRole('complementary', { name: '日记目录' });
+  await outline.getByRole('button', { name: '筛选日记' }).click();
   await expect(outline.getByLabel('筛选日期')).toBeVisible();
   await outline.getByRole('button', { name: '目录', exact: true }).click();
   await expect(outline.getByRole('button', { name: '今天', exact: true })).toBeVisible();

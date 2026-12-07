@@ -19,14 +19,37 @@ test('editing a saved diary autosaves without pressing the save button', async (
   await page.getByLabel('标题', { exact: true }).fill('自动保存日记');
   await page.getByLabel('日期', { exact: true }).fill(date);
   await page.getByRole('textbox', { name: '正文', exact: true }).fill('第一段。');
-  await page.getByRole('button', { name: '保存日记' }).click();
-  await expect(page.getByText('日记已保存')).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
 
   await page.getByRole('textbox', { name: '正文', exact: true }).fill('第一段。\n自动追加的一段。');
-  await expect(page.getByText('已自动保存')).toBeVisible();
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
 
   await page.reload();
   await page.getByRole('button', { name: `自动保存日记 · ${date}` }).click();
   await page.getByRole('button', { name: '编辑正文' }).click();
-  await expect(page.getByRole('textbox', { name: '正文', exact: true })).toContainText('自动追加的一段。');
+  const body = page.getByRole('textbox', { name: '正文', exact: true });
+  await expect(body).toContainText('自动追加的一段。');
+  const title = page.getByLabel('标题', { exact: true });
+  await title.focus();
+  await expect(title).toHaveCSS('outline-style', 'none');
+  await expect(title).toHaveCSS('border-top-width', '0px');
+  const bar = page.locator('.web-diary-document-bar');
+  const toolbar = page.getByRole('group', { name: '文档工具栏' });
+  const before = [(await bar.boundingBox())!.y, (await toolbar.boundingBox())!.y];
+  await body.fill(Array.from({ length: 70 }, (_, index) => `正文第 ${index + 1} 行。`).join('\n'));
+  await body.press('Control+End');
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect([(await bar.boundingBox())!.y, (await toolbar.boundingBox())!.y]).toEqual(before);
+  await page.route('**/api/v1/diaries/*', (route) => route.request().method() === 'PATCH'
+    ? route.abort() : route.continue(), { times: 1 });
+  await body.fill('验证工具栏');
+  await body.press('Control+a');
+  await page.getByRole('button', { name: '下划线' }).click();
+  await expect(body).toHaveText('++验证工具栏++');
+  await expect(page.getByText('保存失败', { exact: true })).toBeVisible();
+  await expect(body).toHaveText('++验证工具栏++');
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '预览正文' }).click();
+  await expect(page.getByLabel('日记预览').locator('u')).toHaveText('验证工具栏');
 });

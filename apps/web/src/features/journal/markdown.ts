@@ -23,6 +23,20 @@ export interface RenderedDiary {
  */
 export function renderDiaryMarkdown(source: string): RenderedDiary {
   const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
+  md.inline.ruler.before('emphasis', 'diary_underline', (state, silent) => {
+    if (!state.src.startsWith('++', state.pos)) return false;
+    const end = state.src.indexOf('++', state.pos + 2);
+    if (end <= state.pos + 2 || end >= state.posMax) return false;
+    const content = state.src.slice(state.pos + 2, end);
+    if (content.includes('\n') || content.trim() !== content) return false;
+    if (!silent) {
+      state.push('underline_open', 'u', 1);
+      state.push('text', '', 0).content = content;
+      state.push('underline_close', 'u', -1);
+    }
+    state.pos = end + 2;
+    return true;
+  });
   const tokens = md.parse(source, {});
   const headings: DiaryHeading[] = [];
 

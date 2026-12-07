@@ -108,6 +108,7 @@ class SettingsPatch(BaseModel):
 
 
 type DiaryTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+type OptionalDiaryTitle = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
 TagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -136,7 +137,7 @@ class TagListItem(TagEntry):
 
 class DiaryWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    title: DiaryTitle
+    title: OptionalDiaryTitle = ""
     content: str
     diary_date: date
     ai_access: bool = False
@@ -145,7 +146,7 @@ class DiaryWrite(BaseModel):
 
 class DiaryPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    title: DiaryTitle | None = None
+    title: OptionalDiaryTitle | None = None
     content: str | None = None
     diary_date: date | None = None
     ai_access: bool | None = None
@@ -162,7 +163,7 @@ class DiaryPatch(BaseModel):
 class DiarySummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
-    title: DiaryTitle
+    title: OptionalDiaryTitle
     diary_date: date
     ai_access: bool
     revision: int

@@ -208,7 +208,7 @@ export type Data_list_PlanTreeItem__ = {
 
 export type DiaryEntry = {
   "id": string;
-  "title": DiaryTitle;
+  "title": OptionalDiaryTitle;
   "diary_date": string;
   "ai_access": boolean;
   "revision": number;
@@ -220,7 +220,7 @@ export type DiaryEntry = {
 
 export type DiaryListItem = {
   "id": string;
-  "title": DiaryTitle;
+  "title": OptionalDiaryTitle;
   "diary_date": string;
   "ai_access": boolean;
   "revision": number;
@@ -231,7 +231,7 @@ export type DiaryListItem = {
 };
 
 export type DiaryPatch = {
-  "title"?: DiaryTitle | null;
+  "title"?: OptionalDiaryTitle | null;
   "content"?: string | null;
   "diary_date"?: string | null;
   "ai_access"?: boolean | null;
@@ -241,7 +241,7 @@ export type DiaryPatch = {
 export type DiaryTitle = string;
 
 export type DiaryWrite = {
-  "title": DiaryTitle;
+  "title"?: OptionalDiaryTitle;
   "content": string;
   "diary_date": string;
   "ai_access"?: boolean;
@@ -398,6 +398,8 @@ export type NodePosition = {
   "width"?: number | null;
   "height"?: number | null;
 };
+
+export type OptionalDiaryTitle = string;
 
 export type Page_ConversationEntry_ = {
   "items": Array<ConversationEntry>;
