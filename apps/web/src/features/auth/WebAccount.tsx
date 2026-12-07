@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { CalendarDays, Check, ChevronDown, LayoutGrid, Palette, UserRound, type LucideIcon } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ApiError } from '@/lib/api';
@@ -10,6 +11,18 @@ import type { SettingsPatch, WebSettings, WebUser } from '@/lib/v1-types';
 const views = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['year', '年度'], ['unscheduled', '待安排']] as const;
 const themes = [['default', '知途默认'], ['moss', '浅苔绿'], ['mist', '雾霭蓝']] as const;
 const panels = [['diary', '日记'], ['workspace', '成长空间'], ['chat', '对话'], ['memory', '个人记忆']] as const;
+
+function SettingsGroup({ icon: Icon, title, summary, expanded, children }: {
+  icon: LucideIcon; title: string; summary: string; expanded?: boolean; children: ReactNode;
+}) {
+  return <details className="web-settings-group" open={expanded}>
+    <summary><span className="web-settings-icon"><Icon size={23} aria-hidden="true"/></span>
+      <strong>{title}</strong><span className="web-settings-summary">{summary}</span>
+      <ChevronDown size={17} aria-hidden="true"/>
+    </summary>
+    <div className="web-settings-fields">{children}</div>
+  </details>;
+}
 
 export function WebAccount({ embedded = false, onThemePreview, onSettingsSaved }: {
   embedded?: boolean;
@@ -107,10 +120,37 @@ export function WebAccount({ embedded = false, onThemePreview, onSettingsSaved }
     });
   }
 
+  const profile = user && <form onSubmit={saveProfile}>
+    <p>{user.email}</p>
+    <label>显示名<input name="name" required maxLength={80} defaultValue={user.display_name}/></label>
+    <button disabled={pending}>保存资料</button>
+  </form>;
+
+  const theme = settings && <fieldset className="web-theme-options" disabled={pending}>
+      <legend>主题颜色</legend>
+      {themes.map(([value, label]) => <label key={value}>
+        <input type="radio" name="theme" value={value} defaultChecked={value === settings.theme_color}
+          onChange={() => onThemePreview?.(value)}/>
+        <span data-swatch={value} aria-hidden="true"/>{label}
+      </label>)}
+    </fieldset>;
+  const timezone = settings && <label>时区<input name="timezone" required defaultValue={settings.timezone}/></label>;
+  const navigation = settings && <>
+    <label>默认首页<select name="home" defaultValue={settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view}>
+      {views.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+    <label><input type="checkbox" name="main" defaultChecked={settings.primary_nav_collapsed}/>收起主导航</label>
+    {panels.map(([key, label]) => <label key={key}>
+      <input type="checkbox" name={key} defaultChecked={settings.secondary_nav_collapsed[key]}/>收起{label}侧栏
+    </label>)}
+  </>;
+
   const card = <section className={embedded ? "web-personal-settings" : "auth-card web-account"} aria-labelledby="account-heading">
     <h1 id="account-heading">{embedded || user ? '个人设置' : (register ? '创建知途账户' : '登录知途')}</h1>
     {error && <p role="alert" className="auth-error">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status" className={embedded ? 'web-settings-saved' : undefined}>
+      {embedded && <Check size={15} aria-hidden="true"/>}{notice}
+    </p>}
     {!ready ? <p role="status">正在读取账户…</p> : restoreFailed ? <button onClick={() => {
       setReady(false); setRestoreFailed(false); setError(''); setRestoreAttempt((current) => current + 1);
     }}>重试</button> : !user && embedded ? null : !user ? <>
@@ -126,30 +166,15 @@ export function WebAccount({ embedded = false, onThemePreview, onSettingsSaved }
       </button>
     </> : <>
       <Link href="/workspace">{embedded ? '返回工作台' : '进入新版工作台'}</Link>
-      <form onSubmit={saveProfile}>
-        {embedded && <h2>个人资料</h2>}
-        <p>{user.email}</p>
-        <label>显示名<input name="name" required maxLength={80} defaultValue={user.display_name}/></label>
-        <button disabled={pending}>保存资料</button>
-      </form>
-      {settings && <form onSubmit={saveSettings}>
-        {embedded && <h2>工作台偏好</h2>}
-        <fieldset className="web-theme-options" disabled={pending}>
-          <legend>主题颜色</legend>
-          {themes.map(([value, label]) => <label key={value}>
-            <input type="radio" name="theme" value={value} defaultChecked={value === settings.theme_color}
-              onChange={() => onThemePreview?.(value)}/>
-            <span data-swatch={value} aria-hidden="true"/>{label}
-          </label>)}
-        </fieldset>
-        <label>时区<input name="timezone" required defaultValue={settings.timezone}/></label>
-        <label>默认首页<select name="home" defaultValue={settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view}>
-          {views.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label><input type="checkbox" name="main" defaultChecked={settings.primary_nav_collapsed}/>收起主导航</label>
-        {panels.map(([key, label]) => <label key={key}>
-          <input type="checkbox" name={key} defaultChecked={settings.secondary_nav_collapsed[key]}/>收起{label}侧栏
-        </label>)}
+      {embedded ? <SettingsGroup icon={UserRound} title="个人资料" summary={user.display_name}>{profile}</SettingsGroup> : profile}
+      {settings && <form onSubmit={saveSettings} className={embedded ? 'web-settings-preferences' : undefined}>
+        {embedded ? <>
+            <SettingsGroup icon={Palette} title="外观与主题" expanded
+              summary={themes.find(([value]) => value === settings.theme_color)?.[1] ?? ''}>{theme}</SettingsGroup>
+            <SettingsGroup icon={LayoutGrid} title="工作台与导航" expanded
+              summary={`${views.find(([value]) => value === settings.default_home_view)?.[1] ?? '每日'}首页`}>{navigation}</SettingsGroup>
+            <SettingsGroup icon={CalendarDays} title="时间与日历" summary={settings.timezone}>{timezone}</SettingsGroup>
+        </> : <>{theme}{timezone}{navigation}</>}
         <button disabled={pending}>保存设置</button>
       </form>}
       {!settings && <button disabled={pending} onClick={() => void perform(async () => {

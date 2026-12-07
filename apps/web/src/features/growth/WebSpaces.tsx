@@ -1,7 +1,7 @@
 'use client';
 
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
-import { FolderOpen } from 'lucide-react';
+import { Archive, Plus, Sprout } from 'lucide-react';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -88,7 +88,7 @@ export function WebSpaces() {
     <h1>成长空间</h1>
     {error && <p role="alert">{error}</p>}
     <div className="web-space-toolbar">
-      <button disabled={busy} onClick={() => setCreating(!creating)}>{creating ? '取消创建' : '新建空间'}</button>
+      <button disabled={busy} onClick={() => setCreating(!creating)}>{creating ? '取消创建' : <><Plus size={17} aria-hidden="true"/>新建空间</>}</button>
       <WorkspaceSidebar><label>空间状态<select aria-label="空间状态" value={statusFilter} disabled={busy}
         onChange={(event) => {
           setStatusFilter(event.target.value as SpaceStatus);
@@ -106,7 +106,9 @@ export function WebSpaces() {
     {ready && !spaces.length && <p>暂无成长空间</p>}
     {!ready && !error && <p role="status">正在读取空间…</p>}
     <ul className="web-space-grid" aria-label="空间列表">{spaces.map((space) => <li key={space.id}>
-      <Link href={`/workspace/spaces/${space.root_canvas_id}`}><FolderOpen size={20} aria-hidden="true"/>{space.name}</Link>
+      <Link href={`/workspace/spaces/${space.root_canvas_id}`}><span className="web-space-icon" aria-hidden="true">
+        {space.status === 'archived' ? <Archive size={23}/> : <Sprout size={23}/>}
+      </span>{space.name}</Link>
       {space.status === 'archived' && <small className="web-space-archived">已归档</small>}
       {space.description && <p>{space.description}</p>}
       <div className="web-space-actions">

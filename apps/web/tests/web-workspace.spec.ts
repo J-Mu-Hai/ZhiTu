@@ -16,6 +16,10 @@ test('new workspace uses independent, durable left navigation', async ({ page },
   await page.getByRole('link', { name: '个人设置', exact: true }).click();
   await expect(page).toHaveURL(/\/workspace\/settings$/);
   await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  const themeGroup = page.locator('details').filter({ hasText: '外观与主题' });
+  await themeGroup.locator('summary').click();
+  await expect(page.getByRole('radio', { name: '浅苔绿' })).toBeHidden();
+  await themeGroup.locator('summary').click();
   await page.getByRole('radio', { name: '浅苔绿' }).check();
   await expect(page.locator('.web-workspace')).toHaveAttribute('data-theme', 'moss');
   await page.screenshot({ path: testInfo.outputPath('personal-settings-moss.png') });
