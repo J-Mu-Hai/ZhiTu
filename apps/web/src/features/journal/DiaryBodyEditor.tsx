@@ -52,8 +52,8 @@ export interface DiaryFormatting {
   apply: (format: Format, option?: string) => void;
 }
 
-export function DiaryBodyEditor({ value, disabled, onChange, ref: formatRef }: {
-  value: string; disabled: boolean; onChange: (value: string) => void; ref: Ref<DiaryFormatting>;
+export function DiaryBodyEditor({ value, disabled, onChange, label = "正文", ref: formatRef }: {
+  label?: string; value: string; disabled: boolean; onChange: (value: string) => void; ref: Ref<DiaryFormatting>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const localValue = useRef<string | undefined>(undefined);
@@ -154,7 +154,7 @@ export function DiaryBodyEditor({ value, disabled, onChange, ref: formatRef }: {
     publish();
   }
 
-  return <div ref={ref} className="web-diary-body-editor" role="textbox" aria-label="正文"
+  return <div ref={ref} className="web-diary-body-editor" role="textbox" aria-label={label}
     data-empty={!value} aria-placeholder="开始写下你的想法…"
     aria-multiline="true" aria-readonly={disabled} contentEditable={!disabled}
     onInput={publish} onKeyDown={formatHeading} onBlur={rememberSelection}

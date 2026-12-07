@@ -3,7 +3,8 @@
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
 
 import Link from 'next/link';
-import { File as FileIcon, FileText, Image as ImageIcon, Layers, MoreHorizontal, Clipboard } from 'lucide-react';
+import { DiaryBodyEditor } from '@/features/journal/DiaryBodyEditor';
+import { File as FileIcon, FileText, Image as ImageIcon, Layers, MoreHorizontal, Clipboard, LayoutGrid, Folder, ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   memo, useEffect, useRef, useState, type ChangeEvent, type FormEvent,
@@ -60,6 +61,10 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   const [confirmNodeDelete, setConfirmNodeDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [bodySaved, setBodySaved] = useState(false);
+  const [cutTarget, setCutTarget] = useState<{ kind: 'node' | 'edge'; id: string } | null>(null);
+  const [cutTrail, setCutTrail] = useState<{ x: number; y: number }[]>([]);
+  const cut = useRef<{ x: number; y: number; previousX: number; previousY: number; moved: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState<'canvas' | 'list' | 'timeline'>('canvas');
   const [groupTitle, setGroupTitle] = useState('');
@@ -239,6 +244,9 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      cut.current = null;
+      setCutTrail([]);
+      setCutTarget(null);
       setContextMenu(null);
       setCreateDraft(null);
       setMoreOpen(false);
@@ -299,6 +307,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     }
     setSelected(node);
     setText(node.markdown);
+    setBodySaved(false);
     setReadingNode(false);
     setRenaming(false);
     setConfirmNodeDelete(false);
@@ -734,7 +743,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
           ? { ...node, markdown: updated.markdown, content_revision: updated.content_revision }
           : node),
       });
-      setNotice(selected.node_type === 'subspace' ? '子空间描述已保存' : '文本节点已保存');
+      setBodySaved(true);
     });
   }
 
@@ -943,6 +952,41 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     setConnectDraft(null);
   }
 
+  function moveCut(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = cut.current;
+    if (!gesture || !(event.buttons & 2)) return;
+    const { clientX: x, clientY: y } = event;
+    if (!gesture.moved && Math.hypot(x - gesture.x, y - gesture.y) < 8) return;
+    if (!gesture.moved) {
+      gesture.moved = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      cancelConnect();
+      setEdgeEditor(null);
+    }
+    if (!cutTarget) {
+      const distance = Math.hypot(x - gesture.previousX, y - gesture.previousY);
+      const samples = Math.min(800, Math.max(1, Math.ceil(distance / 4)));
+      for (let step = 0; step <= samples; step++) {
+        const ratio = step / samples;
+        const hit = document.elementFromPoint(
+          gesture.previousX + (x - gesture.previousX) * ratio,
+          gesture.previousY + (y - gesture.previousY) * ratio,
+        )?.closest('[data-node-id], [data-edge-id]');
+        if (!hit || !event.currentTarget.contains(hit)) continue;
+        const node = hit.getAttribute('data-node-id');
+        const edge = hit.getAttribute('data-edge-id');
+        if (node) setCutTarget({ kind: 'node', id: node });
+        else if (edge) setCutTarget({ kind: 'edge', id: edge });
+        break;
+      }
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const start = { x: gesture.x - rect.left, y: gesture.y - rect.top };
+    setCutTrail((points) => [...(points.length ? points.slice(-140) : [start]), { x: x - rect.left, y: y - rect.top }]);
+    gesture.previousX = x;
+    gesture.previousY = y;
+  }
+
   function startQuickConnect(event: ReactMouseEvent<HTMLDivElement>, node: TextNodeEntry) {
     if ((event.target as Element).closest('a, button, input, textarea, summary')
       || window.getSelection()?.toString()) return;
@@ -1074,9 +1118,9 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
         <div className="web-canvas-directory-row">
           {isCurrent && <input type="checkbox" aria-label={`选择 ${node.title}`} disabled={busy}
             checked={selectedForGroup.has(node.id)} onChange={(event) => toggleGroup(node.id, event.target.checked)}/>}
-          {child ? <Link href={`/workspace/spaces/${child}`}>{node.title}</Link>
+          {child ? <Link href={`/workspace/spaces/${child}`} aria-current={child === canvasId ? 'page' : undefined}><Folder size={16} aria-hidden="true"/>{node.title}</Link>
             : <button type="button" aria-pressed={isCurrent && selectedForGroup.has(node.id)}
-              onClick={() => locate(node)}>{node.title}</button>}
+              onClick={() => locate(node)}>{node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/> : <FileText size={15} aria-hidden="true"/>}{node.title}</button>}
         </div>
         {child && !seen.has(child) && !!byCanvas.get(child)?.length && <details open={child === canvasId || ancestors.some((item) => item.child_canvas_id === child)}>
           <summary>子空间内容</summary>
@@ -1087,6 +1131,8 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   }
 
   const pageTitle = ancestors.at(-1)?.title ?? space?.name ?? '空间画布';
+  const cutNode = cutTarget?.kind === 'node' ? canvas?.nodes.find((node) => node.id === cutTarget.id) : undefined;
+  const cuttingSpace = cutNode?.node_type === 'subspace';
   const menuNode = contextMenu?.kind === 'node' ? nodeById.get(contextMenu.id) : undefined;
   const edgeEditorEntry = edgeEditor ? edges.find((edge) => edge.id === edgeEditor.id) : undefined;
   const edgeRemoteFrom = edgeEditorEntry && !nodeById.get(edgeEditorEntry.source_node_id);
@@ -1101,7 +1147,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   return <section className="web-canvas-page">
     <header className="web-canvas-topbar">
       <nav className="web-canvas-breadcrumb" aria-label="画布层级">
-        <Link className="web-canvas-crumb-root" href="/workspace/spaces" aria-label="返回成长空间">成长空间</Link>
+        <Link className="web-canvas-crumb-root" href="/workspace/spaces" aria-label="返回成长空间"><ArrowLeft size={19} aria-hidden="true"/></Link><span>成长空间</span>
         {space && (ancestors.length
           ? <><span className="web-canvas-crumb"><span aria-hidden="true">/</span>
             <Link href={`/workspace/spaces/${space.root_canvas_id}`}>{space.name}</Link></span></>
@@ -1118,6 +1164,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
         {canvas?.parent_canvas_id && <Link className="web-canvas-up"
           href={`/workspace/spaces/${canvas.parent_canvas_id}`}>返回上级画布</Link>}
       </nav>
+      <strong className="web-canvas-heading">{pageTitle}</strong>
       <div className="web-canvas-views" role="group" aria-label="空间视图">
         <button type="button" aria-pressed={tab === 'canvas'} onClick={() => setTab('canvas')}>画布</button>
         <button type="button" aria-pressed={tab === 'list'} onClick={() => setTab('list')}>计划</button>
@@ -1220,6 +1267,11 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
             const point = boardPoint(event);
             if (point && !busy) openCreateMenu(event.clientX, event.clientY, point.x, point.y);
           }}
+          onContextMenuCapture={(event) => {
+            if (!cut.current?.moved) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
           onContextMenu={(event) => {
             if ((event.target as Element).closest('.web-canvas-node, .web-canvas-edge-hit')) return;
             event.preventDefault();
@@ -1228,8 +1280,18 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
           data-selecting={!!selectionRect}
           data-compact={zoom < .55}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${Math.max(15, 24 * zoom)}px ${Math.max(15, 24 * zoom)}px` }}
-          onPointerDown={(event) => { if (event.button === 1) beginPan(event); else beginBand(event); }}
+          onPointerDown={(event) => {
+            if (event.button === 2) {
+              setCutTarget(null);
+              cut.current = busy || (selected && text !== selected.markdown) ? null : {
+                x: event.clientX, y: event.clientY, previousX: event.clientX, previousY: event.clientY, moved: false,
+              };
+            } else if (event.button === 1) beginPan(event);
+            else beginBand(event);
+          }}
           onPointerMove={(event) => {
+            moveCut(event);
+            if (cut.current?.moved) return;
             movePan(event);
             moveBand(event);
             const source = quickSource && nodeById.get(quickSource);
@@ -1240,8 +1302,11 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
             setHoverTarget(target && target !== source.id ? target : null);
           }}
           onPointerLeave={() => setHoverTarget(null)}
-          onPointerUp={() => { endPan(); endBand(); }}
-          onPointerCancel={() => { endPan(); endBand(); cancelConnect(); }}>
+          onPointerUp={() => { endPan(); endBand(); setCutTrail([]); }}
+          onPointerCancel={() => { endPan(); endBand(); cancelConnect(); cut.current = null; setCutTarget(null); setCutTrail([]); }}>
+          {cutTrail.length > 0 && <svg className="web-canvas-cut-trail" aria-hidden="true">
+            <polyline points={cutTrail.map(({ x, y }) => `${x},${y}`).join(' ')}/>
+          </svg>}
           <div className="web-canvas-board" aria-label="画布" style={{
             transform: `translate(${view.x}px, ${view.y}px) scale(${zoom})`,
           }}>
@@ -1269,7 +1334,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
                 const y2 = ty - dy * toClip;
                 return <g key={edge.id} className="web-canvas-edge" data-edge-id={edge.id}
                   data-remote={from.id !== edge.source_node_id || to.id !== edge.target_node_id}
-                  data-active={edgeEditor?.id === edge.id} data-dashed={edge.line_style === 'dashed'}
+                  data-cut={cutTarget?.kind === 'edge' && cutTarget.id === edge.id} data-active={edgeEditor?.id === edge.id} data-dashed={edge.line_style === 'dashed'}
                   onClick={(event) => {
                     event.stopPropagation();
                     if (quickSource) cancelConnect();
@@ -1292,7 +1357,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
             </svg>
             {displayNodes.map((node) => <div key={node.id} className="web-canvas-node"
               id={`canvas-node-${node.id}`} aria-label={`画布节点 ${node.title}`} data-node-id={node.id}
-              data-node-type={node.node_type} data-connect-target={hoverTarget === node.id} data-located={locatedId === node.id} data-selected={selectedForGroup.has(node.id)}
+              data-cut={cutTarget?.kind === 'node' && cutTarget.id === node.id} data-node-type={node.node_type} data-connect-target={hoverTarget === node.id} data-located={locatedId === node.id} data-selected={selectedForGroup.has(node.id)}
               style={{
                 left: node.x, top: node.y, zIndex: node.z_index,
                 width: resizePreview?.id === node.id ? resizePreview.width : node.width,
@@ -1459,9 +1524,10 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
           </form> : <button type="button" disabled={busy} onClick={() => setRenaming(true)}>重命名节点</button>}
           {inspectorNode.node_type === 'text' && selected?.id === inspectorNode.id
             ? <form onSubmit={save}>
-              {readingNode ? <CanvasMarkdown source={text}/> : <label>文本内容<textarea rows={12} value={text} disabled={busy} onChange={(event) => {
-                setText(event.target.value); setError('');
-              }}/></label>}
+              {readingNode ? <CanvasMarkdown source={text}/> : <DiaryBodyEditor
+                key={selected.id} ref={null} label="文本内容" value={text} disabled={false}
+                onChange={(value) => { setText(value); setBodySaved(false); setError(''); }}/>}
+              {bodySaved && text === selected.markdown && <small className="web-canvas-saved" role="status">文本节点已保存</small>}
               <div className="web-canvas-node-actions">
                 <button disabled={busy}>保存文本</button>
                 <button type="button" onClick={() => setReadingNode(!readingNode)}>{readingNode ? '返回编辑' : '放大阅读'}</button>
@@ -1482,6 +1548,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
                 <label>子空间描述<textarea rows={3} value={text} disabled={busy}
                   onChange={(event) => { setText(event.target.value); setError(''); }}/></label>
                 <button disabled={busy || text === selected.markdown}>保存描述</button>
+                {bodySaved && text === selected.markdown && <small role="status">子空间描述已保存</small>}
               </form>}
               {inspectorNode.node_type === 'subspace' && inspectorNode.child_canvas_id && <p>
                 <Link href={`/workspace/spaces/${inspectorNode.child_canvas_id}`}>进入子空间</Link>
@@ -1515,6 +1582,8 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     </div>}
 
     <WorkspaceSidebar>
+      {space && <Link className="web-canvas-root" href={`/workspace/spaces/${space.root_canvas_id}`}
+        aria-current={space.root_canvas_id === canvasId ? 'page' : undefined}><LayoutGrid size={17} aria-hidden="true"/>主画布</Link>}
       <label>搜索空间内容<input value={directoryQuery} onChange={(event) => setDirectoryQuery(event.target.value)}/></label>
       {renderDirectory(directoryQuery.trim()
         ? edgeChoices.filter((node) => node.title.toLocaleLowerCase().includes(directoryQuery.trim().toLocaleLowerCase()))
@@ -1689,6 +1758,23 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
         <div className="web-canvas-modal-actions">
           <button type="button" disabled={busy} onClick={() => setMoveDialog(false)}>取消</button>
           <button type="button" disabled={busy || !moveTarget} onClick={() => moveSelected(moveTarget)}>移动所选</button>
+        </div>
+      </div>
+    </div>}
+
+    {cutTarget && !cutTrail.length && <div className="web-canvas-modal" role="dialog" aria-modal="true" aria-label="确认切割">
+      <div className="web-canvas-modal-panel">
+        <h2>{cuttingSpace ? '解放子空间内容' : cutNode ? '删除节点' : '断开连线'}</h2>
+        <p>{cuttingSpace ? `将「${cutNode?.title}」中的内容移回当前画布。`
+          : cutNode ? `删除「${cutNode.title}」及与它相连的关系。` : '移除这条连线。'}</p>
+        <div className="web-canvas-modal-actions">
+          <button type="button" autoFocus onClick={() => setCutTarget(null)}>取消</button>
+          <button type="button" disabled={busy} onClick={() => {
+            setCutTarget(null);
+            if (cuttingSpace) ungroupSelected(cutNode);
+            else if (cutNode) deleteNode(cutNode);
+            else if (cutTarget.kind === 'edge') deleteEdge(cutTarget.id);
+          }}>确认切割</button>
         </div>
       </div>
     </div>}

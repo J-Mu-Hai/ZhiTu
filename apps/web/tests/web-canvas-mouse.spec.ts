@@ -85,4 +85,37 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   await expect(page.getByLabel('画布节点 鼠标节点一')).toBeVisible();
   await expect(page.getByLabel('画布节点 鼠标节点二')).toBeVisible();
   await expect(page.locator('.web-canvas-edges text')).toHaveText('鼠标关系');
+
+  const line = (await page.locator('.web-canvas-edge-line').boundingBox())!;
+  await page.mouse.move(line.x + line.width / 2, line.y + line.height / 2 - 18);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(line.x + line.width / 2, line.y + line.height / 2 + 18, { steps: 8 });
+  await page.mouse.up({ button: 'right' });
+  const cutEdge = page.getByRole('dialog', { name: '确认切割' });
+  await expect(cutEdge.getByRole('heading')).toHaveText('断开连线');
+  await cutEdge.getByRole('button', { name: '确认切割' }).click();
+  await expect(page.locator('.web-canvas-edge-line')).toHaveCount(0);
+
+  const target = page.getByLabel('画布节点 鼠标节点二').locator('strong');
+  const hit = (await target.boundingBox())!;
+  await page.mouse.move(hit.x + 4, hit.y + 4);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(hit.x + 40, hit.y + 4, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  const cut = page.getByRole('dialog', { name: '确认切割' });
+  await expect(cut).toContainText('鼠标节点二');
+  await cut.getByRole('button', { name: '确认切割' }).click();
+  await expect(page.getByLabel('画布节点 鼠标节点二')).toHaveCount(0);
+
+  await page.getByRole('link', { name: '返回上级画布' }).click();
+  const subspaceTitle = page.getByLabel('画布节点 鼠标子空间').locator('strong');
+  const spaceHit = (await subspaceTitle.boundingBox())!;
+  await page.mouse.move(spaceHit.x + 4, spaceHit.y + 4);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(spaceHit.x + 40, spaceHit.y + 4, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await expect(cut.getByRole('heading')).toHaveText('解放子空间内容');
+  await cut.getByRole('button', { name: '确认切割' }).click();
+  await expect(page.getByLabel('画布节点 鼠标子空间')).toHaveCount(0);
+  await expect(page.getByLabel('画布节点 鼠标节点一')).toBeVisible();
 });

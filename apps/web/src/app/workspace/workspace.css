@@ -918,3 +918,24 @@
   .web-settings-summary { grid-column: 2; grid-row: 2; }
   .web-settings-group summary > svg { grid-column: 3; grid-row: 1; }
 }
+
+.web-canvas-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 12px; padding-block: 7px 0; }
+.web-canvas-breadcrumb { grid-area: 1 / 1; }
+.web-canvas-heading { grid-area: 2 / 1; font-size: 19px; padding-left: 31px; overflow-wrap: anywhere; }
+.web-canvas-views { grid-area: 3 / 1 / 4 / -1; justify-self: start; margin: 5px 0; background: none; }
+.web-canvas-collaboration { grid-area: 1 / 2 / 3 / 3; }
+.web-canvas-more { grid-area: 1 / 3 / 3 / 4; }
+.web-canvas-root, .web-canvas-directory-row :is(a, button) { display: flex; align-items: center; gap: 8px; }
+.web-canvas-root { padding: 9px; margin-bottom: 12px; border-radius: 8px; color: var(--workspace-accent); text-decoration: none; font-weight: 650; }
+.web-canvas-root[aria-current="page"], .web-canvas-directory-row a[aria-current="page"] { background: var(--workspace-tint); }
+.web-canvas-directory-row svg { flex: none; color: var(--workspace-accent); }
+.web-canvas-inspector .web-diary-body-editor {
+  min-height: 190px; max-height: 46vh; overflow-y: auto; padding: 10px;
+  border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface);
+}
+.web-canvas-inspector .web-diary-body-editor:focus { border-color: var(--workspace-accent); }
+.web-canvas-inspector .web-diary-body-editor :is(h1,h2,h3,h4,h5,h6), .web-canvas-saved { color: var(--workspace-accent); }
+.web-canvas-cut-trail { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+.web-canvas-cut-trail polyline { fill: none; stroke: #ad524c; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.web-canvas-node[data-cut="true"] { outline: 2px solid #ad524c; }
+.web-canvas-page .web-canvas-edge[data-cut="true"] .web-canvas-edge-line { stroke: #ad524c; }

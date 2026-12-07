@@ -16,8 +16,12 @@ test('an empty subspace accepts content and the root directory locates and manag
   await createSubspaceNode(page, '参考资料');
   await page.getByRole('link', { name: '进入子空间' }).click();
   await createTextNode(page, '研究笔记');
-  await page.getByLabel('文本内容').fill('## 摘要\n\n- 资料一\n- 资料二');
+  const body = page.getByRole('textbox', { name: '文本内容' });
+  await body.pressSequentially('## ');
+  await body.pressSequentially('摘要');
+  await expect(body.getByRole('heading', { level: 2 })).toHaveText('摘要');
   await expect(page.getByText('文本节点已保存')).toBeVisible();
+  await expect(body).toBeFocused();
   await page.getByRole('link', { name: '返回上级画布' }).click();
   await expect(page.getByLabel('画布节点 参考资料')).toBeVisible();
 

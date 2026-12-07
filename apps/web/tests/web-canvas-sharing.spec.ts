@@ -22,11 +22,11 @@ test('shared content stays in sync while a copy is independent, and nodes can be
   await page.getByRole('button', { name: '引用同一内容' }).click();
   await expect(page.getByText('已创建共享同一内容的节点')).toBeVisible();
   await page.getByRole('button', { name: '原节点 引用', exact: true }).click();
-  await expect(page.getByLabel('文本内容')).toHaveValue('共享正文');
+  await expect(page.getByLabel('文本内容')).toHaveText('共享正文');
   await page.getByLabel('文本内容').fill('改后正文');
   await page.getByRole('button', { name: '保存文本' }).click();
   await page.getByRole('button', { name: '原节点', exact: true }).click();
-  await expect(page.getByLabel('文本内容')).toHaveValue('改后正文');
+  await expect(page.getByLabel('文本内容')).toHaveText('改后正文');
 
   await page.getByRole('button', { name: '复制为新节点' }).click();
   await expect(page.getByText('内容已复制为新节点')).toBeVisible();
@@ -34,7 +34,7 @@ test('shared content stays in sync while a copy is independent, and nodes can be
   await page.getByLabel('文本内容').fill('副本正文');
   await page.getByRole('button', { name: '保存文本' }).click();
   await page.getByRole('button', { name: '原节点', exact: true }).click();
-  await expect(page.getByLabel('文本内容')).toHaveValue('改后正文');
+  await expect(page.getByLabel('文本内容')).toHaveText('改后正文');
 
   await page.getByRole('button', { name: '原节点 副本', exact: true }).click();
   await page.getByRole('button', { name: '删除节点' }).click();

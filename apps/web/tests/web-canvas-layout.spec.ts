@@ -27,8 +27,8 @@ test('the canvas owns the viewport and panels do not move it', async ({ page }, 
 
     const canvas = await page.getByLabel('画布视野').boundingBox();
     expect(canvas).not.toBeNull();
-    expect(canvas!.y).toBeLessThan(90);
-    expect(canvas!.height).toBeGreaterThan(size.height - 110);
+    expect(canvas!.y).toBeLessThan(115);
+    expect(canvas!.height).toBeGreaterThan(size.height - 125);
     expect(canvas!.width).toBeGreaterThan(size.width * 0.6);
 
     const inspector = page.getByRole('complementary', { name: '节点详情' });
