@@ -50,8 +50,13 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   await expect(page.locator('.web-canvas-connect-draft')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.web-canvas-connect-draft')).toHaveCount(0);
-  await first.locator('strong').click({ button: 'right' });
-  await page.getByLabel('画布节点 鼠标节点二').locator('strong').click();
+  // 右键按住从一个节点拖到另一个节点：松手就是一条连线。
+  const fromBox = (await first.boundingBox())!;
+  const toBox = (await page.getByLabel('画布节点 鼠标节点二').boundingBox())!;
+  await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(toBox.x + toBox.width / 2, toBox.y + toBox.height / 2, { steps: 10 });
+  await page.mouse.up({ button: 'right' });
   await expect(page.getByText('连线已创建')).toBeVisible();
   await clickEdgeBetween(page, '鼠标节点一', '鼠标节点二');
   const editor = page.getByRole('dialog', { name: '编辑连线' });
@@ -129,9 +134,9 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(spaceHit.x + 40, spaceHit.y + 4, { steps: 5 });
   await page.mouse.up({ button: 'right' });
-  const cut = page.getByRole('dialog', { name: '确认切割' });
-  await expect(cut.getByRole('heading')).toHaveText('解放子空间内容');
-  await cut.getByRole('button', { name: '确认切割' }).click();
+  // 子空间现在也是松手即解散：不再弹确认框，内容直接回到当前画布。
+  await expect(page.getByRole('dialog', { name: '确认切割' })).toHaveCount(0);
+  await expect(page.getByText('子空间已解组')).toBeVisible();
   await expect(page.getByLabel('画布节点 鼠标子空间')).toHaveCount(0);
   await expect(page.getByLabel('画布节点 鼠标节点一')).toBeVisible();
 });

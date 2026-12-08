@@ -30,9 +30,8 @@ test('rubber-band selection picks intersecting nodes and feeds grouping', async 
   );
   await page.mouse.up();
 
-  await expect(page.getByLabel('选择 节点一')).toBeChecked();
-  await expect(page.getByLabel('选择 节点二')).toBeChecked();
-  await expect(page.getByText('已选 2 个节点')).toBeVisible();
+  await expect(page.getByRole('group', { name: '选中节点操作' })).toContainText('已选 2 个节点');
+  await expect(page.locator('.web-canvas-tree-row[data-selected="true"]')).toHaveCount(2);
   await groupSelection(page, '框选子空间');
   await expect(page.getByRole('link', { name: '进入子空间' }).first()).toBeVisible();
 });

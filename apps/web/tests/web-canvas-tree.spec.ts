@@ -74,15 +74,18 @@ test('the space directory renders a grouped tree with counts and a create entry'
   await page.screenshot({ path: testInfo.outputPath('canvas-tree.png') });
 });
 
-test('a directory row still selects a node for batch actions', async ({ page }) => {
+test('a directory row selects without a checkbox and marks the row', async ({ page }) => {
   await registerAndOpenSpace(page, '目录选择测试', `tree-pick-${Date.now()}@example.com`);
 
-  await createAtBoard(page, 'subspace', '参考资料');
   await createAtBoard(page, 'text', '资料清单');
+  await createAtBoard(page, 'text', '参考资料');
 
   const directory = page.getByRole('complementary', { name: '空间目录' });
-  await directory.getByRole('checkbox', { name: '选择 参考资料' }).check();
-  await directory.getByRole('checkbox', { name: '选择 资料清单' }).check();
+  // 不再有勾选框：点行选中并定位，Ctrl/⌘ 点追加多选，行本身用底色标记选中。
+  await expect(directory.getByRole('checkbox')).toHaveCount(0);
+  await directory.getByRole('button', { name: '资料清单' }).click();
+  await expect(page.getByLabel('画布节点 资料清单')).toHaveAttribute('data-selected', 'true');
+  await directory.getByRole('button', { name: '参考资料' }).click({ modifiers: ['Control'] });
   await expect(page.getByRole('group', { name: '选中节点操作' })).toContainText('已选 2 个节点');
-  await expect(page.getByLabel('画布节点 参考资料')).toHaveAttribute('data-selected', 'true');
+  await expect(directory.locator('.web-canvas-tree-row[data-selected="true"]')).toHaveCount(2);
 });

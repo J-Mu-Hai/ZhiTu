@@ -959,22 +959,14 @@
 }
 .web-canvas-tree-row:hover { background: var(--workspace-tint); }
 .web-canvas-tree-row[data-current="true"] { background: var(--workspace-tint); }
-/* 批量选择框：平时收起来，悬停当前行或已选中时才出现——
-   目录首先是「读层级」的地方，一排默认可见的方块会把扫读节奏打断。
-   但可访问名和点击区域不变（「选择 X」仍是真 input，验收与批量操作都靠它）。 */
-.web-canvas-tree-row > input[type="checkbox"] {
-  appearance: none; flex: none; width: 13px; height: 13px; margin: 0;
-  border: 1px solid var(--workspace-border); border-radius: 4px; background: #fff;
-  opacity: 0; cursor: pointer; transition: opacity .12s ease, background-color .12s ease;
+/* 选中不再画复选框：整行淡底 + 左侧色条，扫读层级时不会多出一排方块。
+   多选靠 Ctrl/⌘/Shift 点行（见 renderDirectory），可访问名仍是行里的按钮本身。 */
+.web-canvas-tree-row[data-selected="true"] {
+  background: var(--workspace-tint);
+  box-shadow: inset 2px 0 0 var(--workspace-accent);
 }
-.web-canvas-tree-row:hover > input[type="checkbox"],
-.web-canvas-tree-row > input[type="checkbox"]:checked,
-.web-canvas-tree-row > input[type="checkbox"]:focus-visible { opacity: 1; }
-.web-canvas-tree-row > input[type="checkbox"]:checked {
-  border-color: var(--workspace-accent);
-  background: var(--workspace-accent)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 4.9 8.6 9.5 3.9' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / 10px 10px no-repeat;
+.web-canvas-tree-row[data-selected="true"] .web-canvas-tree-label {
+  color: var(--workspace-accent); font-weight: 600;
 }
 .web-canvas-tree-row :is(a, button) {
   display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0;
@@ -1088,6 +1080,13 @@
 .web-canvas-layout-error { pointer-events: auto; }
 .web-canvas-layout-error button { margin-left: 6px; }
 .web-canvas-node .web-canvas-node-body img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* 图片卡：画面从「图片」那一行下面一直铺到卡片底边。
+   之前正文区带 12px 内边距又是 contain，图片只占卡片中间一小块，看着很空。 */
+.web-canvas-node[data-node-type="image"] .web-canvas-node-body { padding: 0; gap: 0; }
+.web-canvas-node[data-node-type="image"] .web-canvas-node-body img {
+  display: block; width: 100%; height: 100%; flex: 1; min-height: 0;
+  object-fit: cover; border-radius: 0 0 11px 11px;
+}
 .web-canvas-viewport[data-compact="true"] .web-canvas-node[data-node-type="image"] > .web-canvas-node-body { visibility: visible; }
 .web-canvas-subspace-preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(34px, .65fr); gap: 6px; }
 .web-canvas-subspace-thumb { display: block; width: 100%; max-height: 82px; min-height: 38px; border-radius: 6px; background: #f4f7f4; }

@@ -29,6 +29,16 @@ test('image and file nodes reference private assets and render on the canvas', a
   await expect(imageCard.locator('img')).toBeVisible();
   await expect.poll(async () => imageCard.locator('img').evaluate((node) => (node as HTMLImageElement).naturalWidth))
     .toBeGreaterThan(0);
+  /*
+   * 图片卡的饱满度：卡片按标准尺寸落位，画面铺满头部以下的整块区域（cover），
+   * 不再像旧版那样在 220×160 的小卡里留一圈白边。
+   */
+  const cardBox = (await imageCard.boundingBox())!;
+  const imageBox = (await imageCard.locator('img').boundingBox())!;
+  expect(cardBox.width).toBeGreaterThanOrEqual(300);
+  expect(imageBox.width / cardBox.width).toBeGreaterThan(0.95);
+  expect(imageBox.height / cardBox.height).toBeGreaterThan(0.75);
+  await expect(imageCard.locator('img')).toHaveCSS('object-fit', 'cover');
   await imageCard.dblclick();
   await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: '图片预览' }).locator('img')).toBeVisible();

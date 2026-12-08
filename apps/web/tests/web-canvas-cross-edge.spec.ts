@@ -16,7 +16,7 @@ test('a cross-canvas edge shows a remote endpoint and its label can be edited', 
 
   for (const title of ['节点一', '节点二']) await createTextNode(page, title);
 
-  await page.getByLabel('选择 节点二').check();
+  await page.getByRole('button', { name: '节点二', exact: true }).click();
   await groupSelection(page, '远程子空间');
   await expect(page.getByLabel('画布节点 远程子空间')).toBeVisible();
 

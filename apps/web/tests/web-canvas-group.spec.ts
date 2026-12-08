@@ -16,8 +16,10 @@ test('selected nodes become a persistent subcanvas and can be re-entered', async
 
   for (const title of ['节点一', '节点二']) await createTextNode(page, title);
 
-  await page.getByLabel('选择 节点一').check();
-  await page.getByLabel('选择 节点二').check();
+  const directory = page.getByRole('complementary', { name: '空间目录' });
+  await directory.getByRole('button', { name: '节点一' }).click();
+  await directory.getByRole('button', { name: '节点二' }).click({ modifiers: ['Control'] });
+  await expect(page.getByRole('group', { name: '选中节点操作' })).toContainText('已选 2 个节点');
   await groupSelection(page, '研究子空间');
   await expect(page.getByLabel('画布节点 研究子空间')).toBeVisible();
 

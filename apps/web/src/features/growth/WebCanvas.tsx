@@ -109,7 +109,11 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   const [bodySaved, setBodySaved] = useState(false);
   const [cutTarget, setCutTarget] = useState<{ kind: 'node' | 'edge'; id: string } | null>(null);
   const [cutTrail, setCutTrail] = useState<{ x: number; y: number }[]>([]);
-  const cut = useRef<{ x: number; y: number; previousX: number; previousY: number; moved: boolean } | null>(null);
+  const cut = useRef<{
+    x: number; y: number; previousX: number; previousY: number; moved: boolean;
+    /** 手势从哪个节点上按下。右键从 A 拖到 B 时用它区分「连线」与「切割」。 */
+    fromNodeId: string | null;
+  } | null>(null);
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState<'canvas' | 'list' | 'timeline'>('canvas');
   const [titleDraft, setTitleDraft] = useState('');
@@ -391,7 +395,21 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         method: 'POST', body: { title: asset.file_name.slice(0, 120), type, asset_id: asset.id, x: target.x, y: target.y },
         csrfToken: csrf, ifMatch: etag(canvas.revision), idempotencyKey: crypto.randomUUID(),
       });
-      setCanvas(data);
+      let next = data;
+      const created = data.nodes.at(-1);
+      /*
+       * 图片卡默认按标准卡片尺寸落位：创建接口只收坐标，尺寸走一次布局写入。
+       * 220×160 的旧默认值扣掉头部只剩一百来像素高，画面显得又小又空。
+       */
+      if (created && type === 'image') {
+        const { data: sized } = await v1Fetch<CanvasEntry>(`${canvasPath}/layout`, {
+          method: 'POST',
+          body: { changes: [{ node_id: created.id, x: created.x, y: created.y, width: NODE_SIZE.width, height: NODE_SIZE.height }] },
+          csrfToken: csrf, ifMatch: etag(data.revision),
+        });
+        next = sized;
+      }
+      setCanvas(next);
       setNotice('文件节点已添加');
     });
   }
@@ -1212,31 +1230,49 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   }
 
   /**
-   * 松手即执行：划过什么就处理什么。
+   * 松手即执行：右键按住拖动这一下，按起点和落点决定做什么。
    *
-   * 原来划到目标后还要再点一次「确认切割」对话框，手感上等于「划了没生效」。
-   * 现在节点与连线当场处理；只有子空间解组保留一次确认——它会把内部内容搬回当前画布，
-   * 不是一个可以随手撤销的动作。Esc 仍然随时放弃，不产生任何写入。
+   * - 从节点 A 拖到节点 B → 连一条线（这是「右键连两个节点」的手势）
+   * - 划过节点 → 当场删除
+   * - 划过子空间 → 当场解散，内容移回当前画布
+   * - 划过连线 → 当场断开
+   *
+   * 以前划完还要点一次「确认切割」，并且从节点往另一个节点拖会把它切掉而不是连上，
+   * 于是「右键能连线」这件事看起来根本没实现。Esc 仍然随时放弃，不写任何东西。
    */
-  function finishCut() {
+  function finishCut(event: { clientX: number; clientY: number }) {
     const gesture = cut.current;
     const target = cutTarget;
     cut.current = null;
     setCutTrail([]);
-    if (!gesture?.moved || !target) { setCutTarget(null); return; }
+    if (!gesture?.moved) { setCutTarget(null); return; }
+    const droppedOn = (document.elementFromPoint(event.clientX, event.clientY) as Element | null)
+      ?.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null;
+    if (gesture.fromNodeId && droppedOn && droppedOn !== gesture.fromNodeId) {
+      setCutTarget(null);
+      createEdge(gesture.fromNodeId, droppedOn);
+      return;
+    }
+    if (!target) { setCutTarget(null); return; }
     if (target.kind === 'edge') {
       const edge = edges.find((item) => item.id === target.id);
-      const from = edge ? nodeById.get(edge.source_node_id)?.title : undefined;
-      const to = edge ? nodeById.get(edge.target_node_id)?.title : undefined;
+      const fromNode = edge ? nodeById.get(edge.source_node_id) : undefined;
+      const toNode = edge ? nodeById.get(edge.target_node_id) : undefined;
       setCutTarget(null);
-      deleteEdge(target.id, from && to ? `已断开「${from}」到「${to}」` : '连线已断开');
+      deleteEdge(target.id, fromNode && toNode
+        ? `已断开「${displayTitle(fromNode)}」到「${displayTitle(toNode)}」`
+        : '连线已断开');
       return;
     }
     const node = canvas?.nodes.find((item) => item.id === target.id);
     if (!node) { setCutTarget(null); return; }
-    if (node.node_type === 'subspace' && node.child_canvas_id) return;
     setCutTarget(null);
-    deleteNode(node, `已删除「${node.title}」`);
+    if (node.node_type === 'subspace' && node.child_canvas_id) {
+      setSelectedForGroup(new Set([node.id]));
+      ungroupSelected(node);
+      return;
+    }
+    deleteNode(node, `已删除「${displayTitle(node)}」`);
   }
 
   function startAssetFromMenu(accept: string) {
@@ -1308,8 +1344,9 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
    * 字，层级只能靠一列重复的标签读出来。现在整行就是一级：子空间行自带折叠箭头、
    * 类型图标和子项数量，子级缩进 14px，标题一眼能看完层级。
    *
-   * 可访问名保持原样：子空间行是链接、叶子行是按钮（名字就是标题），当前画布上的节点
-   * 仍带「选择 X」复选框——这三个是验收用例和批量操作依赖的锚点，不能随样式一起改。
+   * 可访问名保持原样：子空间行是链接、叶子行是按钮（名字就是标题）。选中不再画复选框，
+   * 改成整行底色 + 左侧色条：目录本身是读层级的地方，一排方块会把节奏打断；
+   * 点行 = 选中并定位，Ctrl/⌘/Shift 点 = 只切换选中（多选批量操作用）。
    */
   function renderDirectory(nodes: CanvasNodeOption[], depth = 0, seen: ReadonlySet<string> = new Set()) {
     if (!nodes.length) return null;
@@ -1317,15 +1354,12 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       {nodes.map((node) => {
         const child = node.child_canvas_id;
         const isCurrent = node.canvas_id === canvasId;
+        const selected = selectedForGroup.has(node.id);
         const children = child && !seen.has(child) ? byCanvas.get(child) ?? [] : [];
         const isOpen = !!child && (child === canvasId || ancestors.some((item) => item.child_canvas_id === child));
         return <li key={node.id} className="web-canvas-tree-item" data-depth={depth}>
           {child ? <details className="web-canvas-tree-folder" open={isOpen}>
             <summary className="web-canvas-tree-row" data-current={child === canvasId || undefined}>
-              {isCurrent && <input type="checkbox" aria-label={`选择 ${node.title}`} disabled={busy}
-                checked={selectedForGroup.has(node.id)}
-                onClick={(event) => event.stopPropagation()}
-                onChange={(event) => toggleGroup(node.id, event.target.checked)}/>}
               <ChevronRight className="web-canvas-tree-chevron" size={14} aria-hidden="true"/>
               <Link href={`/workspace/spaces/${child}`} aria-current={child === canvasId ? 'page' : undefined}
                 onClick={(event) => followCanvas(event, child)}>
@@ -1334,11 +1368,16 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
               </Link>
             </summary>
             {renderDirectory(children, depth + 1, new Set([...seen, child]))}
-          </details> : <div className="web-canvas-tree-row" data-current={isCurrent && selectedForGroup.has(node.id) || undefined}>
-            {isCurrent && <input type="checkbox" aria-label={`选择 ${node.title}`} disabled={busy}
-              checked={selectedForGroup.has(node.id)} onChange={(event) => toggleGroup(node.id, event.target.checked)}/>}
-            <button type="button" aria-pressed={isCurrent && selectedForGroup.has(node.id)}
-              onClick={() => locate(node)}>
+          </details> : <div className="web-canvas-tree-row" data-selected={selected || undefined}>
+            <button type="button" aria-pressed={selected} title={node.title}
+              onClick={(event) => {
+                const multi = event.ctrlKey || event.metaKey || event.shiftKey;
+                if (multi) { toggleGroup(node.id, !selected); return; }
+                setSelectedForGroup(new Set([node.id]));
+                // 搜索会命中深层节点：不在当前画布时直接带节点定位过去。
+                if (isCurrent) locate(node);
+                else navigateCanvas(node.canvas_id, node.id);
+              }}>
               {node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/>
                 : node.node_type === 'file' ? <FileIcon size={15} aria-hidden="true"/>
                   : <FileText size={15} aria-hidden="true"/>}
@@ -1355,8 +1394,6 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   const directoryNodes = directoryQuery.trim()
     ? edgeChoices.filter((node) => node.title.toLocaleLowerCase().includes(directoryQuery.trim().toLocaleLowerCase()))
     : byCanvas.get(space?.root_canvas_id ?? canvasId) ?? [];
-  const cutNode = cutTarget?.kind === 'node' ? canvas?.nodes.find((node) => node.id === cutTarget.id) : undefined;
-  const cuttingSpace = cutNode?.node_type === 'subspace';
   const menuNode = contextMenu?.kind === 'node' ? nodeById.get(contextMenu.id) : undefined;
   const edgeEditorEntry = edgeEditor ? edges.find((edge) => edge.id === edgeEditor.id) : undefined;
   const edgeRemoteFrom = edgeEditorEntry && !nodeById.get(edgeEditorEntry.source_node_id);
@@ -1507,8 +1544,11 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
           onPointerDown={(event) => {
             if (event.button === 2) {
               setCutTarget(null);
+              // 记住按下的位置是不是在某个节点上：右键从 A 拖到 B 是「连线」。
+              const fromNodeId = (event.target as Element).closest('[data-node-id]')?.getAttribute('data-node-id') ?? null;
               cut.current = busy || (selected && text !== selected.markdown) ? null : {
-                x: event.clientX, y: event.clientY, previousX: event.clientX, previousY: event.clientY, moved: false,
+                x: event.clientX, y: event.clientY, previousX: event.clientX, previousY: event.clientY,
+                moved: false, fromNodeId,
               };
             } else if (event.button === 1) beginPan(event);
             else beginBand(event);
@@ -1526,7 +1566,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
             setHoverTarget(target && target !== source.id ? target : null);
           }}
           onPointerLeave={() => setHoverTarget(null)}
-          onPointerUp={() => { endPan(); endBand(); finishCut(); }}
+          onPointerUp={(event) => { endPan(); endBand(); finishCut(event); }}
           onPointerCancel={() => { endPan(); endBand(); cancelConnect(); cut.current = null; setCutTarget(null); setCutTrail([]); }}>
           {cutTrail.length > 0 && <svg className="web-canvas-cut-trail" aria-hidden="true">
             <polyline points={cutTrail.map(({ x, y }) => `${x},${y}`).join(' ')}/>
@@ -1649,13 +1689,14 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
                 <button type="button" className="web-canvas-node-more" aria-label={`${displayTitle(node)} 更多操作`}
                   onClick={(event) => openNodeMenu(event, node)}><MoreHorizontal size={16}/></button>
               </header>
-              <div className="web-canvas-node-heading">
+              {/* 图片卡不单独占一行标题：参考图里图片卡只有「图片」这行分类，剩下整块都是画面。 */}
+              {node.node_type !== 'image' && <div className="web-canvas-node-heading">
                 <strong className="web-canvas-node-title-text">{displayTitle(node)}</strong>
                 {node.node_type === 'subspace' && node.child_canvas_id && <Link
                   className="web-canvas-node-enter" href={`/workspace/spaces/${node.child_canvas_id}`}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => followCanvas(event, node.child_canvas_id!)}>进入子空间</Link>}
-              </div>
+              </div>}
               <div className="web-canvas-node-body">
                 {node.node_type === 'subspace' ? <>
                   <small className="web-canvas-node-meta">子空间 · {(byCanvas.get(node.child_canvas_id ?? '') ?? []).length} 项</small>
@@ -2000,21 +2041,6 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         <div className="web-canvas-modal-actions">
           <button type="button" disabled={busy} onClick={() => setMoveDialog(false)}>取消</button>
           <button type="button" disabled={busy || !moveTarget} onClick={() => moveSelected(moveTarget)}>移动所选</button>
-        </div>
-      </div>
-    </div>}
-
-    {/* 切割只在「解组子空间」这一步停一次：节点与连线在松手时就已生效，不再回到这里。 */}
-    {cuttingSpace && cutNode && !cutTrail.length && <div className="web-canvas-modal" role="dialog" aria-modal="true" aria-label="确认切割">
-      <div className="web-canvas-modal-panel">
-        <h2>解放子空间内容</h2>
-        <p>将「{cutNode.title}」中的内容移回当前画布。</p>
-        <div className="web-canvas-modal-actions">
-          <button type="button" autoFocus onClick={() => setCutTarget(null)}>取消</button>
-          <button type="button" disabled={busy} onClick={() => {
-            setCutTarget(null);
-            ungroupSelected(cutNode);
-          }}>确认切割</button>
         </div>
       </div>
     </div>}

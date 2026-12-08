@@ -15,17 +15,23 @@ test('nodes can move back to the parent canvas and a subspace can be ungrouped',
   await page.getByRole('button', { name: '创建并打开' }).click();
 
   await createTextNode(page, '节点 A');
-  await page.getByLabel('选择 节点 A').check();
+  // 目录行就是选择器：点行选中并定位，不再有勾选框。
+  await page.getByRole('button', { name: '节点 A', exact: true }).click();
   await groupSelection(page, '研究子空间');
 
   await page.getByRole('link', { name: '进入子空间' }).first().click();
-  await page.getByLabel('选择 节点 A').check();
-  await page.getByRole('button', { name: '节点 A 更多操作' }).click();
+  await page.getByRole('button', { name: '节点 A', exact: true }).click();
+  const close = page.getByRole('button', { name: '关闭节点详情' });
+  if (await close.isVisible()) await close.click();
+  const nodeCard = page.getByLabel('画布节点 节点 A');
+  await nodeCard.hover();
+  await nodeCard.getByRole('button', { name: '节点 A 更多操作' }).click();
   await page.getByRole('menuitem', { name: '移回上级画布' }).click();
   await expect(page.getByRole('button', { name: '节点 A', exact: true })).toBeVisible();
 
-  await page.getByLabel('选择 研究子空间').check();
-  await page.getByRole('button', { name: '研究子空间 更多操作' }).click();
+  const spaceCard = page.getByLabel('画布节点 研究子空间');
+  await spaceCard.hover();
+  await spaceCard.getByRole('button', { name: '研究子空间 更多操作' }).click();
   await page.getByRole('menuitem', { name: '解组子空间' }).click();
   await expect(page.getByText('子空间已解组')).toBeVisible();
   await expect(page.getByRole('button', { name: '节点 A', exact: true })).toBeVisible();
