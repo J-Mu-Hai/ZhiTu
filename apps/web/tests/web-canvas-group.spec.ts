@@ -22,10 +22,21 @@ test('selected nodes become a persistent subcanvas and can be re-entered', async
   await expect(page.getByLabel('画布节点 研究子空间')).toBeVisible();
 
   await page.reload();
+  const parentViewport = page.getByLabel('画布视野');
+  const parentBox = (await parentViewport.boundingBox())!;
+  await expect(page.getByRole('img', { name: '子空间布局预览' })).toBeVisible();
   await page.getByRole('link', { name: '进入子空间' }).first().click();
+  const inset = page.getByRole('dialog', { name: '子空间画布' });
+  await expect(inset).toBeVisible();
+  expect((await inset.boundingBox())!.width).toBeLessThan(parentBox.width);
   await expect(page.getByRole('button', { name: '节点一', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '节点二', exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: '返回上级画布' }).click();
+  await page.reload();
+  await expect(inset.getByLabel('画布节点 节点一')).toBeVisible();
+  await inset.getByRole('link', { name: '返回上级画布' }).click();
+  await expect(inset).toHaveCount(0);
+  const restored = (await parentViewport.boundingBox())!;
+  expect(restored).toEqual(parentBox);
   await expect(page.getByLabel('画布节点 研究子空间')).toBeVisible();
 });

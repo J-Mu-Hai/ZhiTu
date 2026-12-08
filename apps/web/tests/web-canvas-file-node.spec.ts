@@ -18,12 +18,22 @@ test('image and file nodes reference private assets and render on the canvas', a
   await page.getByLabel('空间名称').fill('文件空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
 
-  await page.getByLabel('上传节点文件').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('button', { name: '画布更多操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '新建节点' }).click();
+  await expect(page.getByRole('menuitem', { name: '图片…' })).toBeVisible();
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: '图片…' }).click();
+  await (await picker).setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('文件节点已添加')).toBeVisible();
   const imageCard = page.locator('[aria-label="画布节点 dot.png"]');
   await expect(imageCard.locator('img')).toBeVisible();
   await expect.poll(async () => imageCard.locator('img').evaluate((node) => (node as HTMLImageElement).naturalWidth))
     .toBeGreaterThan(0);
+  await imageCard.dblclick();
+  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '图片预览' }).locator('img')).toBeVisible();
+  await page.getByRole('button', { name: '关闭预览' }).click();
+  await expect(page.getByRole('dialog', { name: '图片预览' })).toHaveCount(0);
 
   await page.getByLabel('上传节点文件').setInputFiles({ name: 'doc.pdf', mimeType: 'application/pdf', buffer: PDF });
   await expect(page.getByText('文件节点已添加')).toBeVisible();

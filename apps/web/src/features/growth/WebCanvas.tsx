@@ -4,8 +4,8 @@ import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
 
 import Link from 'next/link';
 import { DiaryBodyEditor } from '@/features/journal/DiaryBodyEditor';
-import { File as FileIcon, FileText, Image as ImageIcon, Layers, MoreHorizontal, Clipboard, LayoutGrid, Folder, ArrowLeft } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { File as FileIcon, FileText, Image as ImageIcon, Layers, MoreHorizontal, Clipboard, LayoutGrid, Folder, ArrowLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   memo, useEffect, useRef, useState, type ChangeEvent, type FormEvent,
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
@@ -24,9 +24,41 @@ const clampZoom = (zoom: number) => Math.max(.15, Math.min(3, zoom));
 const clampPosition = (value: number) => Math.max(-1_000_000, Math.min(1_000_000, value));
 const fileAccept = 'application/pdf,.docx,.xlsx,.pptx';
 const imageAccept = 'image/png,image/jpeg,image/gif,image/webp';
+/**
+ * 新建卡片的默认尺寸与间距。
+ *
+ * 节点接口只接受标题/类型/坐标，尺寸要另外走一次布局接口（见 `quickCreateText`）。
+ * 尺寸变了，工具栏与目录的「下一个位置」也必须跟着变——按 220×160 排的 260/200 步长
+ * 会让人工建的第二张卡压在第一张上，连它右缘的连线点都盖住。
+ */
+const NODE_SIZE = { width: 320, height: 260 };
+const NODE_STEP = { x: 360, y: 300 };
+/**
+ * 卡片头部那行类型标签。
+ *
+ * 四类卡片共用一套骨架（图标 chip → 类型 → 标题 → 主体），差别只剩下这个标签和主体。
+ * 以前每类各写一套标题行，图片卡和子空间卡连标题层级都不一样，扫一眼看不出是同一张画布。
+ */
+const NODE_KIND_LABEL: Record<string, string> = {
+  text: 'Markdown 笔记', image: '图片', file: '文件', subspace: '子空间', plan_ref: '计划引用',
+};
 const CanvasMarkdown = memo(function CanvasMarkdown({ source }: { source: string }) {
   return <div className="web-canvas-markdown" dangerouslySetInnerHTML={{ __html: markdown.render(source) }}/>;
 });
+function SubspaceThumbnail({ nodes }: { nodes: CanvasNodeOption[] }) {
+  const preview = nodes.slice(0, 40);
+  if (!preview.length) return null;
+  const left = Math.min(...preview.map((node) => node.x)) - 12;
+  const top = Math.min(...preview.map((node) => node.y)) - 12;
+  const right = Math.max(...preview.map((node) => node.x + node.width)) + 12;
+  const bottom = Math.max(...preview.map((node) => node.y + node.height)) + 12;
+  return <svg className="web-canvas-subspace-thumb" role="img" aria-label="子空间布局预览"
+    viewBox={`${left} ${top} ${right - left} ${bottom - top}`}>
+    {preview.map((node) => <rect key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}
+      rx={7} data-type={node.node_type}/>)}
+  </svg>;
+}
+
 type LayoutEdit = { before: NodePosition[]; after: NodePosition[] };
 type CreateType = 'text' | 'subspace' | 'plan_ref';
 type CreateDraft = {
@@ -47,9 +79,22 @@ function clampMenuPoint(x: number, y: number, width = 210, height = 250) {
   return { x: Math.min(Math.max(8, x), maxX), y: Math.min(Math.max(8, y), maxY) };
 }
 
-export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNodeId?: string }) {
+export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 }: {
+  canvasId: string; focusNodeId?: string; baseId?: string; depth?: number;
+}) {
   const router = useRouter();
+  const location = useSearchParams();
+  const trail = location.getAll('child');
+  const requestedChild = trail[depth];
   const [canvas, setCanvas] = useState<CanvasEntry | null>(null);
+  const activeChild = canvas?.nodes.some((node) => node.child_canvas_id === requestedChild && requestedChild)
+    ? requestedChild : undefined;
+  const [reopenRevision, setReopenRevision] = useState(0);
+  const previousChild = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (previousChild.current && !activeChild) setReopenRevision((value) => value + 1);
+    previousChild.current = activeChild;
+  }, [activeChild]);
   const [selected, setSelected] = useState<TextNodeEntry | null>(null);
   const [text, setText] = useState('');
   const [readingNode, setReadingNode] = useState(false);
@@ -67,8 +112,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   const cut = useRef<{ x: number; y: number; previousX: number; previousY: number; moved: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState<'canvas' | 'list' | 'timeline'>('canvas');
-  const [groupTitle, setGroupTitle] = useState('');
-  const [groupDialog, setGroupDialog] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
   const [moveDialog, setMoveDialog] = useState(false);
   const [moveTarget, setMoveTarget] = useState('');
   const [selectedForGroup, setSelectedForGroup] = useState<Set<string>>(new Set());
@@ -86,6 +130,8 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [resizePreview, setResizePreview] = useState<{ id: string; width: number; height: number } | null>(null);
   const [dragPreview, setDragPreview] = useState<NodePosition[]>([]);
+  const [pendingLayout, setPendingLayout] = useState<{ edit: LayoutEdit; direction: 'record' | 'undo' | 'redo' } | null>(null);
+  const [layoutFailed, setLayoutFailed] = useState(false);
   const [undoStack, setUndoStack] = useState<LayoutEdit[]>([]);
   const [redoStack, setRedoStack] = useState<LayoutEdit[]>([]);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -116,6 +162,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   } | null>(null);
   const connect = useRef<{ sourceId: string; startX: number; startY: number } | null>(null);
   const suppressClick = useRef(false);
+  const nodeImageInput = useRef<HTMLInputElement | null>(null);
   const nodeFileInput = useRef<HTMLInputElement | null>(null);
   const pendingPoint = useRef<{ x: number; y: number } | null>(null);
   const copiedNodes = useRef<TextNodeEntry[]>([]);
@@ -189,7 +236,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
         if (!controller.signal.aborted) setError(reason.message);
       });
     return () => controller.abort();
-  }, [canvasPath, tab]);
+  }, [canvasPath, tab, reopenRevision]);
 
   useEffect(() => {
     if (!focusNodeId || !viewportSize.width || focusedNode.current === focusNodeId) return;
@@ -220,7 +267,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     }).then(({ data }) => setEdgeNodeOptions(data))
       .catch(() => { /* the current canvas still offers its own nodes */ });
     return () => controller.abort();
-  }, [canvas?.workspace_id, canvas?.revision, tab]);
+  }, [canvas?.workspace_id, canvas?.revision, tab, reopenRevision]);
 
   const workspaceId = canvas?.workspace_id;
   useEffect(() => {
@@ -252,7 +299,6 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       setMoreOpen(false);
       setEdgeEditor(null);
       setEdgeDialog(false);
-      setGroupDialog(false);
       setMoveDialog(false);
       setConfirmBatchDelete(false);
       setConfirmNodeDelete(false);
@@ -297,7 +343,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   }
 
   function open(node: TextNodeEntry) {
-    if (selected && selected.id !== node.id && text !== selected.markdown) {
+    if (selected && selected.id !== node.id && dirty) {
       setError('当前卡片还有未保存的内容，请保存后再切换。');
       return;
     }
@@ -307,6 +353,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     }
     setSelected(node);
     setText(node.markdown);
+    setTitleDraft(node.title);
     setBodySaved(false);
     setReadingNode(false);
     setRenaming(false);
@@ -367,7 +414,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     });
   }
 
-  function deleteNode(node: TextNodeEntry) {
+  function deleteNode(node: TextNodeEntry, message = '节点已删除') {
     if (!canvas) return;
     void write(async (csrf) => {
       await v1Fetch<void>(`/nodes/${node.id}`, {
@@ -379,7 +426,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       setInspectorOpen(false);
       setConfirmNodeDelete(false);
       setSelectedForGroup(new Set());
-      setNotice('节点已删除');
+      setNotice(message);
     });
   }
 
@@ -396,13 +443,14 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       });
       setCanvas(data);
       setSelected((entry) => entry?.id === node.id ? data.nodes.find((item) => item.id === node.id) ?? null : entry);
+      if (selected?.id === node.id && patch.title !== undefined) setTitleDraft(patch.title.trim());
       setRenaming(false);
-      setNotice(patch.file ? '资源已替换' : '节点已重命名');
+      if (patch.file) setNotice('资源已替换');
     });
   }
 
   function beginDrag(event: ReactPointerEvent<HTMLDivElement>, node: TextNodeEntry) {
-    if (busy || event.button !== 0
+    if (pendingLayout || busy || event.button !== 0
       || quickSource || (event.target as Element).closest('a, button, input, textarea, select, summary, .web-canvas-markdown, .web-canvas-resize')) return;
     viewportRef.current?.focus({ preventScroll: true });
     if (event.shiftKey || event.ctrlKey || event.metaKey) return;
@@ -429,7 +477,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   }
 
   function beginResize(event: ReactPointerEvent<HTMLSpanElement>, node: TextNodeEntry) {
-    if (busy) return;
+    if (pendingLayout || busy) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     resize.current = {
@@ -454,14 +502,16 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     if (!current) return;
     event.stopPropagation();
     resize.current = null;
-    setResizePreview(null);
-    if (current.lastWidth === current.width && current.lastHeight === current.height) return;
+    if (current.lastWidth === current.width && current.lastHeight === current.height) {
+      setResizePreview(null);
+      return;
+    }
     const { node } = current;
     const position = { node_id: node.id, x: node.x, y: node.y };
     saveLayout({
       before: [{ ...position, width: current.width, height: current.height }],
       after: [{ ...position, width: current.lastWidth, height: current.lastHeight }],
-    }, '节点大小已保存');
+    });
   }
 
   function boardPoint(event: { clientX: number; clientY: number }) {
@@ -558,7 +608,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       setMoveDialog(false);
       setMoveTarget('');
       setNotice(toParent ? '节点已移回上级画布' : '节点已移动');
-      router.push(`/workspace/spaces/${targetId}`);
+      navigateCanvas(targetId);
     });
   }
 
@@ -577,16 +627,17 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
 
   function groupSelected() {
     if (!canvas || selectedForGroup.size === 0) return;
+    const titles = new Set(canvas.nodes.filter((node) => node.node_type === 'subspace').map((node) => node.title));
+    let title = '子空间';
+    for (let index = 2; titles.has(title); index++) title = `子空间 ${index}`;
     void write(async (csrf) => {
       const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/group`, {
         method: 'POST',
-        body: { title: groupTitle.trim() || '子空间', node_ids: [...selectedForGroup] },
+        body: { title, node_ids: [...selectedForGroup] },
         csrfToken: csrf, ifMatch: etag(canvas.revision),
       });
       setCanvas(data);
       setSelectedForGroup(new Set());
-      setGroupTitle('');
-      setGroupDialog(false);
       setNotice('子空间已创建');
     });
   }
@@ -655,13 +706,13 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     });
   }
 
-  function deleteEdge(id: string) {
+  function deleteEdge(id: string, message = '连线已删除') {
     void write(async (csrf) => {
       await v1Fetch<void>(`/edges/${encodeURIComponent(id)}`, { method: 'DELETE', csrfToken: csrf });
       const { data } = await v1Fetch<CanvasEntry>(canvasPath);
       setCanvas(data);
       setEdgeEditor(null);
-      setNotice('连线已删除');
+      setNotice(message);
     });
   }
 
@@ -669,28 +720,37 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     const current = drag.current;
     drag.current = null;
     if (!current?.after.length) return;
-    setDragPreview([]);
     suppressClick.current = true;
-    saveLayout(current, '布局已保存');
+    saveLayout(current);
   }
 
-  function saveLayout(edit: LayoutEdit, message: string, direction: 'record' | 'undo' | 'redo' = 'record') {
-    if (!canvas) return;
+  function saveLayout(edit: LayoutEdit, direction: 'record' | 'undo' | 'redo' = 'record', retry = false) {
+    if (!canvas || busy || (pendingLayout && !retry)) return;
+    setPendingLayout({ edit, direction });
+    setLayoutFailed(false);
+    setDragPreview([]);
+    setResizePreview(null);
     void write(async (csrf) => {
-      const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/layout`, {
-        method: 'POST',
-        body: { changes: direction === 'undo' ? edit.before : edit.after },
-        csrfToken: csrf, ifMatch: etag(canvas.revision),
-      });
-      setCanvas(data);
-      if (direction === 'undo') {
-        setUndoStack((items) => items.slice(0, -1));
-        setRedoStack((items) => [...items, edit]);
-      } else {
-        setUndoStack((items) => [...items.slice(-49), edit]);
-        setRedoStack((items) => direction === 'redo' ? items.slice(0, -1) : []);
+      try {
+        const revision = retry ? (await v1Fetch<CanvasEntry>(canvasPath)).data.revision : canvas.revision;
+        const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/layout`, {
+          method: 'POST',
+          body: { changes: direction === 'undo' ? edit.before : edit.after },
+          csrfToken: csrf, ifMatch: etag(revision),
+        });
+        setCanvas(data);
+        setPendingLayout(null);
+        if (direction === 'undo') {
+          setUndoStack((items) => items.slice(0, -1));
+          setRedoStack((items) => [...items, edit]);
+        } else {
+          setUndoStack((items) => [...items.slice(-49), edit]);
+          setRedoStack((items) => direction === 'redo' ? items.slice(0, -1) : []);
+        }
+      } catch (reason) {
+        setLayoutFailed(true);
+        throw reason;
       }
-      setNotice(message);
     });
   }
 
@@ -726,34 +786,45 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
 
   function save(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (!selected || text === selected.markdown) return;
+    const title = titleDraft.trim();
+    if (!selected || (text === selected.markdown && (selected.node_type !== 'text' || title === selected.title))) return;
+    const current = canvas?.nodes.find((node) => node.id === selected.id);
+    if (!current) return;
     void write(async (csrf) => {
-      const response = await v1Fetch<MarkdownWrite>(`/contents/${selected.content_id}`, {
-        method: 'PATCH', body: { markdown: text }, csrfToken: csrf,
-        ifMatch: etag(selected.content_revision),
-      });
-      const version = response.etag?.match(/^"([0-9]+)"$/);
-      if (!version) throw new Error('未能读取保存版本，请重新打开画布。');
-      const updated = { ...selected, markdown: response.data.markdown, content_revision: Number(version[1]) };
-      setSelected(updated);
-      setCanvas((current) => current && {
-        ...current,
-        // Content is shared by identity: every node pointing at this content shows the edit.
-        nodes: current.nodes.map((node) => node.content_id === updated.content_id
-          ? { ...node, markdown: updated.markdown, content_revision: updated.content_revision }
-          : node),
-      });
+      if (selected.node_type === 'text' && title !== current.title) {
+        const { data } = await v1Fetch<CanvasEntry>(`/nodes/${selected.id}`, {
+          method: 'PATCH', body: { title }, csrfToken: csrf, ifMatch: etag(current.revision),
+        });
+        setCanvas(data);
+        const renamed = data.nodes.find((node) => node.id === selected.id);
+        if (renamed) setSelected((entry) => entry?.id === renamed.id ? renamed : entry);
+      }
+      if (text !== current.markdown) {
+        const response = await v1Fetch<MarkdownWrite>(`/contents/${selected.content_id}`, {
+          method: 'PATCH', body: { markdown: text }, csrfToken: csrf, ifMatch: etag(current.content_revision),
+        });
+        const version = response.etag?.match(/^"([0-9]+)"$/);
+        if (!version) throw new Error('未能读取保存版本，请重新打开画布。');
+        const body = { markdown: response.data.markdown, content_revision: Number(version[1]) };
+        setSelected((entry) => entry?.id === selected.id ? { ...entry, ...body } : entry);
+        setCanvas((entry) => entry && {
+          ...entry,
+          nodes: entry.nodes.map((node) => node.content_id === selected.content_id ? { ...node, ...body } : node),
+        });
+      }
       setBodySaved(true);
     });
   }
 
+  const dirty = !!selected && (text !== selected.markdown
+    || (selected.node_type === 'text' && titleDraft.trim() !== selected.title));
   const saveDraft = useRef(save);
   useEffect(() => { saveDraft.current = save; });
   useEffect(() => {
-    if (!selected || text === selected.markdown || busy || error || tab !== 'canvas') return;
+    if (!selected || !dirty || busy || error || tab !== 'canvas') return;
     const timer = window.setTimeout(() => saveDraft.current(), 1000);
     return () => window.clearTimeout(timer);
-  }, [selected, text, busy, error, tab]);
+  }, [dirty, selected, text, titleDraft, busy, error, tab]);
 
   const selectedSubspace = canvas
     ? [...selectedForGroup]
@@ -761,13 +832,16 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       .find((node) => node?.node_type === 'subspace' && node.child_canvas_id)
     : undefined;
   const edges = canvas?.edges ?? [];
-  const previewPositions = new Map(dragPreview.map((position) => [position.node_id, position]));
+  const layoutPositions = pendingLayout
+    ? (pendingLayout.direction === 'undo' ? pendingLayout.edit.before : pendingLayout.edit.after)
+    : [];
+  const previewPositions = new Map([...layoutPositions, ...dragPreview].map((position) => [position.node_id, position]));
   const displayNodes = (canvas?.nodes ?? []).map((node) => {
     const position = previewPositions.get(node.id);
     return {
       ...node, x: position?.x ?? node.x, y: position?.y ?? node.y,
-      width: resizePreview?.id === node.id ? resizePreview.width : node.width,
-      height: resizePreview?.id === node.id ? resizePreview.height : node.height,
+      width: resizePreview?.id === node.id ? resizePreview.width : position?.width ?? node.width,
+      height: resizePreview?.id === node.id ? resizePreview.height : position?.height ?? node.height,
     };
   });
   const nodeById = new Map(displayNodes.map((node) => [node.id, node]));
@@ -799,8 +873,11 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     ));
     centerAt((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2, scale);
   }
+  const displayTitle = (node: TextNodeEntry) => node.title
+    || node.markdown.split('\n').map((line) => line.trim().replace(/^#+/, '').trim()).find(Boolean)?.slice(0, 60)
+    || '无标题';
   const localOptions: CanvasNodeOption[] = canvas ? canvas.nodes.map((node) => ({
-    id: node.id, title: node.title, canvas_id: canvas.id, node_type: node.node_type ?? 'text',
+    id: node.id, title: displayTitle(node), x: node.x, y: node.y, width: node.width, height: node.height, canvas_id: canvas.id, node_type: node.node_type ?? 'text',
     child_canvas_id: node.child_canvas_id,
   })) : [];
   const edgeChoices = [...edgeNodeOptions.filter((node) => node.canvas_id !== canvas?.id), ...localOptions];
@@ -830,9 +907,36 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     }
   }
 
+  function navigateCanvas(target: string, nodeId?: string) {
+    const chain: string[] = [];
+    const seen = new Set<string>();
+    let current: string | undefined = target;
+    while (current && current !== baseId && !seen.has(current)) {
+      seen.add(current);
+      chain.unshift(current);
+      current = parentNode.get(current)?.canvas_id
+        ?? (canvas?.nodes.some((node) => node.child_canvas_id === current) ? canvasId : undefined);
+    }
+    const params = new URLSearchParams();
+    if (nodeId) params.set('node', nodeId);
+    if (current !== baseId) {
+      router.push(`/workspace/spaces/${target}${nodeId ? `?${params}` : ''}`);
+      return;
+    }
+    for (const id of chain) params.append('child', id);
+    window.history.pushState(null, '', `/workspace/spaces/${baseId}${params.size ? `?${params}` : ''}`);
+  }
+
+  function followCanvas(event: ReactMouseEvent<HTMLAnchorElement>, target: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    navigateCanvas(target);
+  }
+
   function locate(node: CanvasNodeOption) {
     if (node.canvas_id !== canvasId) {
-      router.push(`/workspace/spaces/${node.canvas_id}?node=${node.id}`);
+      navigateCanvas(node.canvas_id, node.id);
       return;
     }
     const target = nodeById.get(node.id);
@@ -1031,8 +1135,8 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
   function openToolbarCreate(event: { clientX: number; clientY: number }) {
     const index = canvas?.nodes.length ?? 0;
     const point = {
-      x: clampPosition(viewLeft + 80 + (index % 2) * 260),
-      y: clampPosition(viewTop + 80 + Math.floor(index / 2) * 200),
+      x: clampPosition(viewLeft + 80 + (index % 2) * NODE_STEP.x),
+      y: clampPosition(viewTop + 80 + Math.floor(index / 2) * NODE_STEP.y),
     };
     openCreateMenu(event.clientX || (viewportRef.current?.getBoundingClientRect().left ?? 0) + 16,
       event.clientY || (viewportRef.current?.getBoundingClientRect().top ?? 0) + 16, point.x, point.y);
@@ -1040,6 +1144,10 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
 
   function startCreate(type: CreateType) {
     if (!contextMenu || contextMenu.kind !== 'create') return;
+    if (type === 'text') {
+      quickCreateText(contextMenu.boardX, contextMenu.boardY);
+      return;
+    }
     const point = clampMenuPoint(contextMenu.x, contextMenu.y - 12, 250, 180);
     key.current = null;
     setCreateDraft({
@@ -1049,13 +1157,96 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     setContextMenu(null);
   }
 
+  /** 落一张标准尺寸的空 Markdown 卡，并把光标送到详情编辑器里。 */
+  function quickCreateText(boardX: number, boardY: number) {
+    if (!canvas || busy) return;
+    setContextMenu(null);
+    setMoreOpen(false);
+    setEdgeEditor(null);
+    void write(async (csrf) => {
+      key.current ??= crypto.randomUUID();
+      const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/nodes`, {
+        method: 'POST',
+        body: { title: '', type: 'text', x: boardX, y: boardY },
+        csrfToken: csrf, ifMatch: etag(canvas.revision), idempotencyKey: key.current,
+      });
+      key.current = null;
+      const newest = data.nodes.at(-1);
+      if (!newest) { setCanvas(data); return; }
+      /*
+       * 节点的几何尺寸只能走布局接口，创建接口不接受 width/height。这里顺手把它放成
+       * 标准尺寸（320×260）——空卡片按 220×160 会窄得写不下一行标题。
+       */
+      const { data: sized } = await v1Fetch<CanvasEntry>(`${canvasPath}/layout`, {
+        method: 'POST',
+        body: { changes: [{ node_id: newest.id, x: newest.x, y: newest.y, width: NODE_SIZE.width, height: NODE_SIZE.height }] },
+        csrfToken: csrf, ifMatch: etag(data.revision),
+      });
+      setCanvas(sized);
+      const created = sized.nodes.find((node) => node.id === newest.id) ?? newest;
+      open(created);
+      setNotice('已新建节点，直接写正文吧');
+    });
+  }
+
+  /**
+   * 目录底部的「新建子空间」。
+   *
+   * 目录是「不离开当前视野就能长出结构」的入口，所以它把新子空间落在当前视野左上角
+   * 附近，而不是逼用户先点画布再回目录。坐标走和工具栏新建同一条 clamp 逻辑，
+   * 避免连续创建时叠在一起。
+   */
+  function createSubspaceFromDirectory() {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const index = canvas?.nodes.length ?? 0;
+    setContextMenu(null);
+    setMoreOpen(false);
+    setEdgeEditor(null);
+    setCreateDraft({
+      type: 'subspace',
+      boardX: clampPosition(viewLeft + 120 + (index % 2) * NODE_STEP.x),
+      boardY: clampPosition(viewTop + 120 + Math.floor(index / 2) * NODE_STEP.y),
+      screenX: (rect?.left ?? 0) + 28,
+      screenY: (rect?.top ?? 0) + 120,
+    });
+  }
+
+  /**
+   * 松手即执行：划过什么就处理什么。
+   *
+   * 原来划到目标后还要再点一次「确认切割」对话框，手感上等于「划了没生效」。
+   * 现在节点与连线当场处理；只有子空间解组保留一次确认——它会把内部内容搬回当前画布，
+   * 不是一个可以随手撤销的动作。Esc 仍然随时放弃，不产生任何写入。
+   */
+  function finishCut() {
+    const gesture = cut.current;
+    const target = cutTarget;
+    cut.current = null;
+    setCutTrail([]);
+    if (!gesture?.moved || !target) { setCutTarget(null); return; }
+    if (target.kind === 'edge') {
+      const edge = edges.find((item) => item.id === target.id);
+      const from = edge ? nodeById.get(edge.source_node_id)?.title : undefined;
+      const to = edge ? nodeById.get(edge.target_node_id)?.title : undefined;
+      setCutTarget(null);
+      deleteEdge(target.id, from && to ? `已断开「${from}」到「${to}」` : '连线已断开');
+      return;
+    }
+    const node = canvas?.nodes.find((item) => item.id === target.id);
+    if (!node) { setCutTarget(null); return; }
+    if (node.node_type === 'subspace' && node.child_canvas_id) return;
+    setCutTarget(null);
+    deleteNode(node, `已删除「${node.title}」`);
+  }
+
   function startAssetFromMenu(accept: string) {
     if (!contextMenu || contextMenu.kind !== 'create') return;
     pendingPoint.current = { x: contextMenu.boardX, y: contextMenu.boardY };
     setContextMenu(null);
-    if (nodeFileInput.current) {
-      nodeFileInput.current.accept = accept;
-      nodeFileInput.current.click();
+    const picker = accept === imageAccept ? nodeImageInput.current : nodeFileInput.current;
+    if (picker) {
+      picker.accept = accept;
+      picker.click();
     }
   }
 
@@ -1110,27 +1301,60 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     });
   }
 
-  function renderDirectory(nodes: CanvasNodeOption[], seen: ReadonlySet<string> = new Set()) {
-    return <ul aria-label={seen.size ? undefined : '文本节点目录'}>{nodes.map((node) => {
-      const child = node.child_canvas_id;
-      const isCurrent = node.canvas_id === canvasId;
-      return <li key={node.id}>
-        <div className="web-canvas-directory-row">
-          {isCurrent && <input type="checkbox" aria-label={`选择 ${node.title}`} disabled={busy}
-            checked={selectedForGroup.has(node.id)} onChange={(event) => toggleGroup(node.id, event.target.checked)}/>}
-          {child ? <Link href={`/workspace/spaces/${child}`} aria-current={child === canvasId ? 'page' : undefined}><Folder size={16} aria-hidden="true"/>{node.title}</Link>
-            : <button type="button" aria-pressed={isCurrent && selectedForGroup.has(node.id)}
-              onClick={() => locate(node)}>{node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/> : <FileText size={15} aria-hidden="true"/>}{node.title}</button>}
-        </div>
-        {child && !seen.has(child) && !!byCanvas.get(child)?.length && <details open={child === canvasId || ancestors.some((item) => item.child_canvas_id === child)}>
-          <summary>子空间内容</summary>
-          {renderDirectory(byCanvas.get(child) ?? [], new Set([...seen, child]))}
-        </details>}
-      </li>;
-    })}</ul>;
+  /**
+   * 空间目录树。
+   *
+   * 原来的实现把子空间内容塞进一个写着「子空间内容」的 `<details>`，每层都重复这四个
+   * 字，层级只能靠一列重复的标签读出来。现在整行就是一级：子空间行自带折叠箭头、
+   * 类型图标和子项数量，子级缩进 14px，标题一眼能看完层级。
+   *
+   * 可访问名保持原样：子空间行是链接、叶子行是按钮（名字就是标题），当前画布上的节点
+   * 仍带「选择 X」复选框——这三个是验收用例和批量操作依赖的锚点，不能随样式一起改。
+   */
+  function renderDirectory(nodes: CanvasNodeOption[], depth = 0, seen: ReadonlySet<string> = new Set()) {
+    if (!nodes.length) return null;
+    return <ul className="web-canvas-tree" aria-label={depth === 0 ? '文本节点目录' : undefined}>
+      {nodes.map((node) => {
+        const child = node.child_canvas_id;
+        const isCurrent = node.canvas_id === canvasId;
+        const children = child && !seen.has(child) ? byCanvas.get(child) ?? [] : [];
+        const isOpen = !!child && (child === canvasId || ancestors.some((item) => item.child_canvas_id === child));
+        return <li key={node.id} className="web-canvas-tree-item" data-depth={depth}>
+          {child ? <details className="web-canvas-tree-folder" open={isOpen}>
+            <summary className="web-canvas-tree-row" data-current={child === canvasId || undefined}>
+              {isCurrent && <input type="checkbox" aria-label={`选择 ${node.title}`} disabled={busy}
+                checked={selectedForGroup.has(node.id)}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) => toggleGroup(node.id, event.target.checked)}/>}
+              <ChevronRight className="web-canvas-tree-chevron" size={14} aria-hidden="true"/>
+              <Link href={`/workspace/spaces/${child}`} aria-current={child === canvasId ? 'page' : undefined}
+                onClick={(event) => followCanvas(event, child)}>
+                <Folder size={15} aria-hidden="true"/><span className="web-canvas-tree-label">{node.title}</span>
+                {children.length > 0 && <span className="web-canvas-tree-count">{children.length}</span>}
+              </Link>
+            </summary>
+            {renderDirectory(children, depth + 1, new Set([...seen, child]))}
+          </details> : <div className="web-canvas-tree-row" data-current={isCurrent && selectedForGroup.has(node.id) || undefined}>
+            {isCurrent && <input type="checkbox" aria-label={`选择 ${node.title}`} disabled={busy}
+              checked={selectedForGroup.has(node.id)} onChange={(event) => toggleGroup(node.id, event.target.checked)}/>}
+            <button type="button" aria-pressed={isCurrent && selectedForGroup.has(node.id)}
+              onClick={() => locate(node)}>
+              {node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/>
+                : node.node_type === 'file' ? <FileIcon size={15} aria-hidden="true"/>
+                  : <FileText size={15} aria-hidden="true"/>}
+              <span className="web-canvas-tree-label">{node.title}</span>
+            </button>
+          </div>}
+        </li>;
+      })}
+    </ul>;
   }
 
   const pageTitle = ancestors.at(-1)?.title ?? space?.name ?? '空间画布';
+  /** 目录树的数据源：搜索时在整棵空间树里按标题筛，否则从根画布递归下来。 */
+  const directoryNodes = directoryQuery.trim()
+    ? edgeChoices.filter((node) => node.title.toLocaleLowerCase().includes(directoryQuery.trim().toLocaleLowerCase()))
+    : byCanvas.get(space?.root_canvas_id ?? canvasId) ?? [];
   const cutNode = cutTarget?.kind === 'node' ? canvas?.nodes.find((node) => node.id === cutTarget.id) : undefined;
   const cuttingSpace = cutNode?.node_type === 'subspace';
   const menuNode = contextMenu?.kind === 'node' ? nodeById.get(contextMenu.id) : undefined;
@@ -1144,27 +1368,22 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
     ? (edgeRemoteFrom ? edgeEditorEntry.source_node_id : edgeRemoteTo ? edgeEditorEntry.target_node_id : null)
     : null;
 
-  return <section className="web-canvas-page">
+  return <div className="web-canvas-layer-host">
+  <section className="web-canvas-page" inert={!!activeChild} aria-hidden={activeChild ? true : undefined}>
     <header className="web-canvas-topbar">
       <nav className="web-canvas-breadcrumb" aria-label="画布层级">
         <Link className="web-canvas-crumb-root" href="/workspace/spaces" aria-label="返回成长空间"><ArrowLeft size={19} aria-hidden="true"/></Link><span>成长空间</span>
-        {space && (ancestors.length
-          ? <><span className="web-canvas-crumb"><span aria-hidden="true">/</span>
-            <Link href={`/workspace/spaces/${space.root_canvas_id}`}>{space.name}</Link></span></>
-          : <span className="web-canvas-crumb"><span aria-hidden="true">/</span>
-            <span className="web-canvas-crumb-current" aria-current="page">{space.name}</span></span>)}
+        {space && ancestors.length > 0 && <span className="web-canvas-crumb"><span aria-hidden="true">/</span>
+          <Link href={`/workspace/spaces/${space.root_canvas_id}`} onClick={(event) => followCanvas(event, space.root_canvas_id)}>{space.name}</Link>
+        </span>}
         {ancestors.slice(0, -1).map((node) => <span key={node.id} className="web-canvas-crumb">
           <span aria-hidden="true">/</span>
-          <Link href={`/workspace/spaces/${node.child_canvas_id}`}>{node.title}</Link>
+          <Link href={`/workspace/spaces/${node.child_canvas_id}`} onClick={(event) => node.child_canvas_id && followCanvas(event, node.child_canvas_id)}>{node.title}</Link>
         </span>)}
-        {ancestors.length > 0 && <span className="web-canvas-crumb">
-          <span aria-hidden="true">/</span>
-          <span className="web-canvas-crumb-current" aria-current="page">{pageTitle}</span>
-        </span>}
         {canvas?.parent_canvas_id && <Link className="web-canvas-up"
-          href={`/workspace/spaces/${canvas.parent_canvas_id}`}>返回上级画布</Link>}
+          href={`/workspace/spaces/${canvas.parent_canvas_id}`} onClick={(event) => followCanvas(event, canvas.parent_canvas_id!)}>返回上级画布</Link>}
       </nav>
-      <strong className="web-canvas-heading">{pageTitle}</strong>
+      <h1 className="web-canvas-heading">{pageTitle}</h1>
       <div className="web-canvas-views" role="group" aria-label="空间视图">
         <button type="button" aria-pressed={tab === 'canvas'} onClick={() => setTab('canvas')}>画布</button>
         <button type="button" aria-pressed={tab === 'list'} onClick={() => setTab('list')}>计划</button>
@@ -1186,13 +1405,13 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
           <button type="button" role="menuitem" disabled={busy || !undoStack.length}
             onClick={() => {
               const edit = undoStack.at(-1);
-              if (edit) saveLayout(edit, '已撤销布局修改', 'undo');
+              if (edit) saveLayout(edit, 'undo');
               setMoreOpen(false);
             }}>撤销布局</button>
           <button type="button" role="menuitem" disabled={busy || !redoStack.length}
             onClick={() => {
               const edit = redoStack.at(-1);
-              if (edit) saveLayout(edit, '已重做布局修改', 'redo');
+              if (edit) saveLayout(edit, 'redo');
               setMoreOpen(false);
             }}>重做布局</button>
           <button type="button" role="menuitem" disabled={busy || edgeChoices.length < 2}
@@ -1209,9 +1428,14 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
         </div>}
       </div>}
     </header>
-    <h1 className="web-canvas-page-title">{pageTitle}</h1>
     {tab === 'canvas' && <>
-      {error && <p className="web-canvas-toast is-error" role="alert">{error}</p>}
+      {error && <div className={layoutFailed ? 'web-canvas-toast is-error web-canvas-layout-error' : 'web-canvas-toast is-error'} role="alert">
+        {error}
+        {layoutFailed && pendingLayout && <>
+          <button type="button" onClick={() => saveLayout(pendingLayout.edit, pendingLayout.direction, true)}>重试布局保存</button>
+          <button type="button" onClick={() => { setPendingLayout(null); setLayoutFailed(false); setError(''); }}>恢复上次保存的位置</button>
+        </>}
+      </div>}
       {notice && <p className="web-canvas-toast" role="status">{notice}</p>}
       {!canvas && !error && <p className="web-canvas-loading" role="status">正在打开画布…</p>}
       {canvas && <div className="web-canvas-stage">
@@ -1232,7 +1456,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
               const edit = (redo ? redoStack : undoStack).at(-1);
               if (edit) {
                 event.preventDefault();
-                saveLayout(edit, redo ? '已重做布局修改' : '已撤销布局修改', redo ? 'redo' : 'undo');
+                saveLayout(edit, redo ? 'redo' : 'undo');
               }
             }
           }}
@@ -1302,7 +1526,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
             setHoverTarget(target && target !== source.id ? target : null);
           }}
           onPointerLeave={() => setHoverTarget(null)}
-          onPointerUp={() => { endPan(); endBand(); setCutTrail([]); }}
+          onPointerUp={() => { endPan(); endBand(); finishCut(); }}
           onPointerCancel={() => { endPan(); endBand(); cancelConnect(); cut.current = null; setCutTarget(null); setCutTrail([]); }}>
           {cutTrail.length > 0 && <svg className="web-canvas-cut-trail" aria-hidden="true">
             <polyline points={cutTrail.map(({ x, y }) => `${x},${y}`).join(' ')}/>
@@ -1356,7 +1580,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
                 x1={connectDraft.x1} y1={connectDraft.y1} x2={connectDraft.x2} y2={connectDraft.y2}/>}
             </svg>
             {displayNodes.map((node) => <div key={node.id} className="web-canvas-node"
-              id={`canvas-node-${node.id}`} aria-label={`画布节点 ${node.title}`} data-node-id={node.id}
+              id={`canvas-node-${node.id}`} aria-label={`画布节点 ${displayTitle(node)}`} data-node-id={node.id}
               data-cut={cutTarget?.kind === 'node' && cutTarget.id === node.id} data-node-type={node.node_type} data-connect-target={hoverTarget === node.id} data-located={locatedId === node.id} data-selected={selectedForGroup.has(node.id)}
               style={{
                 left: node.x, top: node.y, zIndex: node.z_index,
@@ -1371,7 +1595,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
               onDoubleClick={(event) => {
                 if (quickSource || (event.target as Element).closest('a, button, summary')) return;
                 if (node.node_type === 'subspace' && node.child_canvas_id) {
-                  router.push(`/workspace/spaces/${node.child_canvas_id}`);
+                  navigateCanvas(node.child_canvas_id);
                   return;
                 }
                 if (node.node_type === 'image') { setImagePreview(node); return; }
@@ -1405,64 +1629,80 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
                 }
                 setSelectedForGroup(new Set([node.id]));
                 setRenaming(false);
+                /*
+                 * 单击仍然是「选中」，不是「打开编辑器」。
+                 *
+                 * 试过让单击直接进详情：它会和多选、右键连线、拖动这些已有手势抢同一次点击，
+                 * 也会让右侧详情面板挡住刚点的卡片。进入详情统一走两条稳定路径——双击，
+                 * 或新建后自动打开（见 quickCreateText）。
+                 */
                 setInspectorOpen(false);
               }}>
-              <header className="web-canvas-node-title">
-                {node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/>
-                  : node.node_type === 'subspace' ? <Layers size={15} aria-hidden="true"/>
-                  : node.node_type === 'file' ? <FileIcon size={15} aria-hidden="true"/>
-                  : <FileText size={15} aria-hidden="true"/>}
-                <strong>{node.title}</strong>
-                <button type="button" className="web-canvas-node-more" aria-label={`${node.title} 更多操作`}
+              <header className="web-canvas-node-head">
+                <span className="web-canvas-node-chip" data-kind={node.node_type} aria-hidden="true">
+                  {node.node_type === 'image' ? <ImageIcon size={14}/>
+                    : node.node_type === 'subspace' ? <Layers size={14}/>
+                      : node.node_type === 'file' ? <FileIcon size={14}/>
+                        : <FileText size={14}/>}
+                </span>
+                <span className="web-canvas-node-kind">{NODE_KIND_LABEL[node.node_type ?? ''] ?? node.node_type}</span>
+                <button type="button" className="web-canvas-node-more" aria-label={`${displayTitle(node)} 更多操作`}
                   onClick={(event) => openNodeMenu(event, node)}><MoreHorizontal size={16}/></button>
               </header>
-              {node.node_type === 'subspace' ? <>
-                <small>子空间 · {(byCanvas.get(node.child_canvas_id ?? '') ?? []).length} 项</small>
-                {node.markdown && <p>{node.markdown}</p>}
-                <details onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-                  <summary>预览内容</summary>
-                  <ul className="web-canvas-preview-items">{(byCanvas.get(node.child_canvas_id ?? '') ?? []).slice(0, 4)
-                    .map((child) => <li key={child.id} title={child.title}>
+              <div className="web-canvas-node-heading">
+                <strong className="web-canvas-node-title-text">{displayTitle(node)}</strong>
+                {node.node_type === 'subspace' && node.child_canvas_id && <Link
+                  className="web-canvas-node-enter" href={`/workspace/spaces/${node.child_canvas_id}`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => followCanvas(event, node.child_canvas_id!)}>进入子空间</Link>}
+              </div>
+              <div className="web-canvas-node-body">
+                {node.node_type === 'subspace' ? <>
+                  <small className="web-canvas-node-meta">子空间 · {(byCanvas.get(node.child_canvas_id ?? '') ?? []).length} 项</small>
+                  {node.markdown && <p className="web-canvas-node-desc">{node.markdown}</p>}
+                  {(byCanvas.get(node.child_canvas_id ?? '') ?? []).length > 0 ? <div className="web-canvas-subspace-preview"><ul className="web-canvas-node-children">
+                    {(byCanvas.get(node.child_canvas_id ?? '') ?? []).slice(0, 3).map((child) => <li key={child.id} title={child.title}>
                       {child.node_type === 'image' ? <ImageIcon size={13} aria-hidden="true"/>
                         : child.node_type === 'subspace' ? <Layers size={13} aria-hidden="true"/>
-                        : child.node_type === 'file' ? <FileIcon size={13} aria-hidden="true"/>
-                        : <FileText size={13} aria-hidden="true"/>}
+                          : child.node_type === 'file' ? <FileIcon size={13} aria-hidden="true"/>
+                            : <FileText size={13} aria-hidden="true"/>}
                       <span>{child.title}</span>
-                    </li>)}</ul>
-                </details>
-                {node.child_canvas_id && <Link href={`/workspace/spaces/${node.child_canvas_id}`}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => event.stopPropagation()}>进入子空间</Link>}
-              </> : node.node_type === 'image' && node.asset_id
-                ? <img src={assetDownloadUrl(node.asset_id)} alt={node.title} draggable={false}/>
-                : node.node_type === 'file' && node.asset_id
-                  ? <><small>{node.asset_mime_type === 'application/pdf' ? 'PDF' : node.asset_mime_type}
-                    {node.asset_size_bytes != null && ` · ${new Intl.NumberFormat('zh-CN', { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(node.asset_size_bytes / 1024)}`}</small>
-                    {node.asset_created_at && <small>{node.asset_created_at.slice(0, 10)}</small>}
+                    </li>)}
+                  </ul><SubspaceThumbnail nodes={byCanvas.get(node.child_canvas_id ?? '') ?? []}/></div>
+                    : <p className="web-canvas-subspace-empty">空子空间 · 进入后添加内容</p>}
+                </> : node.node_type === 'image' && node.asset_id
+                  ? <img src={assetDownloadUrl(node.asset_id)} alt={node.title} draggable={false}/>
+                  : node.node_type === 'file' && node.asset_id
+                    ? <><small className="web-canvas-node-meta">
+                      {node.asset_mime_type === 'application/pdf' ? 'PDF' : node.asset_mime_type}
+                      {node.asset_size_bytes != null && ` · ${new Intl.NumberFormat('zh-CN', { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(node.asset_size_bytes / 1024)}`}
+                    </small>
+                    {node.asset_created_at && <small className="web-canvas-node-meta">更新于 {node.asset_created_at.slice(0, 10)}</small>}
                     <a href={assetDownloadUrl(node.asset_id)} target="_blank" rel="noreferrer"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => event.stopPropagation()}>下载文件</a></>
-                  : node.node_type === 'plan_ref'
-                    ? <><small>计划引用 · {node.plan_status === 'completed' ? '已完成'
-                      : node.plan_status === 'in_progress' ? '进行中'
-                        : node.plan_status === 'cancelled' ? '已取消' : '待执行'}</small>
-                      <small>{node.plan_title ?? '原计划已不可见'}</small>
-                      <small>双击打开计划</small></>
-                    : node.markdown.trim()
-                      ? <CanvasMarkdown source={node.markdown}/>
-                      : <p>（空内容）</p>}
+                    : node.node_type === 'plan_ref'
+                      ? <><small className="web-canvas-node-meta">计划引用 · {node.plan_status === 'completed' ? '已完成'
+                        : node.plan_status === 'in_progress' ? '进行中'
+                          : node.plan_status === 'cancelled' ? '已取消' : '待执行'}</small>
+                        <small>{node.plan_title ?? '原计划已不可见'}</small>
+                        <small className="web-canvas-node-meta">双击打开计划</small></>
+                      : node.markdown.trim()
+                        ? <CanvasMarkdown source={node.markdown}/>
+                        : <p>（空内容）</p>}
+              </div>
               <button type="button" className="web-canvas-connect" tabIndex={-1}
-                aria-label={`从 ${node.title} 连线`} title="拖到另一个节点建立连线"
+                aria-label={`从 ${displayTitle(node)} 连线`} title="拖到另一个节点建立连线"
                 onPointerDown={(event) => beginConnect(event, node)}
                 onPointerMove={moveConnect}
                 onPointerUp={endConnect}
                 onPointerCancel={cancelConnect}
                 onClick={(event) => event.stopPropagation()}/>
-              <span className="web-canvas-resize" aria-label={`调整 ${node.title} 大小`}
+              <span className="web-canvas-resize" aria-label={`调整 ${displayTitle(node)} 大小`}
                 onPointerDown={(event) => beginResize(event, node)}
                 onPointerMove={moveResize}
                 onPointerUp={endResize}
-                onPointerCancel={endResize}
+                onPointerCancel={() => { resize.current = null; setResizePreview(null); }}
                 onClick={(event) => event.stopPropagation()}/>
             </div>)}
             {selectionRect && <div className="web-canvas-selection" aria-hidden="true" style={{
@@ -1478,7 +1718,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
 
         {selectedForGroup.size > 1 && <div className="web-canvas-selection-bar" role="group" aria-label="选中节点操作">
           <span>已选 {selectedForGroup.size} 个节点</span>
-          <button type="button" disabled={busy} onClick={() => { setGroupTitle(''); setGroupDialog(true); }}>合并为子空间</button>
+          <button type="button" disabled={busy} onClick={groupSelected}>合并为子空间</button>
           {selectedSubspace && <button type="button" disabled={busy} onClick={() => ungroupSelected()}>解组选中子空间</button>}
           {canvas.parent_canvas_id && <button type="button" disabled={busy}
             onClick={() => moveSelected(canvas.parent_canvas_id!)}>
@@ -1490,6 +1730,8 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
           <button type="button" disabled={busy} onClick={() => setSelectedForGroup(new Set())}>取消选择</button>
         </div>}
 
+        <input ref={nodeImageInput} type="file" hidden aria-label="上传节点图片"
+          accept={imageAccept} onChange={addAssetNode}/>
         <input ref={nodeFileInput} type="file" hidden aria-label="上传节点文件"
           accept={`${imageAccept},${fileAccept}`} onChange={addAssetNode}/>
         <output className="web-canvas-scale" aria-label="当前缩放">{Math.round(zoom * 100)}%</output>
@@ -1509,14 +1751,14 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
         {inspectorNode && <aside className="web-canvas-inspector" aria-label="节点详情"
           onPointerDown={(event) => event.stopPropagation()}>
           <header>
-            <h2>{inspectorNode.title}</h2>
+            <h2>{displayTitle(inspectorNode)}</h2>
             <button type="button" aria-label="关闭节点详情" onClick={closeInspector}>×</button>
           </header>
           {renaming ? <form onSubmit={(event) => {
             event.preventDefault();
             saveNodeMetadata(inspectorNode, { title: String(new FormData(event.currentTarget).get('title')) });
           }}>
-            <label>节点新名称<input name="title" required maxLength={120} defaultValue={inspectorNode.title} autoFocus/></label>
+            <label>节点新名称<input name="title" required={inspectorNode.node_type !== 'text'} maxLength={120} defaultValue={inspectorNode.title} autoFocus/></label>
             <div className="web-canvas-node-actions">
               <button disabled={busy}>保存名称</button>
               <button type="button" disabled={busy} onClick={() => setRenaming(false)}>取消重命名</button>
@@ -1524,10 +1766,14 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
           </form> : <button type="button" disabled={busy} onClick={() => setRenaming(true)}>重命名节点</button>}
           {inspectorNode.node_type === 'text' && selected?.id === inspectorNode.id
             ? <form onSubmit={save}>
+              {!readingNode && <label>标题（选填）<input value={titleDraft} maxLength={120} placeholder="无标题"
+                onChange={(event) => { setTitleDraft(event.target.value); setBodySaved(false); setError(''); }}/></label>}
               {readingNode ? <CanvasMarkdown source={text}/> : <DiaryBodyEditor
                 key={selected.id} ref={null} label="文本内容" value={text} disabled={false}
                 onChange={(value) => { setText(value); setBodySaved(false); setError(''); }}/>}
-              {bodySaved && text === selected.markdown && <small className="web-canvas-saved" role="status">文本节点已保存</small>}
+              {<small className="web-canvas-saved web-canvas-save-status" role="status">
+                {bodySaved && !dirty ? '文本节点已保存' : ''}
+              </small>}
               <div className="web-canvas-node-actions">
                 <button disabled={busy}>保存文本</button>
                 <button type="button" onClick={() => setReadingNode(!readingNode)}>{readingNode ? '返回编辑' : '放大阅读'}</button>
@@ -1551,7 +1797,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
                 {bodySaved && text === selected.markdown && <small role="status">子空间描述已保存</small>}
               </form>}
               {inspectorNode.node_type === 'subspace' && inspectorNode.child_canvas_id && <p>
-                <Link href={`/workspace/spaces/${inspectorNode.child_canvas_id}`}>进入子空间</Link>
+                <Link href={`/workspace/spaces/${inspectorNode.child_canvas_id}`} onClick={(event) => followCanvas(event, inspectorNode.child_canvas_id!)}>进入子空间</Link>
               </p>}
               {inspectorNode.node_type === 'plan_ref' && <p>
                 计划引用 · {inspectorNode.plan_status === 'completed' ? '已完成'
@@ -1581,14 +1827,23 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       <WebPlans workspaceId={canvas.workspace_id} view={tab} focusPlanId={focusedPlanId}/>
     </div>}
 
-    <WorkspaceSidebar>
+    {!activeChild && <WorkspaceSidebar>
       {space && <Link className="web-canvas-root" href={`/workspace/spaces/${space.root_canvas_id}`}
-        aria-current={space.root_canvas_id === canvasId ? 'page' : undefined}><LayoutGrid size={17} aria-hidden="true"/>主画布</Link>}
-      <label>搜索空间内容<input value={directoryQuery} onChange={(event) => setDirectoryQuery(event.target.value)}/></label>
-      {renderDirectory(directoryQuery.trim()
-        ? edgeChoices.filter((node) => node.title.toLocaleLowerCase().includes(directoryQuery.trim().toLocaleLowerCase()))
-        : byCanvas.get(space?.root_canvas_id ?? canvasId) ?? [])}
-    </WorkspaceSidebar>
+        aria-current={space.root_canvas_id === canvasId ? 'page' : undefined} onClick={(event) => followCanvas(event, space.root_canvas_id)}><LayoutGrid size={17} aria-hidden="true"/>主画布</Link>}
+      <label className="web-canvas-directory-search">搜索空间内容
+        <input value={directoryQuery} onChange={(event) => setDirectoryQuery(event.target.value)} placeholder="按标题筛选"/></label>
+      <div className="web-canvas-tree-scroll">
+        {renderDirectory(directoryNodes)}
+        {!directoryNodes.length && <p className="web-canvas-tree-empty">
+          {directoryQuery.trim() ? '没有匹配的节点' : '这里还没有内容，先建一个子空间'}</p>}
+      </div>
+      <div className="web-canvas-tree-footer">
+        <button type="button" className="web-canvas-tree-new" disabled={busy} onClick={createSubspaceFromDirectory}>
+          <Plus size={14} aria-hidden="true"/><span>新建子空间</span>
+        </button>
+        <small>{edgeChoices.length} 个内容节点</small>
+      </div>
+    </WorkspaceSidebar>}
 
     {contextMenu?.kind === 'create' && <div className="web-canvas-menu" role="menu" aria-label="新建内容"
       style={{ left: contextMenu.x, top: contextMenu.y }} onPointerDown={(event) => event.stopPropagation()}>
@@ -1604,11 +1859,11 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       <button type="button" role="menuitem" disabled={!planOptions.length} onClick={() => startCreate('plan_ref')}>计划引用…</button>
     </div>}
 
-    {contextMenu?.kind === 'node' && menuNode && <div className="web-canvas-menu" role="menu" aria-label={`${menuNode.title} 操作`}
+    {contextMenu?.kind === 'node' && menuNode && <div className="web-canvas-menu" role="menu" aria-label={`${displayTitle(menuNode)} 操作`}
       style={{ left: contextMenu.x, top: contextMenu.y }} onPointerDown={(event) => event.stopPropagation()}>
       {menuNode.node_type === 'text' && <button type="button" role="menuitem" onClick={() => { open(menuNode); setContextMenu(null); }}>编辑文本</button>}
       {menuNode.node_type === 'subspace' && menuNode.child_canvas_id && <button type="button" role="menuitem"
-        onClick={() => { setContextMenu(null); router.push(`/workspace/spaces/${menuNode.child_canvas_id}`); }}>进入子空间</button>}
+        onClick={() => { setContextMenu(null); navigateCanvas(menuNode.child_canvas_id!); }}>进入子空间</button>}
       {menuNode.node_type === 'image' && <button type="button" role="menuitem"
         onClick={() => { setContextMenu(null); setImagePreview(menuNode); }}>查看图片</button>}
       {menuNode.node_type === 'plan_ref' && menuNode.plan_id && <button type="button" role="menuitem"
@@ -1639,7 +1894,7 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       {menuNode.node_type === 'subspace' && menuNode.child_canvas_id && <button type="button" role="menuitem"
         disabled={busy} onClick={() => { setSelectedForGroup(new Set([menuNode.id])); setContextMenu(null); ungroupSelected(menuNode); }}>解组子空间</button>}
       <button type="button" role="menuitem" disabled={busy} onClick={() => {
-        setGroupTitle(''); setGroupDialog(true); setContextMenu(null);
+        groupSelected(); setContextMenu(null);
       }}>合并为子空间</button>
       <button type="button" role="menuitem" disabled={busy} onClick={() => {
         if (!selectedForGroup.has(menuNode.id)) setSelectedForGroup(new Set([menuNode.id]));
@@ -1731,19 +1986,6 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       </div>
     </div>}
 
-    {groupDialog && <div className="web-canvas-modal" role="dialog" aria-label="合并为子空间">
-      <form className="web-canvas-modal-panel" onSubmit={(event) => { event.preventDefault(); groupSelected(); }}>
-        <h2>合并为子空间</h2>
-        <p>将选中的 {selectedForGroup.size} 个节点放入新的子空间。</p>
-        <label>子空间名称<input value={groupTitle} maxLength={120} placeholder="子空间" autoFocus
-          onChange={(event) => setGroupTitle(event.target.value)}/></label>
-        <div className="web-canvas-modal-actions">
-          <button type="button" disabled={busy} onClick={() => setGroupDialog(false)}>取消</button>
-          <button disabled={busy}>创建子空间（已选 {selectedForGroup.size}）</button>
-        </div>
-      </form>
-    </div>}
-
     {moveDialog && <div className="web-canvas-modal" role="dialog" aria-label="移动节点">
       <div className="web-canvas-modal-panel">
         <h2>移动节点</h2>
@@ -1762,18 +2004,16 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       </div>
     </div>}
 
-    {cutTarget && !cutTrail.length && <div className="web-canvas-modal" role="dialog" aria-modal="true" aria-label="确认切割">
+    {/* 切割只在「解组子空间」这一步停一次：节点与连线在松手时就已生效，不再回到这里。 */}
+    {cuttingSpace && cutNode && !cutTrail.length && <div className="web-canvas-modal" role="dialog" aria-modal="true" aria-label="确认切割">
       <div className="web-canvas-modal-panel">
-        <h2>{cuttingSpace ? '解放子空间内容' : cutNode ? '删除节点' : '断开连线'}</h2>
-        <p>{cuttingSpace ? `将「${cutNode?.title}」中的内容移回当前画布。`
-          : cutNode ? `删除「${cutNode.title}」及与它相连的关系。` : '移除这条连线。'}</p>
+        <h2>解放子空间内容</h2>
+        <p>将「{cutNode.title}」中的内容移回当前画布。</p>
         <div className="web-canvas-modal-actions">
           <button type="button" autoFocus onClick={() => setCutTarget(null)}>取消</button>
           <button type="button" disabled={busy} onClick={() => {
             setCutTarget(null);
-            if (cuttingSpace) ungroupSelected(cutNode);
-            else if (cutNode) deleteNode(cutNode);
-            else if (cutTarget.kind === 'edge') deleteEdge(cutTarget.id);
+            ungroupSelected(cutNode);
           }}>确认切割</button>
         </div>
       </div>
@@ -1794,5 +2034,13 @@ export function WebCanvas({ canvasId, focusNodeId }: { canvasId: string; focusNo
       <button type="button" onClick={() => setImagePreview(null)}>关闭预览</button>
       <img src={assetDownloadUrl(imagePreview.asset_id)} alt={imagePreview.title}/>
     </dialog>}
-  </section>;
+  </section>
+  {activeChild && <div className="web-canvas-inset" role="dialog" aria-label="子空间画布">
+    <button className="web-canvas-inset-close" aria-label="关闭子空间" type="button" onClick={() => navigateCanvas(canvasId)}>
+      <X size={17} aria-hidden="true"/>
+    </button>
+    <WebCanvas key={activeChild} canvasId={activeChild} baseId={baseId} depth={depth + 1}
+      focusNodeId={depth + 1 === trail.length ? location.get('node') ?? undefined : undefined}/>
+  </div>}
+  </div>;
 }

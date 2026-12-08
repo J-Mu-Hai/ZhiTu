@@ -31,7 +31,8 @@ test('a canvas plan reference opens the live plan and protects it from deletion'
   await expect(page.getByText('计划已更新')).toBeVisible();
 
   await page.getByRole('button', { name: '画布', exact: true }).click();
-  await expect(page.getByText('计划引用 · 进行中')).toBeVisible();
+  // 计划引用状态在卡片与详情里各有一处，这里只核对卡片上的那一行。
+  await expect(page.getByLabel('画布节点 被引用计划').getByText('计划引用 · 进行中')).toBeVisible();
 
   // Deleting the referenced plan is refused while the node still points at it.
   await page.getByRole('button', { name: '计划', exact: true }).click();

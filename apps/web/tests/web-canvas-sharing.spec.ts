@@ -41,4 +41,14 @@ test('shared content stays in sync while a copy is independent, and nodes can be
   await page.getByRole('button', { name: '确认删除节点' }).click();
   await expect(page.getByText('节点已删除')).toBeVisible();
   await expect(page.getByRole('button', { name: '原节点 副本', exact: true })).toHaveCount(0);
+
+  // 画布使用文档 §5：共享同一份正文的两个节点，标题仍各自独立。
+  await page.getByRole('button', { name: '原节点 引用', exact: true }).click();
+  await page.getByRole('button', { name: '重命名节点' }).click();
+  await page.getByLabel('节点新名称').fill('共享节点乙');
+  await page.getByRole('button', { name: '保存名称' }).click();
+  await expect(page.getByLabel('画布节点 共享节点乙')).toBeVisible();
+  await expect(page.getByLabel('画布节点 原节点')).toBeVisible();
+  await page.getByRole('button', { name: '原节点', exact: true }).click();
+  await expect(page.getByLabel('文本内容')).toHaveText('改后正文');
 });

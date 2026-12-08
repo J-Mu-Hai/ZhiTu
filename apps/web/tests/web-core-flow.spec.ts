@@ -20,7 +20,7 @@ test('space text and the same plan survive navigation between the space and home
   await expect(page.getByText('文本节点已保存')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: '准备清单', exact: true }).click();
-  await expect(page.getByLabel('文本内容')).toHaveValue('在周五前收集资料');
+  await expect(page.getByRole('textbox', { name: '文本内容' })).toContainText('在周五前收集资料');
   await page.screenshot({ path: testInfo.outputPath('canvas-desktop.png'), fullPage: true });
   const canvas = page.url();
   await page.getByRole('button', { name: '计划', exact: true }).click();

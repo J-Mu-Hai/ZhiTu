@@ -24,15 +24,18 @@ test('canvas nodes can be resized and the board can be zoomed and reset', async 
   await page.mouse.move(handleBox!.x + 7, handleBox!.y + 7);
   await page.mouse.down();
   await page.mouse.move(handleBox!.x + 107, handleBox!.y + 57, { steps: 6 });
+  const saveSize = page.waitForResponse((response) => response.url().endsWith('/layout') && response.ok());
   await page.mouse.up();
-  await expect(page.getByText('节点大小已保存')).toBeVisible();
+  await saveSize;
   await openMore(page);
+  const undoSize = page.waitForResponse((response) => response.url().endsWith('/layout') && response.ok());
   await page.getByRole('menuitem', { name: '撤销布局' }).click();
-  await expect(page.getByText('已撤销布局修改')).toBeVisible();
+  await undoSize;
   await expect.poll(async () => Math.round((await node.boundingBox())!.width)).toBe(Math.round(before!.width));
   await openMore(page);
+  const redoSize = page.waitForResponse((response) => response.url().endsWith('/layout') && response.ok());
   await page.getByRole('menuitem', { name: '重做布局' }).click();
-  await expect(page.getByText('已重做布局修改')).toBeVisible();
+  await redoSize;
 
   await page.reload();
   const after = await page.getByLabel('画布节点 节点 A').boundingBox();

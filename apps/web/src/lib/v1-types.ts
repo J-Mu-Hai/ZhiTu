@@ -44,10 +44,14 @@ export type CanvasNodeOption = {
   "canvas_id": string;
   "node_type"?: "text" | "subspace" | "image" | "file" | "plan_ref";
   "child_canvas_id"?: string | null;
+  "x": number;
+  "y": number;
+  "width": number;
+  "height": number;
 };
 
 export type CanvasNodePatch = {
-  "title"?: SpaceName | null;
+  "title"?: string | null;
   "asset_id"?: string | null;
 };
 
@@ -611,7 +615,7 @@ export type TextNodeEntry = {
 };
 
 export type TextNodeWrite = {
-  "title": SpaceName;
+  "title"?: string;
   "markdown"?: string;
   "content_id"?: string | null;
   "type"?: "text" | "image" | "file" | "plan_ref" | "subspace";

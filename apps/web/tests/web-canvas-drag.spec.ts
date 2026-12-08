@@ -20,11 +20,18 @@ test('dragging a canvas node persists its geometry and still opens the editor', 
   const before = await card.boundingBox();
   expect(before).not.toBeNull();
   await page.mouse.move(before!.x + 18, before!.y + 18);
+  await page.route('**/api/v1/canvases/*/layout', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    await route.continue();
+  });
+  const saved = page.waitForResponse((response) => response.url().endsWith('/layout') && response.ok());
   await page.mouse.down();
   await page.mouse.move(before!.x + 138, before!.y + 98, { steps: 8 });
   await page.mouse.up();
-  await expect(page.getByText('布局已保存')).toBeVisible();
+  await expect(page.getByText('布局已保存')).toHaveCount(0);
 
+  expect((await card.boundingBox())!.x).toBeGreaterThan(before!.x + 60);
+  await saved;
   await page.reload();
   const persisted = page.locator('[aria-label="画布节点 拖拽节点"]');
   await expect(persisted).toBeVisible();

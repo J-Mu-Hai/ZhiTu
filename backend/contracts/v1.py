@@ -238,7 +238,7 @@ class SpaceEntry(SpaceWrite):
 
 class TextNodeWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    title: SpaceName
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
     markdown: str = ""
     content_id: UUID | None = None
     type: Literal["text", "image", "file", "plan_ref", "subspace"] = "text"
@@ -249,6 +249,8 @@ class TextNodeWrite(BaseModel):
 
     @model_validator(mode="after")
     def check_plan_ref(self):
+        if self.type != "text" and not self.title:
+            raise ValueError("此节点类型需要名称。")
         if self.type == "plan_ref" and self.plan_id is None:
             raise ValueError("计划引用节点必须指定计划。")
         if self.type != "plan_ref" and self.plan_id is not None:
@@ -265,7 +267,7 @@ class MarkdownWrite(BaseModel):
 
 class CanvasNodePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    title: SpaceName | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
     asset_id: UUID | None = None
 
 
@@ -330,6 +332,10 @@ class CanvasNodeOption(BaseModel):
     canvas_id: UUID
     node_type: Literal["text", "subspace", "image", "file", "plan_ref"] = "text"
     child_canvas_id: UUID | None = None
+    x: float
+    y: float
+    width: float
+    height: float
 
 
 class GroupWrite(BaseModel):

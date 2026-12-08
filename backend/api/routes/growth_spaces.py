@@ -393,6 +393,14 @@ async def _read_canvas(db: Db, canvas_id: UUID, user_id: UUID) -> CanvasEntry:
     )
 
 
+def _markdown_node_label(markdown: str) -> str:
+    for line in markdown.splitlines():
+        label = line.strip().lstrip("#").strip()
+        if label:
+            return label[:60]
+    return "无标题"
+
+
 @router.get("/workspaces/{space_id}/nodes")
 async def workspace_nodes(
     space_id: UUID, db: Db, context: WebAuth,
@@ -402,16 +410,20 @@ async def workspace_nodes(
     await _read_space(db, user_id, space_id)
     child = aliased(Canvas)
     rows = await db.execute(
-        select(CanvasNode.id, CanvasNode.title, CanvasNode.canvas_id, CanvasNode.node_type, child.id)
+        select(CanvasNode, child.id, CanvasContent.markdown)
+        .join(CanvasContent, CanvasContent.id == CanvasNode.content_id)
         .join(Canvas, Canvas.id == CanvasNode.canvas_id)
         .outerjoin(child, and_(child.parent_node_id == CanvasNode.id, child.workspace_id == space_id))
         .where(Canvas.workspace_id == space_id)
         .order_by(CanvasNode.created_at, CanvasNode.id),
     )
     return Data(data=[
-        CanvasNodeOption(id=node_id, title=title, canvas_id=canvas_id, node_type=node_type,
-                         child_canvas_id=child_id)
-        for node_id, title, canvas_id, node_type, child_id in rows
+        CanvasNodeOption(
+            id=node.id, title=node.title or _markdown_node_label(markdown), canvas_id=node.canvas_id,
+            node_type=node.node_type, child_canvas_id=child_id,
+            x=node.x, y=node.y, width=node.width, height=node.height,
+        )
+        for node, child_id, markdown in rows
     ])
 
 
@@ -531,6 +543,8 @@ async def patch_node(
     if row is None:
         raise NotFound("没有找到该节点。")
     node, content = row
+    if payload.title == "" and node.node_type != "text":
+        raise InvalidInput("此节点类型需要名称。")
     if payload.title is None and payload.asset_id is None:
         raise InvalidInput("需要提交节点名称或替换文件。")
     values = {"title": payload.title} if payload.title is not None else {}

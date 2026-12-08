@@ -1,0 +1,87 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * ZT-032 节点卡片统一骨架。
+ *
+ * 四类节点以前各写一套标题行：文本卡是「图标 + 标题」，子空间卡把 `子空间 · N 项`
+ * 直接塞在标题下，图片卡连分类都没有。这里锁住新骨架的共同部分，并核对两类卡片的
+ * 圆角、标题字号确实一致——只断言 class 存在，等于没验「看起来一样」。
+ */
+async function createAtBoard(page: Page, kind: 'text' | 'subspace', title: string, dx = 0, dy = 0) {
+  const board = await page.getByLabel('画布视野').boundingBox();
+  expect(board).not.toBeNull();
+  const closeInspector = page.getByRole('button', { name: '关闭节点详情' });
+  if (await closeInspector.isVisible()) await closeInspector.click();
+  await page.mouse.click(board!.x + 240 + dx, board!.y + 220 + dy);
+  await page.getByRole('menuitem', { name: kind === 'text' ? '文本节点' : '空白子空间' }).click();
+  if (kind === 'text') {
+    // 文本节点直接落卡，标题在详情里补（ZT-034）。
+    await page.getByRole('button', { name: '重命名节点' }).click();
+    await page.getByLabel('节点新名称').fill(title);
+    await page.getByRole('button', { name: '保存名称' }).click();
+  } else {
+    await page.getByLabel('节点标题').fill(title);
+    await page.getByRole('button', { name: '创建空白子空间' }).click();
+  }
+  await expect(page.getByLabel(`画布节点 ${title}`)).toBeVisible();
+}
+
+const cardStyle = (page: Page, title: string) => page.getByLabel(`画布节点 ${title}`).evaluate((element) => {
+  const card = element as HTMLElement;
+  const titleNode = card.querySelector('.web-canvas-node-title-text') as HTMLElement | null;
+  const style = getComputedStyle(card);
+  return {
+    radius: style.borderRadius,
+    titleSize: titleNode ? getComputedStyle(titleNode).fontSize : '',
+    titleWeight: titleNode ? getComputedStyle(titleNode).fontWeight : '',
+  };
+});
+
+test('every node kind shares the same card skeleton and metrics', async ({ page }, testInfo) => {
+  await page.goto('/workspace/spaces');
+  await page.getByRole('button', { name: '还没有账户？注册' }).click();
+  await page.getByLabel('显示名').fill('卡片骨架');
+  await page.getByLabel('邮箱或手机号').fill(`card-${Date.now()}@example.com`);
+  await page.getByLabel('密码', { exact: true }).fill('CanvasCard88!');
+  await page.getByRole('button', { name: '创建账户' }).click();
+  await page.getByRole('link', { name: '成长空间', exact: true }).click();
+  await page.getByRole('button', { name: '新建空间' }).click();
+  await page.getByLabel('空间名称').fill('卡片空间');
+  await page.getByRole('button', { name: '创建并打开' }).click();
+
+  await createAtBoard(page, 'text', '产品设计思路');
+  await createAtBoard(page, 'subspace', '产品开发子空间', 340, 240);
+
+  const text = page.getByLabel('画布节点 产品设计思路');
+  const space = page.getByLabel('画布节点 产品开发子空间');
+
+  // 骨架：图标 chip → 类型标签 → 标题 → 主体，四类卡片同构。
+  for (const [card, kind] of [[text, 'Markdown 笔记'], [space, '子空间']] as const) {
+    await expect(card.locator('.web-canvas-node-head .web-canvas-node-chip')).toHaveCount(1);
+    await expect(card.locator('.web-canvas-node-kind')).toHaveText(kind);
+    await expect(card.locator('.web-canvas-node-heading .web-canvas-node-title-text')).toBeVisible();
+    await expect(card.locator('.web-canvas-node-body')).toHaveCount(1);
+  }
+
+  // 子空间卡：进入入口在标题行，目标就是子画布路由（不在这里点进去——画布路由是整页切换，
+  // 往返会把用例拖进历史记录里，与本用例要锁的骨架无关）。
+  const enter = space.locator('.web-canvas-node-heading .web-canvas-node-enter');
+  await expect(enter).toBeVisible();
+  await expect(enter).toHaveAttribute('href', /\/workspace\/spaces\/[0-9a-f-]{36}/);
+
+  // 指标一致：同一套圆角与标题字号，不是「各写一套 CSS 只是都看得见」。
+  const textStyle = await cardStyle(page, '产品设计思路');
+  const spaceStyle = await cardStyle(page, '产品开发子空间');
+  expect(textStyle.radius).toBe('12px');
+  expect(spaceStyle.radius).toBe(textStyle.radius);
+  expect(textStyle.titleSize).toBe('15px');
+  expect(spaceStyle.titleSize).toBe(textStyle.titleSize);
+  expect(spaceStyle.titleWeight).toBe(textStyle.titleWeight);
+
+  // 悬停工具条：鼠标不在卡片上时收起来，悬停才出现。
+  await page.mouse.move(24, 24);
+  await expect(text.locator('.web-canvas-node-more')).toHaveCSS('opacity', '0');
+  await text.hover();
+  await expect(text.locator('.web-canvas-node-more')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('canvas-cards.png') });
+});
