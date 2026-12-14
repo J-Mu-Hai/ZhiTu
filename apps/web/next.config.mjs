@@ -1,8 +1,10 @@
+const devDirectory = process.env.ZHITU_NEXT_DEV_INSTANCE ? '.next-dev/local-experience' : '.next-dev';
+
 /** @type {import('next').NextConfig} */
 const config = {
   reactStrictMode: true,
   devIndicators: false,
-  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
+  distDir: process.env.NODE_ENV === 'development' ? devDirectory : '.next',
   async rewrites() {
     const apiOrigin = (
       process.env.ZHITU_API_ORIGIN ??

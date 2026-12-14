@@ -57,7 +57,9 @@ param(
   [switch]$Status,
   [switch]$DryRun,
   [switch]$Reset,
-  [string]$PythonExe
+  [string]$PythonExe,
+  [ValidateRange(1024, 65535)][int]$ApiPort = 8000,
+  [ValidateRange(1024, 65535)][int]$WebPort = 5173
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,10 +77,9 @@ $StateFile = Join-Path $LogDir 'state.json'
 $WebDir = Join-Path $RepoRoot 'apps\web'
 $WebEnvLocal = Join-Path $WebDir '.env.local'
 $Fixture = Join-Path $RepoRoot 'scripts\dev\fixtures\local-demo-script.json'
-$ApiUrl = 'http://127.0.0.1:8000'
-$WebUrl = 'http://127.0.0.1:5173'
-$ApiPort = 8000
-$WebPort = 5173
+$ApiUrl = "http://127.0.0.1:$ApiPort"
+$WebUrl = "http://127.0.0.1:$WebPort"
+if ($ApiPort -eq $WebPort) { throw '前端和后端需要使用不同的端口。' }
 
 $BackendOut = Join-Path $LogDir 'backend.out.log'
 $BackendErr = Join-Path $LogDir 'backend.err.log'
@@ -383,7 +384,7 @@ function Invoke-Stop() {
   $targets = @(
     @{ Pid = (Get-Prop $state 'backendPid');       Kw = @('uvicorn', 'backend.api.main') },
     @{ Pid = (Get-Prop $state 'backendListenPid'); Kw = @('uvicorn', 'backend.api.main') },
-    @{ Pid = (Get-Prop $state 'webPid');           Kw = @('npm-cli.js', 'npm.cmd', 'npm') },
+    @{ Pid = (Get-Prop $state 'webPid');           Kw = @('npm-cli.js', 'next\dist\bin\next', 'next/dist/bin/next') },
     @{ Pid = (Get-Prop $state 'webListenPid');     Kw = @('node_modules\next', 'next\dist\bin\next') }
   )
   $stopped = 0
@@ -395,8 +396,12 @@ function Invoke-Stop() {
     if (Stop-VerifiedPid $ownerId $t.Kw) { $stopped++ }
   }
   Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue
-  # 等端口释放
-  foreach ($port in @($ApiPort, $WebPort)) {
+  # 等记录中的端口释放，保持对旧状态文件的兼容。
+  $ports = @('apiUrl', 'webUrl') | ForEach-Object {
+    $url = Get-Prop $state $_
+    if ($url) { ([uri]$url).Port }
+  }
+  foreach ($port in $ports) {
     for ($i = 0; $i -lt 20; $i++) {
       if (-not (Get-PortOwnerPid $port)) { break }
       Start-Sleep -Milliseconds 300
@@ -428,12 +433,12 @@ if ($DryRun) {
   Write-Host ("  数据库 URL  {0}" -f $DbUrl)
   Write-Host ("  状态文件    {0}" -f $StateFile)
   Write-Host ("  日志目录    {0}" -f $LogDir)
-  Write-Host ("  端口 8000   {0}" -f $(if ($apiOwner) { "被 PID $apiOwner 占用" } else { '空闲' }))
-  Write-Host ("  端口 5173   {0}" -f $(if ($webOwner) { "被 PID $webOwner 占用" } else { '空闲' }))
+  Write-Host ("  端口 $ApiPort   {0}" -f $(if ($apiOwner) { "被 PID $apiOwner 占用" } else { '空闲' }))
+  Write-Host ("  端口 $WebPort   {0}" -f $(if ($webOwner) { "被 PID $webOwner 占用" } else { '空闲' }))
   Write-Host '  将依次执行:'
   Write-Host ("    1. 设置子进程 DATABASE_URL={0}" -f $DbUrl)
   Write-Host '    2. <python> -m alembic -c backend/alembic.ini upgrade head'
-  Write-Host '    3. 后台启动 uvicorn backend.api.main:app --port 8000'
+  Write-Host "    3. 后台启动 uvicorn backend.api.main:app --port $ApiPort"
   if ($resolved.Effective -eq 'Script') {
     Write-Host ("       子进程 AGENT_REASONER=script, ZHITU_SCRIPTED_ACTIONS={0}" -f $Fixture)
   } else {
@@ -466,7 +471,11 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 # 子进程环境：只在**本进程**里设，End 时随进程消失；不改 .env。
 $env:DATABASE_URL = $DbUrl
 $env:APP_ENV = 'development'
-$env:CORS_ORIGINS = 'http://127.0.0.1:5173,http://localhost:5173'
+$env:CORS_ORIGINS = "$WebUrl,http://localhost:$WebPort"
+$env:V1_WEB_ORIGINS = $env:CORS_ORIGINS
+$env:ASSET_STORAGE_DIR = Join-Path $DataDir 'assets'
+$env:ZHITU_API_ORIGIN = $ApiUrl
+if ($WebPort -ne 5173) { $env:ZHITU_NEXT_DEV_INSTANCE = "$WebPort" }
 $env:AGENT_REASONER = $resolved.Reasoner
 # 规划智能体 V0.1:本地完整体验默认走新的三阶段工作流。
 # 它只影响**新建**目标空间;老 workspace 的 `workflow_stage` 为 NULL,行为不变。
@@ -505,12 +514,12 @@ try {
     -WorkingDirectory $RepoRoot -WindowStyle Hidden `
     -RedirectStandardOutput $BackendOut -RedirectStandardError $BackendErr -PassThru
 
-  $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
-  if (-not $npm) { $npm = Get-Command npm -ErrorAction SilentlyContinue }
-  if (-not $npm) { Fail '找不到 npm;请确认 Node 已安装且在 PATH 上。' }
+  $node = Get-Command node -ErrorAction SilentlyContinue
+  if (-not $node) { Fail '找不到 Node，请确认已安装并加入 PATH。' }
 
-  Write-Step '后台启动前端(npm run dev)…'
-  $web = Start-Process -FilePath $npm.Source -ArgumentList @('run', 'dev') `
+  Write-Step "后台启动前端 $WebUrl…"
+  $web = Start-Process -FilePath $node.Source `
+    -ArgumentList @('node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', "$WebPort") `
     -WorkingDirectory $WebDir -WindowStyle Hidden `
     -RedirectStandardOutput $WebOut -RedirectStandardError $WebErr -PassThru
 
