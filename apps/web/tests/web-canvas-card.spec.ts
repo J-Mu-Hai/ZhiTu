@@ -74,7 +74,7 @@ test('every node kind shares the same card skeleton and metrics', async ({ page 
   const spaceStyle = await cardStyle(page, '产品开发子空间');
   expect(textStyle.radius).toBe('12px');
   expect(spaceStyle.radius).toBe(textStyle.radius);
-  expect(textStyle.titleSize).toBe('15px');
+  expect(textStyle.titleSize).toBe('18px');
   expect(spaceStyle.titleSize).toBe(textStyle.titleSize);
   expect(spaceStyle.titleWeight).toBe(textStyle.titleWeight);
 

@@ -39,6 +39,7 @@ export type CanvasEntry = {
 };
 
 export type CanvasNodeOption = {
+  "outgoing_node_ids"?: Array<string>;
   "id": string;
   "title": string;
   "canvas_id": string;

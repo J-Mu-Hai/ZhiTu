@@ -327,6 +327,7 @@ class EdgePatch(BaseModel):
 
 
 class CanvasNodeOption(BaseModel):
+    outgoing_node_ids: list[UUID] = Field(default_factory=list)
     id: UUID
     title: str
     canvas_id: UUID

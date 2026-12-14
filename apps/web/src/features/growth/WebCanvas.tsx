@@ -52,8 +52,14 @@ function SubspaceThumbnail({ nodes }: { nodes: CanvasNodeOption[] }) {
   const top = Math.min(...preview.map((node) => node.y)) - 12;
   const right = Math.max(...preview.map((node) => node.x + node.width)) + 12;
   const bottom = Math.max(...preview.map((node) => node.y + node.height)) + 12;
+  const byId = new Map(preview.map((node) => [node.id, node]));
   return <svg className="web-canvas-subspace-thumb" role="img" aria-label="子空间布局预览"
     viewBox={`${left} ${top} ${right - left} ${bottom - top}`}>
+    {preview.flatMap((node) => [...new Set(node.outgoing_node_ids ?? [])].map((id) => {
+      const target = byId.get(id);
+      return target && <line key={`${node.id}:${id}`} x1={node.x + node.width / 2} y1={node.y + node.height / 2}
+        x2={target.x + target.width / 2} y2={target.y + target.height / 2}/>;
+    }))}
     {preview.map((node) => <rect key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}
       rx={7} data-type={node.node_type}/>)}
   </svg>;
@@ -894,9 +900,15 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   const displayTitle = (node: TextNodeEntry) => node.title
     || node.markdown.split('\n').map((line) => line.trim().replace(/^#+/, '').trim()).find(Boolean)?.slice(0, 60)
     || '无标题';
+  const outgoing = new Map<string, string[]>();
+  for (const edge of edges) {
+    const targets = outgoing.get(edge.source_node_id) ?? [];
+    targets.push(edge.target_node_id);
+    outgoing.set(edge.source_node_id, targets);
+  }
   const localOptions: CanvasNodeOption[] = canvas ? canvas.nodes.map((node) => ({
     id: node.id, title: displayTitle(node), x: node.x, y: node.y, width: node.width, height: node.height, canvas_id: canvas.id, node_type: node.node_type ?? 'text',
-    child_canvas_id: node.child_canvas_id,
+    child_canvas_id: node.child_canvas_id, outgoing_node_ids: outgoing.get(node.id) ?? [],
   })) : [];
   const edgeChoices = [...edgeNodeOptions.filter((node) => node.canvas_id !== canvas?.id), ...localOptions];
   const byCanvas = new Map<string, CanvasNodeOption[]>();
@@ -1349,44 +1361,66 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
    * 点行 = 选中并定位，Ctrl/⌘/Shift 点 = 只切换选中（多选批量操作用）。
    */
   function renderDirectory(nodes: CanvasNodeOption[], depth = 0, seen: ReadonlySet<string> = new Set()) {
-    if (!nodes.length) return null;
-    return <ul className="web-canvas-tree" aria-label={depth === 0 ? '文本节点目录' : undefined}>
-      {nodes.map((node) => {
-        const child = node.child_canvas_id;
-        const isCurrent = node.canvas_id === canvasId;
-        const selected = selectedForGroup.has(node.id);
-        const children = child && !seen.has(child) ? byCanvas.get(child) ?? [] : [];
-        const isOpen = !!child && (child === canvasId || ancestors.some((item) => item.child_canvas_id === child));
-        return <li key={node.id} className="web-canvas-tree-item" data-depth={depth}>
-          {child ? <details className="web-canvas-tree-folder" open={isOpen}>
-            <summary className="web-canvas-tree-row" data-current={child === canvasId || undefined}>
-              <ChevronRight className="web-canvas-tree-chevron" size={14} aria-hidden="true"/>
-              <Link href={`/workspace/spaces/${child}`} aria-current={child === canvasId ? 'page' : undefined}
-                onClick={(event) => followCanvas(event, child)}>
-                <Folder size={15} aria-hidden="true"/><span className="web-canvas-tree-label">{node.title}</span>
-                {children.length > 0 && <span className="web-canvas-tree-count">{children.length}</span>}
-              </Link>
-            </summary>
-            {renderDirectory(children, depth + 1, new Set([...seen, child]))}
-          </details> : <div className="web-canvas-tree-row" data-selected={selected || undefined}>
-            <button type="button" aria-pressed={selected} title={node.title}
-              onClick={(event) => {
-                const multi = event.ctrlKey || event.metaKey || event.shiftKey;
-                if (multi) { toggleGroup(node.id, !selected); return; }
-                setSelectedForGroup(new Set([node.id]));
-                // 搜索会命中深层节点：不在当前画布时直接带节点定位过去。
-                if (isCurrent) locate(node);
-                else navigateCanvas(node.canvas_id, node.id);
-              }}>
-              {node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/>
-                : node.node_type === 'file' ? <FileIcon size={15} aria-hidden="true"/>
-                  : <FileText size={15} aria-hidden="true"/>}
-              <span className="web-canvas-tree-label">{node.title}</span>
-            </button>
-          </div>}
-        </li>;
-      })}
-    </ul>;
+    const index = new Map(nodes.map((node) => [node.id, node]));
+    const parents = new Map<string, string>();
+    const children = new Map<string, CanvasNodeOption[]>();
+    if (!directoryQuery.trim()) {
+      for (const source of nodes) {
+        for (const id of source.outgoing_node_ids ?? []) {
+          const target = index.get(id);
+          if (!target || target.canvas_id !== source.canvas_id || parents.has(id) || id === source.id) continue;
+          let ancestor = parents.get(source.id);
+          while (ancestor && ancestor !== id) ancestor = parents.get(ancestor);
+          if (ancestor === id) continue;
+          parents.set(id, source.id);
+          const descendants = children.get(source.id) ?? [];
+          descendants.push(target);
+          children.set(source.id, descendants);
+        }
+      }
+    }
+
+    function branch(items: CanvasNodeOption[], level: number) {
+      if (!items.length) return null;
+      return <ul className="web-canvas-tree" aria-label={level === 0 ? '文本节点目录' : undefined}>
+        {items.map((node) => {
+          const child = node.child_canvas_id;
+          const linked = children.get(node.id) ?? [];
+          const owned = child && !seen.has(child) ? byCanvas.get(child) ?? [] : [];
+          const isCurrent = node.canvas_id === canvasId;
+          const selected = selectedForGroup.has(node.id);
+          const label = <span className="web-canvas-tree-label">{node.title}</span>;
+          const action = child
+            ? <Link href={`/workspace/spaces/${child}`} aria-current={child === canvasId ? 'page' : undefined}
+                onClick={(event) => followCanvas(event, child)}><Folder size={15} aria-hidden="true"/>{label}
+                {owned.length > 0 && <span className="web-canvas-tree-count">{owned.length}</span>}</Link>
+            : <button type="button" aria-pressed={selected} title={node.title}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (isCurrent && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+                    toggleGroup(node.id, !selected); return;
+                  }
+                  locate(node);
+                }}>
+                {node.node_type === 'image' ? <ImageIcon size={15} aria-hidden="true"/>
+                  : node.node_type === 'file' ? <FileIcon size={15} aria-hidden="true"/>
+                    : <FileText size={15} aria-hidden="true"/>}
+                {label}
+              </button>;
+          return <li key={node.id} className="web-canvas-tree-item" data-depth={level}>
+            {child || linked.length ? <details className="web-canvas-tree-folder"
+              open={!child || child === canvasId || ancestors.some((item) => item.child_canvas_id === child)}>
+              <summary className="web-canvas-tree-row" data-selected={selected || undefined} data-current={child === canvasId || undefined}>
+                <ChevronRight className="web-canvas-tree-chevron" size={14} aria-hidden="true"/>{action}
+              </summary>
+              {child && renderDirectory(owned, level + 1, new Set([...seen, child]))}
+              {branch(linked, level + 1)}
+            </details> : <div className="web-canvas-tree-row" data-selected={selected || undefined}>{action}</div>}
+          </li>;
+        })}
+      </ul>;
+    }
+    return branch(nodes.filter((node) => !parents.has(node.id)), depth);
   }
 
   const pageTitle = ancestors.at(-1)?.title ?? space?.name ?? '空间画布';
@@ -1540,6 +1574,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
           }}
           data-selecting={!!selectionRect}
           data-compact={zoom < .55}
+          data-overview={zoom < .32}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${Math.max(15, 24 * zoom)}px ${Math.max(15, 24 * zoom)}px` }}
           onPointerDown={(event) => {
             if (event.button === 2) {
@@ -1710,12 +1745,13 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
                       <span>{child.title}</span>
                     </li>)}
                   </ul><SubspaceThumbnail nodes={byCanvas.get(node.child_canvas_id ?? '') ?? []}/></div>
-                    : <p className="web-canvas-subspace-empty">空子空间 · 进入后添加内容</p>}
+                    : <div className="web-canvas-subspace-empty">空子空间</div>}
                 </> : node.node_type === 'image' && node.asset_id
                   ? <img src={assetDownloadUrl(node.asset_id)} alt={node.title} draggable={false}/>
                   : node.node_type === 'file' && node.asset_id
                     ? <><small className="web-canvas-node-meta">
-                      {node.asset_mime_type === 'application/pdf' ? 'PDF' : node.asset_mime_type}
+                      {node.asset_mime_type === 'application/pdf' ? 'PDF'
+                        : node.asset_mime_type?.includes('wordprocessingml') ? 'Word 文档' : (node.asset_mime_type ?? '文件')}
                       {node.asset_size_bytes != null && ` · ${new Intl.NumberFormat('zh-CN', { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(node.asset_size_bytes / 1024)}`}
                     </small>
                     {node.asset_created_at && <small className="web-canvas-node-meta">更新于 {node.asset_created_at.slice(0, 10)}</small>}

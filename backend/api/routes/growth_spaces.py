@@ -417,11 +417,19 @@ async def workspace_nodes(
         .where(Canvas.workspace_id == space_id)
         .order_by(CanvasNode.created_at, CanvasNode.id),
     )
+    outgoing: dict[UUID, list[UUID]] = {}
+    edge_rows = await db.execute(
+        select(CanvasEdge.source_node_id, CanvasEdge.target_node_id)
+        .where(CanvasEdge.workspace_id == space_id).order_by(CanvasEdge.created_at, CanvasEdge.id),
+    )
+    for source, target in edge_rows:
+        outgoing.setdefault(source, []).append(target)
     return Data(data=[
         CanvasNodeOption(
             id=node.id, title=node.title or _markdown_node_label(markdown), canvas_id=node.canvas_id,
             node_type=node.node_type, child_canvas_id=child_id,
             x=node.x, y=node.y, width=node.width, height=node.height,
+            outgoing_node_ids=outgoing.get(node.id, []),
         )
         for node, child_id, markdown in rows
     ])

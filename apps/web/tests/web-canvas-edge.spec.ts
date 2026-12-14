@@ -15,7 +15,11 @@ test('a labelled edge is drawn, persists after reload and can be deleted', async
   await page.getByRole('button', { name: '创建并打开' }).click();
   for (const title of ['节点一', '节点二']) await createTextNode(page, title);
 
+  const directory = page.getByRole('complementary', { name: '空间目录' });
+  const child = directory.locator('li[data-depth="1"]').getByRole('button', { name: '节点二', exact: true });
+  await expect(child).toHaveCount(0);
   await connectNodes(page, '节点一', '节点二');
+  await expect(child).toBeVisible();
   await expect(page.locator('.web-canvas-edges .web-canvas-edge-line')).toHaveCount(1);
 
   await clickEdgeBetween(page, '节点一', '节点二');
@@ -38,4 +42,6 @@ test('a labelled edge is drawn, persists after reload and can be deleted', async
   await page.getByRole('dialog', { name: '编辑连线' }).getByRole('button', { name: '删除连线' }).click();
   await expect(page.getByText('连线已删除')).toBeVisible();
   await expect(page.locator('.web-canvas-edges .web-canvas-edge-line')).toHaveCount(0);
+  await expect(child).toHaveCount(0);
+  await expect(directory.locator('li[data-depth="0"]').getByRole('button', { name: '节点二', exact: true })).toBeVisible();
 });

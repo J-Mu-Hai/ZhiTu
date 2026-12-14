@@ -36,7 +36,7 @@ test('image and file nodes reference private assets and render on the canvas', a
   const cardBox = (await imageCard.boundingBox())!;
   const imageBox = (await imageCard.locator('img').boundingBox())!;
   expect(cardBox.width).toBeGreaterThanOrEqual(300);
-  expect(imageBox.width / cardBox.width).toBeGreaterThan(0.95);
+  expect(imageBox.width / cardBox.width).toBeGreaterThan(0.9);
   expect(imageBox.height / cardBox.height).toBeGreaterThan(0.75);
   await expect(imageCard.locator('img')).toHaveCSS('object-fit', 'cover');
   await imageCard.dblclick();
@@ -49,4 +49,11 @@ test('image and file nodes reference private assets and render on the canvas', a
   await expect(page.getByText('文件节点已添加')).toBeVisible();
   const fileCard = page.locator('[aria-label="画布节点 doc.pdf"]');
   await expect(fileCard.getByText('下载文件')).toBeVisible();
+
+  const viewport = page.getByLabel('画布视野');
+  await viewport.hover({ position: { x: 8, y: 8 } });
+  await page.mouse.wheel(0, 1600);
+  await expect(viewport).toHaveAttribute('data-overview', 'true');
+  await expect(imageCard.locator('img')).toBeVisible();
+  await expect(fileCard.getByText('文件', { exact: true })).toBeVisible();
 });
