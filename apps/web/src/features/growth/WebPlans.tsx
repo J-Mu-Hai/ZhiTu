@@ -3,6 +3,7 @@
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { v1Fetch, webAuth } from '@/lib/v1-api';
+import { LifeTimeline } from './LifeTimeline';
 import { PlanTaskEditor } from './PlanTaskEditor';
 import type {
   PlanCreate, PlanEntry, PlanRelationEntry, PlanTreeItem,
@@ -18,7 +19,7 @@ const STATUS_LABEL: Record<PlanEntry['status'], string> = {
 const PRIORITY_LABEL: Record<PlanEntry['priority'], string> = {
   low: '低', normal: '普通', high: '高',
 };
-const isTreeView = (view: View) => view !== 'list' && view !== 'unscheduled';
+const isTreeView = (view: View) => view !== 'list' && view !== 'unscheduled' && view !== 'timeline';
 const PERIOD_LABEL = { day: '今日', week: '本周', month: '本月', year: '本年' } as const;
 
 function todayIn(timezone: string): string {
@@ -47,13 +48,8 @@ function monthEnd(value: string): string {
   return shiftDate(monthShift(monthStart(value), 1), -1);
 }
 
-function rangeFor(view: View, anchor: string, timelineMonths: number): [string, string] | null {
-  if (view === 'list' || view === 'unscheduled') return null;
-  if (view === 'timeline') {
-    const start = monthShift(monthStart(anchor), -1);
-    const end = monthEnd(monthShift(start, timelineMonths - 1));
-    return [start, end];
-  }
+function rangeFor(view: View, anchor: string): [string, string] | null {
+  if (view === 'list' || view === 'unscheduled' || view === 'timeline') return null;
   if (view === 'day') return [anchor, anchor];
   if (view === 'year') return [`${anchor.slice(0, 4)}-01-01`, `${anchor.slice(0, 4)}-12-31`];
   if (view === 'week') {
@@ -105,7 +101,6 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   workspaceId?: string; view: View; timezone?: string; focusPlanId?: string | null; homeViews?: ReactNode;
 }) {
   const [anchor, setAnchor] = useState(() => todayIn(timezone));
-  const [timelineMonths, setTimelineMonths] = useState(3);
   const [tree, setTree] = useState<PlanTreeItem[]>([]);
   const [plans, setPlans] = useState<PlanEntry[]>([]);
   const [catalog, setCatalog] = useState<PlanEntry[]>([]);
@@ -123,7 +118,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   const [reload, setReload] = useState(0);
   const key = useRef<string | null>(null);
   const focusedOnce = useRef<string | null>(null);
-  const range = rangeFor(view, anchor, timelineMonths);
+  const range = rangeFor(view, anchor);
   const [rangeStart, rangeEnd] = range ?? [];
   const isHome = !!homeViews;
   const filters = useMemo(() => {
@@ -144,7 +139,21 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     const controller = new AbortController();
     setReady(false);
     const load = async () => {
-      if (isTreeView(view)) {
+      if (view === 'timeline') {
+        const all: PlanEntry[] = [];
+        let next: string | undefined;
+        const query = new URLSearchParams(filters);
+        query.set('limit', '100');
+        do {
+          const page: { data: PlanPage } = await v1Fetch<PlanPage>(plansPath(query, next), { signal: controller.signal });
+          all.push(...page.data.items);
+          next = page.data.next_cursor ?? undefined;
+        } while (next);
+        if (controller.signal.aborted) return;
+        setTree([]);
+        setPlans(all);
+        setCursor(null);
+      } else if (isTreeView(view)) {
         const { data } = await v1Fetch<PlanTreeItem[]>(`/plans/tree?${filterKey}`, {
           signal: controller.signal,
         });
@@ -297,7 +306,6 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     else if (view === 'week') setAnchor((value) => shiftDate(value, direction * 7));
     else if (view === 'month') setAnchor((value) => shiftDate(monthStart(value), direction > 0 ? 32 : -1));
     else if (view === 'year') setAnchor((value) => monthShift(value, direction * 12));
-    else if (view === 'timeline') setAnchor((value) => monthShift(value, direction * timelineMonths));
   }
 
   const catalogById = new Map(catalog.map((plan) => [plan.id, plan]));
@@ -373,10 +381,6 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     }));
   }
 
-  const visible = view === 'timeline'
-    ? plans.filter((plan) => !!(effectiveStart(plan) || effectiveEnd(plan)))
-    : plans;
-
   const form = !homeViews && (editing || creating) ? <form key={editing?.id ?? 'new'}
     onSubmit={save} onChange={() => { key.current = null; }}>
     <label>计划标题<input name="title" required maxLength={200} disabled={busy}
@@ -439,7 +443,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     </fieldset>}
   </form> : null;
 
-  const createButton = view !== 'timeline' && <button type="button" disabled={busy}
+  const createButton = <button type="button" disabled={busy}
     className="web-plan-create" aria-label={creating ? '取消创建' : homeViews ? '新建任务' : '新建计划'} onClick={() => {
       setError(''); setNotice('');
       setEditing(null); setConfirmDelete(false); setCreating(!creating);
@@ -447,10 +451,10 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     {homeViews ? (creating ? <X size={22}/> : <Plus size={22}/>) : (creating ? '取消创建' : '新建计划')}
   </button>;
   const sectionTitle = { day: '每日计划', week: '每周计划', month: '每月计划', year: '年度计划', timeline: '总体时间线', unscheduled: '待安排任务', list: '计划' }[view];
-  const scheduleOptions = (['day', 'week', 'month', 'year'] as const).map((period) => ({
+  const scheduleOptions = (['day', 'week', 'month'] as const).map((period) => ({
     value: period,
     label: PERIOD_LABEL[period],
-    range: rangeFor(period, today, 3)!,
+    range: rangeFor(period, today)!,
   }));
 
   return <section className="web-workspace-module web-journal">
@@ -470,66 +474,24 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
             ? '今日' : view === 'year' ? `${anchor.slice(0, 4)} 年` : range[0] === range[1] ? range[0] : `${range[0]} — ${range[1]}`}</span>}
           <button aria-label="下一段" disabled={busy} onClick={() => moveAnchor(1)}>{homeViews ? <ChevronRight/> : '下一段'}</button>
           <button aria-label="回到今天" disabled={busy} onClick={() => setAnchor(todayIn(timezone))}>{homeViews ? '返回当前' : '回到今天'}</button>
-          {view === 'timeline' && <span className="web-plan-scale" aria-label="时间尺度">
-            {[3, 6, 12].map((months) => <button key={months} aria-pressed={timelineMonths === months}
-              disabled={busy} onClick={() => setTimelineMonths(months)}>
-              {months === 12 ? '1 年' : `${months} 个月`}
-            </button>)}
-          </span>}
         </div>}
     </>}
     {!homeViews && createButton}
     {form}
-    {homeViews && (creating || editing) && view !== 'timeline' && view !== 'list' &&
-      <PlanTaskEditor key={editing?.id ?? 'new'} plan={editing} source={view} initialRange={range}
+    {homeViews && (creating || editing) && view !== 'list' &&
+      <PlanTaskEditor key={editing?.id ?? 'new'} plan={editing} source={view === 'timeline' ? 'unscheduled' : view} initialRange={range}
         scheduleOptions={scheduleOptions} onClose={() => { setCreating(false); setEditing(null); }}
         onChange={(message) => {
           setReload((count) => count + 1);
           setNotice(message);
         }}/>}
     {homeViews && view !== 'timeline' && <h2 className="web-plan-section-title">{sectionTitle}</h2>}
-    {ready && !visible.length && <p>暂无计划</p>}
+    {ready && view !== 'timeline' && !plans.length && <p>暂无计划</p>}
     {!ready && !error && <p role="status">正在读取计划…</p>}
-    {view === 'timeline' && range && <div className="web-timeline-axis" aria-label="时间刻度">
-      {[0, 1, 2, 3, 4].map((tick) => {
-        const start = Date.parse(`${range[0]}T00:00:00Z`);
-        const days = Math.round((Date.parse(`${range[1]}T00:00:00Z`) - start) / 86_400_000);
-        return <time key={tick}>{shiftDate(range[0], Math.round(days * tick / 4))}</time>;
-      })}
-    </div>}
     {view === 'timeline'
-      ? <ol className="web-plan-timeline" aria-label="计划时间线">
-        {flattenTree(tree).map(({ item, depth }, index) => {
-          const plan = item.plan;
-          const start = effectiveStart(plan);
-          const end = effectiveEnd(plan);
-          if (!start || !end || !range) return null;
-          const startMs = Date.parse(`${range[0]}T00:00:00Z`);
-          const endMs = Date.parse(`${range[1]}T00:00:00Z`);
-          const totalDays = Math.max(1, (endMs - startMs) / 86_400_000 + 1);
-          const barStart = Math.max(Date.parse(`${start}T00:00:00Z`), startMs);
-          const barEnd = Math.min(Date.parse(`${end}T00:00:00Z`), endMs);
-          const width = Math.max(1.5, ((barEnd - barStart) / 86_400_000 + 1) / totalDays * 100);
-          return <li key={plan.id} className={`web-plan-row is-${plan.status}`}
-            data-position={index % 2 === 0 ? 'above' : 'below'}>
-            <svg className="web-timeline-track" aria-hidden="true" viewBox="0 0 200 56" preserveAspectRatio="none">
-              <path d={index % 2 === 0 ? 'M0 28 C44 28 53 14 100 14 S156 28 200 28' : 'M0 28 C44 28 53 42 100 42 S156 28 200 28'}/>
-            </svg>
-            <span className="web-timeline-dot" aria-hidden="true"/>
-            <div className="web-timeline-card">
-            {depth > 0 && <small>子计划</small>}
-            <button disabled={busy} onClick={() => {
-              setCreating(false); setConfirmDelete(false); setEditing(plan); setNotice('');
-            }}>{plan.title}</button>
-            <span className="web-plan-status">{STATUS_LABEL[plan.status]}</span>
-            {!!plan.blocked_by.length && <span className="web-plan-blocked">前置未完成</span>}
-            <span className="web-plan-bar" aria-label={`${plan.title} 时间条`}
-              style={{ width: `${width}%` }}/>
-            <small>{start === end ? start : `${start} — ${end}`}</small>
-            </div>
-          </li>;
-        })}
-      </ol>
+      ? <LifeTimeline plans={plans} initial={isHome} timezone={timezone} busy={busy}
+          edit={(plan) => { setCreating(false); setConfirmDelete(false); setEditing(plan); setNotice(''); }}
+          toggle={(plan) => changeStatus(plan, plan.status === 'completed' ? 'pending' : 'completed')}/>
       : <ol className="web-plan-list" aria-label="计划列表">
         {(tree.length ? flattenTree(tree) : plans.map((plan) => ({ item: { plan, matches_filter: true, children: [] }, depth: 0 })))
           .map(({ item, depth }) => {

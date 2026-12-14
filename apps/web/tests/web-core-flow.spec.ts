@@ -32,8 +32,8 @@ test('space text and the same plan survive navigation between the space and home
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   await expect(page.getByRole('list', { name: '计划时间线' }).getByText('收集项目资料')).toBeVisible();
   await navigation.getByRole('link', { name: '首页', exact: true }).click();
-  await page.getByRole('button', { name: '年度', exact: true }).click();
-  await expect(page.getByRole('list', { name: '计划列表' }).getByText('收集项目资料')).toBeVisible();
+  await page.getByRole('button', { name: '时间线', exact: true }).click();
+  await expect(page.getByRole('list', { name: '计划时间线' }).getByText('收集项目资料')).toBeVisible();
   await page.goto(canvas);
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   await expect(page.getByRole('list', { name: '计划时间线' }).getByText('收集项目资料')).toBeVisible();

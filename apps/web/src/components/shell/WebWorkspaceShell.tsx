@@ -13,7 +13,7 @@ import { WebPlans } from '@/features/growth/WebPlans';
 import { WorkspaceSidebarTarget } from './WorkspaceSidebar';
 
 const icons = { home: House, conversations: MessagesSquare, spaces: Layers3, journal: NotebookPen, memory: UserRound };
-const homeViews = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['year', '年度'], ['unscheduled', '待安排']] as const;
+const homeViews = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['timeline', '时间线']] as const;
 const panelTitles = { diary: '日记目录', workspace: '空间目录', chat: '历史会话', memory: '记忆分类' };
 
 export function WebWorkspaceShell({ children }: { children: ReactNode }) {
@@ -92,7 +92,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
     ? localNav.panels[panel] ?? settings.secondary_nav_collapsed[panel]
     : false;
   const primaryClosed = localNav.primary ?? settings.primary_nav_collapsed;
-  const activeView = homeView ?? (settings.default_home_view === 'timeline' ? 'day' : settings.default_home_view);
+  const activeView = homeView ?? (settings.default_home_view === 'year' ? 'month' : settings.default_home_view === 'unscheduled' ? 'timeline' : settings.default_home_view);
 
   function applyPreferences(updated: WebSettings) {
     setSettings(updated);

@@ -33,14 +33,23 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await expect(page.getByRole('heading', { name: '我的计划' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('home-desktop.png'), fullPage: true });
 
-  await page.getByRole('button', { name: '待安排', exact: true }).click();
+  await page.getByRole('button', { name: '时间线', exact: true }).click();
   await page.getByRole('button', { name: '新建任务' }).click();
   await expect(schedule).toHaveValue('unscheduled');
   await editor.getByLabel('任务名称').fill('未排期计划');
   await editor.getByRole('button', { name: '创建任务' }).click();
   await expect(page.getByText('计划已创建')).toBeVisible();
-  await expect(dayList.getByText('未排期计划')).toBeVisible();
-  await expect(dayList.getByText('今日计划')).toHaveCount(0);
+  const history = page.getByRole('list', { name: '计划时间线' });
+  await expect(history.getByText('未排期计划')).toBeVisible();
+  await expect(history.getByText('今日计划')).toBeVisible();
+  await page.getByRole('button', { name: '未排期', exact: true }).click();
+  await expect(history.getByText('今日计划')).toHaveCount(0);
+  await history.getByRole('button', { name: '标记完成' }).click();
+  await expect(history.getByText(/完成历时/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:'时间线',exact:true}).click();
+  await expect(history.getByText(/完成历时/)).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('home-timeline.png')});
 
   await page.getByRole('button', { name: '每日', exact: true }).click();
   await page.getByRole('button', { name: '今日计划' }).click();
@@ -56,7 +65,7 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await page.getByRole('button', { name: '每周', exact: true }).click();
   await expect(dayList.getByText('改期计划')).toBeVisible();
   await expect(dayList.getByText('跨日')).toBeVisible();
-  await page.getByRole('button', { name: '年度', exact: true }).click();
+  await page.getByRole('button', { name: '每月', exact: true }).click();
   await expect(dayList.getByText('改期计划')).toBeVisible();
   await page.getByRole('button', { name: '改期计划' }).click();
   await page.getByRole('button', { name: '删除任务' }).click();
@@ -68,9 +77,11 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: '新建任务' }).click();
   await schedule.selectOption('custom');
-  const nextYear = Number(today.slice(0, 4)) + 1;
-  await expect(editor.getByLabel('开始日期')).toHaveValue(`${nextYear}-01-01`);
-  await expect(editor.getByLabel('结束日期')).toHaveValue(`${nextYear}-12-31`);
+  const next = new Date(today.slice(0, 7) + '-01T00:00:00Z');
+  next.setUTCMonth(next.getUTCMonth()+1);
+  await expect(editor.getByLabel('开始日期')).toHaveValue(next.toISOString().slice(0,10));
+  next.setUTCMonth(next.getUTCMonth()+1,0);
+  await expect(editor.getByLabel('结束日期')).toHaveValue(next.toISOString().slice(0,10));
   const box = (await editor.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);

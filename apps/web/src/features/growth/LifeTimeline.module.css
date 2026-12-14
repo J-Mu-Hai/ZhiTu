@@ -1,0 +1,26 @@
+.life { --ink:var(--workspace-accent,#466858); color:var(--ink); min-width:0; }
+.tools,.rows li { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0; }
+.tools strong { font-size:18px; }
+.tools span,.rows small,.rows span { color:#667670; font-size:12px; }
+.tools div,.tools span:last-child,.rows span { margin-left:auto; }
+.life .tools button,.life .rows button { background:none; border:0; padding:6px 9px; color:inherit; border-radius:8px; }
+.life .tools button[aria-pressed=true],.life button:hover { background:var(--workspace-tint,#edf4ef); }
+.stage { height:310px; position:relative; overflow:hidden; touch-action:pan-y; cursor:grab; user-select:none; background:linear-gradient(180deg,#fafbf9,#f1f6f480 66%,transparent); border-radius:16px; }
+.stage:active {cursor:grabbing}
+.stage time,.stage small { pointer-events:none; position:absolute; top:14px; transform:translateX(-50%); height:280px; font-size:12px; color:#70847d; }
+.stage time:after,.stage small:before { content:''; position:absolute; top:24px; bottom:20px; left:50%; border-left:1px dashed #87968f24; }
+.stage small { top:276px; height:20px; color:#a45a32; }
+.stage small:before { top:-233px; bottom:24px; border-color:#bd825f99; }
+.life .stage .node { position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center; padding:0; width:24px; height:24px; font:600 14px system-ui; background:#fff; color:var(--ink); border:2px solid currentColor; border-radius:50%; }
+.life .node:is([data-kind=done],[data-kind=group]) {background:var(--ink); color:white; width:32px; height:32px; font-size:12px}
+.life .node[data-kind=diary] {color:#a45a32}
+.node:hover,.node[aria-pressed=true] {box-shadow:0 0 0 6px #507b6722}
+.node span {display:block; position:absolute; color:#233f36; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; text-align:center; transform:translateX(-50%); margin-left:50%; font-size:14px; padding:5px 0; }
+.node em {display:block; font:12px system-ui; margin-top:5px; color:#667670}
+.rows {list-style:none; padding:0; margin:0; max-height:48vh; overflow:auto}
+.rows li {border-top:1px solid #80908a26; padding:14px 0; overflow-wrap:anywhere}
+.rows div {min-width:0; flex:1}
+.rows small {display:block; margin-top:4px}
+.life .rows div button {text-align:left; padding:0; font-size:16px; color:#202926; overflow-wrap:anywhere}
+.rows a {color:#93522e; max-width:80%}
+@media(max-width:600px){.tools div{margin:0}.rows span{width:100%;padding-left:38px}}

@@ -394,6 +394,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-037　时间线多尺度设计提案</h3>
 <ul><li>状态：REVIEW（仅方案，单列，不计入原开发统计）</li><li>依据负责人 2026-12-14 新需求，见 <a href="%E6%97%B6%E9%97%B4%E7%BA%BF%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%A1%88.md">时间线设计方案</a>。验收重点为同一对象跨尺度表达、聚合与展开、数据兼容和实施顺序。</li></ul>
 </article>
+<article id="ZT-038" class="record">
+<h3>ZT-038　新版首页初始时间线与空间轨迹</h3>
+<ul><li>状态：REVIEW（单列）。依赖 ZT-037 的方向反馈。首页保留日周月和时间线，日记仅进初始线，计划共用记录时间与完成时间。验收路径见日志。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -494,6 +498,10 @@ td:first-child { min-width: 100px; }
 <article id="ADR-017" class="record">
 <h3>ADR-017 独立时间线与共享对象（提案）</h3>
 <ul><li>ZT-037 待评审。拟调整 ADR-002／011 的派生视图限制，保留原计划身份和日历日期语义，新增独立集合、多对多引用和可选精确排程。原全局与空间视图继续可用。详见 <a href="%E6%97%B6%E9%97%B4%E7%BA%BF%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%A1%88.md">方案</a>。</li></ul>
+</article>
+<article id="ADR-018" class="record">
+<h3>ADR-018 初始时间线与记录历时</h3>
+<ul><li>2026-12-14 负责人确认横向自由曲线、日周月范围、按记录起点到完成计时、初始线专属日记。更新此前年度和待安排入口约定。先沿用 plans，创建时间为记录起点，日历范围不代表占用。旧年度默认页映射每月，待安排映射时间线，保留旧数据。独立集合与执行历史仍待后续，暂不接入 AI。</li></ul>
 </article>
 </section>
 <section id="log" class="document">
@@ -605,6 +613,8 @@ td:first-child { min-width: 100px; }
 <ul><li><strong>反馈</strong> ①图片放进节点后画面占比太小，没有参考图那种饱满感；②目录里的勾选框可以去掉，选中用色块标记即可；③右键长按删除／释放子空间、两个节点之间建连线的手感仍然没有实现。</li><li><strong>图片卡</strong> 去掉图片卡单独占用的标题行，画面紧接「图片」分类行铺到卡片底边；<code>object-fit</code> 从 <code>contain</code> 改为 <code>cover</code>，创建图片节点时补一次布局写入把尺寸设为标准卡片 <strong>320×260</strong>。实测画面 318×218（占卡片高约 84%、宽 100%），旧版在 220×160 卡里只有约 90px 高。</li><li><strong>目录选择</strong> 移除所有勾选框，选中改为整行淡底 + 左侧色条；点行 = 选中并定位，<code>Ctrl/⌘/Shift</code> 点行 = 追加／移除多选。深层搜索命中的节点点行会直接跳到它所在的画布并定位。回归用例补「目录没有 checkbox」和「两行色块选中」断言。</li><li><strong>右键手势</strong> 统一为「按住右键拖动，松手即执行」：从节点 A 拖到节点 B 建连线；划过普通节点当场删除；划过连线当场断开；划过子空间当场解散并把内部节点移回当前画布（取消上一轮的确认对话框）。提示文案改用 <code>displayTitle</code>，未命名节点显示正文摘要，不再出现「已删除「」」。Esc 仍然随时放弃且不写库。</li><li><strong>主要文件</strong> <a href="../apps/web/src/features/growth/WebCanvas.tsx">画布</a>、<a href="../apps/web/src/app/workspace/workspace.css">工作台样式</a>、<a href="../apps/web/tests/web-canvas-file-node.spec.ts">图片/文件用例</a>、<a href="../apps/web/tests/web-canvas-tree.spec.ts">目录树用例</a>、<a href="../apps/web/tests/web-canvas-mouse.spec.ts">鼠标流程用例</a>、<a href="../apps/web/tests/web-canvas-move.spec.ts">移动用例</a>。</li><li><strong>验证</strong> <code>npx tsc --noEmit</code> 通过。隔离 production 构建 <strong>19 条画布用例全部通过</strong>，现场 <code>apps/web/artifacts/runs/20261208-141155-625e39c</code>；其中图片用例断言卡片 ≥300px、画面宽 ≥95%、高 ≥75% 且 <code>object-fit: cover</code>；鼠标用例覆盖右键拖拽 A→B 建线、划节点删除、划连线断开、划子空间解散、Esc 放弃；目录用例断言无 checkbox、两行色块选中与深层搜索结果跳转。Probe 实测：右键拖拽后 <code>edges=1</code>、划子空间后 <code>subspace=0</code> 且两节点回到当前画布、提示为「已删除「甲」」。</li><li><strong>人工验收</strong> 空白菜单选「图片…」放一张竖图／横图，看画面是否铺满卡片且裁切自然；在目录里点一行看淡底色条，Ctrl 点第二行看两行同时标记并出现「已选 2 个节点」；按住右键从一张卡拖到另一张卡松手应出现连线，按住右键划过节点／连线／子空间应分别删除／断开／解散且无确认框。</li><li><strong>风险与边界</strong> 划割手势与「删除」共用右键，误划会直接删除且当前没有通用撤销（ZT-036）；触屏设备没有右键，本轮未覆盖手势替代方案。图片 <code>cover</code> 会裁掉超出卡片比例的部分，双击仍可看原图。</li></ul>
 <h2>2026-12-14 ZT-037 时间线设计评审稿</h2>
 <ul><li>基线 2d7e360，工作区干净，已保存本地分支 codex/pre-timeline-20261214。对照计划模型、时间线视图、缩放工具与既有决策，提交多尺度设计提案。仅文档，未改变业务、数据库或原始需求，未运行应用测试。</li></ul>
+<h2>2026-12-14 ZT-038 初始时间线与空间轨迹</h2>
+<ul><li>WebWorkspaceShell、WebAccount、WebPlans 和 LifeTimeline 接通新版入口、曲线、缩放平移、聚合、筛选、计划编辑和完成历时。未改表。日记按日历日期展示。</li><li>验收：每日、每周、每月各新建任务，在首页时间线聚焦记录，完成后刷新；写日记并对照空间时间线，检查空间只显示本空间计划。滚轮由人生放大到日，拖动并回到今天。</li><li>验证：tsc --noEmit 通过，pytest 计划及计划树 7 条通过。首轮缩放中心取整偏移已修复，端口冲突后独立端口生产构建与 Playwright 3 条通过，现场 apps/web/artifacts/runs/20261214-092300-e5eab5e。已查看桌面截图。</li><li>边界：重开清空完成时间，未追踪实际工时。当前分页取全量再前端聚合，未压测大数据或验证手机曲线手势。曲线自动生成。未实现独立多线与预演。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>
