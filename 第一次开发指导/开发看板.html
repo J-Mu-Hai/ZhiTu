@@ -400,6 +400,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-038　新版首页初始时间线与空间轨迹</h3>
 <ul><li>状态：REVIEW（单列）。依赖 ZT-037 的方向反馈。首页保留日周月和时间线，日记仅进初始线，计划共用记录时间与完成时间。验收路径见日志。</li></ul>
 </article>
+<article id="ZT-039" class="record">
+<h3>ZT-039　时间线与讨论画布交互原型</h3>
+<ul><li>状态：REVIEW（独立体验）。依赖 ZT-037 方向探索。验证缩放聚合、独立线临时组合、画布选区整理与任务互通。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -623,6 +627,8 @@ td:first-child { min-width: 100px; }
 <ul><li>两个本地 SQLite 库均通过 quick_check，迁移为 d44e55f66778。演示账号在本地体验库。默认端口冲突使演示服务未成功启动。</li><li>本地启动脚本支持指定前端和后端端口，通过进程环境统一代理、浏览器来源和资产目录。使用前端 5342、后端 8172 启动同一个本地体验库。</li><li>使用演示账号在宿主浏览器验证实际图片加载、往返拖动并保存、Word 下载及两级嵌套空间。</li></ul>
 <h2>2026-12-14 · 原地址的画布布局 503 恢复</h2>
 <ul><li>在宿主复现 5173 对应旧后端 8000 的登录写入返回 503，备用后端对同一体验库可以保存。两个后端的就绪接口均显示正常，因此不能只用就绪接口判断写入能力。</li><li>核对后仅替换旧的 8000 后端进程，沿用原 Python 环境、本地体验库与前端 5173。宿主浏览器验证登录、拖动保存、刷新坐标持久化及把演示节点拖回原位。两次布局写入均返回 200。</li></ul>
+<h2>2026-12-18 · ZT-039 独立交互体验</h2>
+<ul><li>先提交 680a239 保存原状。打开 apps/web/public/studio.html 体验曲线缩放与临时融合，切到无限画布，Shift 多选后整理讨论，写下结论并填入时间即可定位任务。</li><li>Edge 临时配置验证初始 13 项、融合、双击编辑、多选结论新增两条连线、刷新恢复、新建独立线及组合、滚轮缩放。尚未验收触屏、密集数据和极端尺寸。</li><li>仅使用浏览器本地样例，未改正式工作台、接口和数据，未接模型。设计待负责人体验。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>

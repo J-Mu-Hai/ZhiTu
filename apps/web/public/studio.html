@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知途 · 时光与思考</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 system-ui,"Microsoft Yahei";color:#233831;background:#fafaf6;overflow:hidden}
+header,nav,footer,.row{display:flex;align-items:center;gap:10px}header,nav,footer{padding:0 3vw}
+header{height:68px;border-bottom:1px solid #dedfd7;background:white;justify-content:space-between}
+b.logo{font:700 22px serif;letter-spacing:4px}b.logo:before{content:"◒";color:#18806c;margin-right:10px}
+button,input,textarea{color:inherit;font:inherit;border:1px solid #dedfd7;background:white;border-radius:9px;padding:8px 14px;cursor:pointer}
+button:hover{box-shadow:0 0 0 2px #aacbc0}button.on,.primary{background:#204d41;color:white;border-color:transparent}
+small,footer{color:#75837d;font-size:12px}nav{height:108px;flex-wrap:wrap}h1{font:600 26px serif;margin:3px 0} .push{margin-left:auto}
+#view{position:relative;height:calc(100dvh - 234px);overflow:hidden;touch-action:none;cursor:grab;user-select:none;border-block:1px solid #dedfd7;background:#fff}
+#view.board{background:radial-gradient(#d9ddd5 .9px,transparent 1px) #f6f7f2;background-size:20px 20px}
+footer{height:58px}footer button{padding:4px 12px}svg,#world,.abs,.card{position:absolute;left:0;top:0}svg{overflow:visible;pointer-events:none}
+.event{border:0;padding:4px 7px;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;background:#fffffff0;transform:translateX(-50%);font-weight:550}
+.lane{padding:5px 12px;border-radius:6px;font-weight:bold;border:none}
+#world{transform-origin:0 0}.card{width:260px;text-align:left;padding:19px;border:1px solid #20382914;border-radius:14px;box-shadow:0 6px 15px #23383109;white-space:pre-wrap;overflow-wrap:anywhere}
+.card b{display:block;font-size:18px;margin:8px 0}.card.selected{outline:2px solid #228e77;outline-offset:4px}
+.card p{margin:0;max-height:90px;overflow:hidden;opacity:.82}.card.hero{background:#204d41;color:white;width:310px}.hero small{color:#bddacf}.hero b{font:600 26px/1.45 serif}
+.note{background:#fff1c6}.task{background:#def1e9}.far p,.far small{display:none}.far b{font-size:25px}
+dialog{width:min(420px,94vw);border:0;border-radius:18px;padding:26px;color:inherit}dialog::backdrop{background:#173c3433}
+input,textarea{width:100%;margin:6px 0 14px;cursor:text}textarea{height:110px}dialog button{margin:4px 3px;padding:7px 10px}
+@media(max-width:760px){nav{height:155px;align-content:center;gap:5px}button{padding:6px 8px}#view{height:calc(100dvh - 281px)}.hint{display:none}h1{font-size:20px}nav>div:first-child{width:100%}}
+</style>
+<header><b class="logo">知途</b><div class="row"><button id="time">⌁　时间线</button><button id="board">◇　无限画布</button></div><small class="hint" id="status">设计实验室 · 本地样例</small></header>
+<nav></nav><main id="view"></main><footer></footer><dialog></dialog>
+<script>
+const $=s=>document.querySelector(s), view=$('#view'), modal=$('dialog')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const colors=['#16816c','#7861b2','#ce732e','#4176bc','#b65370']
+const day=86400000, today=new Date()
+today.setHours(0,0,0,0)
+const origin=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())
+const date=d=>new Date(origin+Math.floor(d)*day).toISOString().slice(0,10)
+const key='zhitu-studio-v1'
+const data=JSON.parse(localStorage.getItem(key))||{
+ lines:['知途开发','设计研读','生活与运动'],
+ items:[
+ ['梳理使用场景','从一次真实讨论开始。',0,-5,40,100],
+ ['任务应该怎样出现在时间线上？','既要看见事情的来龙去脉，又要分清真正投入的时间。',0,-2,395,205,'hero'],
+ ['验证缩放手感','对准一个任务逐级放大，再缩回原处。',0,0,810,70,'task'],
+ ['试用融合视图','同时观察开发和阅读的节奏。',0,2,810,310,'task'],
+ ['首轮体验评审','整理试用中的疑问。',0,5],
+ ['阅读地图设计','缩放时保留定位所需的标志。',1,-6],
+ ['研究信息层级','远看阶段，近看具体行动。',1,-3,40,350,'note'],
+ ['整理阅读笔记','哪些信息应该始终可见？',1,1],
+ ['对比两版草图','记录阅读顺序。',1,4],
+ ['沿河慢跑','轻松跑三公里',2,-4],['攀岩练习','练习重心转移',2,-1],['周末徒步','带上相机',2,3],['恢复训练','拉伸',2,6]
+ ].map(([title,body,line,d,x,y,type=''],i)=>({title,body,line,when:origin+d*day+(9+i%4*3)*3600000,x,y,type,done:d<-1})),
+ links:[[0,1],[6,1],[1,2],[1,3]]
+}
+const {lines,items,links}=data
+function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{$('#status').textContent='无法保存，请检查本地存储'}}
+let canvas=false, active=lines.map((_,i)=>i), merged=false, span=14, center=.5, scale=1, tx=0,ty=0, selected=[],drag
+const w=()=>view.clientWidth,h=()=>view.clientHeight
+const pos=i=>(items[i].when-origin)/day
+const btn=(label,action,on=false)=>`<button class="${on?'on':''}" onclick="${action}">${label}</button>`
+function fit(){
+ const nodes=items.filter(n=>n.x!=null)
+ const x=Math.min(...nodes.map(n=>n.x)),y=Math.min(...nodes.map(n=>n.y))
+ const width=Math.max(...nodes.map(n=>n.x+310))-x,height=Math.max(...nodes.map(n=>n.y+205))-y
+ scale=Math.max(.12,Math.min(1.35,(w()-60)/width,(h()-50)/height))
+ tx=(w()-width*scale)/2-x*scale;ty=(h()-height*scale)/2-y*scale
+}
+function switchTo(board){canvas=board;selected=[];if(board)fit();render()}
+$('#time').onclick=()=>switchTo(false)
+$('#board').onclick=()=>switchTo(true)
+function render(){
+ $('#time').className=canvas?'':'on';$('#board').className=canvas?'on':''
+ view.className=canvas?'board':''
+ const d=date(center)
+ $('nav').innerHTML=canvas?
+ '<div><small>知途开发　/　讨论空间</small><h1>时间线的设计</h1></div><span class="push"></span>'+
+ btn('整理讨论 · '+selected.length,'discuss()')+btn('＋ 想法','edit()',true):
+ `<div><small>${active.length>1?'临时组合 · '+active.length+' 条线':esc(lines[active[0]])}</small><h1>${d.slice(0,4)} 年 ${Number(d.slice(5,7))} 月</h1></div><span class="push"></span>`+
+ btn('选择时间线 ▾','choose()')+(active.length>1?btn(merged?'恢复并列':'临时融合','merged=!merged;render()',merged):'')+
+ [1,7,30,365].map((n,i)=>btn('日周月年'[i],'span='+n+';render()',span===n)).join('')+btn('＋ 任务','edit()',true)
+ $('footer').innerHTML='<span class="hint">'+(canvas?'拖动画布或卡片　·　Shift 多选　·　双击编辑':'滚轮缩放　·　拖动平移　·　点击任务查看详情')+'</span><span class="push"></span>'+
+ btn(canvas?'全览':'今天',canvas?'fit();render()':'center=.5;render()')+btn('−','zoom(.75)')+
+ (canvas?Math.round(scale*100)+'%':span<2?Math.round(span*24)+' 小时':Math.round(span)+' 天')+btn('＋','zoom(1.33)')
+ canvas?drawBoard():drawTime()
+}
+function drawTime(){
+ const W=w(),H=h(), left=center-span/2,X=d=>(d-left)*W/span
+ const rows=merged?[active[0]]:active,rh=(H-50)/rows.length
+ let art='',html=''
+ const step=[1/24,3/24,.5,1,2,7,14,30,90,180].find(s=>s*W/span>68)||365
+ for(let k=Math.ceil(left/step);k*step<left+span;k++){
+  const d=k*step,x=X(d),label=step<1?date(d).slice(8)+'日 '+Math.round((d-Math.floor(d))*24)+'时':date(d).slice(5).replace('-','/')
+  art+=`<path d="M${x} 39V${H}" stroke="#edf0ec"/><text x="${x}" y="26" fill="#77837c" text-anchor="middle" font-size="12">${label}</text>`
+ }
+ art+=`<rect x="${X(0)}" width="${W/span}" y="39" height="${H}" fill="#16816c09"/><path d="M${X(.5)} 39V${H}" stroke="#16816c" stroke-dasharray="4 5"/>`
+ rows.forEach((l,r)=>{
+  const mid=50+rh*(r+.54),c=merged?'#456359':colors[l%5]
+  const Y=x=>mid+Math.sin(x/W*7+r*2+center*.04)*Math.min(26,rh*.12)
+  const path=Array.from({length:151},(_,j)=>{let x=W*j/150;return (j?'L':'M')+x+' '+Y(x)}).join('')
+  art+=`<path d="${path} V${mid+rh*.44} H0Z" fill="url(#g${r})"/><linearGradient id="g${r}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".11"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient><path d="${path}" fill="none" stroke="${c}" stroke-width="2"/>`
+  html+=`<button class="abs lane" style="top:${mid-rh*.5}px;left:12px;background:${c}14;color:${c}" onclick="choose()">${merged?'融合视图':esc(lines[l])}</button>`
+  const groups=[]
+  items.map((n,i)=>i).filter(i=>items[i].when!=null&&(merged?active.includes(items[i].line):items[i].line===l)&&X(pos(i))>=0&&X(pos(i))<=W).sort((a,b)=>pos(a)-pos(b)).forEach(i=>{
+    const last=groups.at(-1)
+    const labelX=k=>Math.max(80,Math.min(W-80,X(pos(k))))
+    if(last&&labelX(i)-labelX(last[0])<90)last.push(i)
+    else groups.push([i])
+  })
+  groups.forEach((ids,j)=>{
+   const i=ids[0],n=items[i],x=X(pos(i)),y=Y(x),color=colors[n.line%5],many=ids.length>1
+   art+=`<circle cx="${x}" cy="${y}" r="11" fill="${color}22"/><circle cx="${x}" cy="${y}" r="6" stroke="${color}" stroke-width="3" fill="${n.done||many?color:'white'}"/>`
+   const label=many?ids.length+' 项 · '+ids.filter(k=>items[k].done).length+' 完成':(n.done?'✓ ':'')+esc(n.title)
+   const above=j%2&&x>175
+   html+=`<button class="abs event" style="color:${color};left:${Math.max(80,Math.min(W-80,x))}px;top:${y+(above?-48:13)}px" onclick="inspect([${ids}])">${label}${!many&&span<=3?' '+new Date(n.when).toISOString().slice(11,16):''}</button>`
+  })
+ })
+ view.innerHTML='<svg width="100%" height="100%">'+art+'</svg>'+html
+}
+function show(content){modal.innerHTML=content+'<br>'+btn('关闭','modal.close()');modal.showModal()}
+function inspect(ids){
+ if(ids.length===1)return edit(ids[0])
+ show('<h2>这段时间</h2>'+ids.map(i=>btn(date(pos(i)).slice(5)+'　'+esc(items[i].title),'edit('+i+')')).join('<br>')+btn('放大这段','focusRange('+ids[0]+','+ids.at(-1)+')',true))
+}
+function focusRange(a,b){center=(pos(a)+pos(b))/2;span=Math.max(.25,(pos(b)-pos(a))*1.5);modal.close();render()}
+function choose(){
+ show('<h2>组合时间线</h2>'+lines.map((l,i)=>'<div class="row">'+btn((active.includes(i)?'✓ ':'＋ ')+esc(l),'toggle('+i+')',active.includes(i))+btn('单独查看','solo('+i+')')+'</div>').join('')+
+ '<input id="name" placeholder="新时间线名称" maxlength="24">'+btn('新建','addLine()')+btn('查看所选','modal.close();render()',true))
+}
+function toggle(i){if(!active.includes(i))active.push(i);else if(active.length>1)active=active.filter(l=>l!==i);merged=active.length>3;render();choose()}
+function solo(i){active=[i];merged=false;modal.close();render()}
+function addLine(){let name=$('#name').value.trim();if(name){lines.push(name);save();solo(lines.length-1)}}
+function drawBoard(){
+ view.style.backgroundPosition=tx+'px '+ty+'px'
+ view.innerHTML=`<div id="world" class="${scale<.57?'far':''}" style="transform:translate(${tx}px,${ty}px) scale(${scale})"><svg></svg>`+items.map((n,i)=>n.x==null?'':`
+ <button data-i="${i}" class="card ${n.type} ${selected.includes(i)?'selected':''}" style="left:${n.x}px;top:${n.y}px">
+ <small>${n.when==null?'想法':(n.done?'✓ ':'○ ')+esc(lines[n.line])+'　'+date(pos(i)).slice(5)}</small><b>${esc(n.title)}</b><p>${esc(n.body)}</p></button>`).join('')+'</div>'
+ $('#world svg').innerHTML=links.map(pair=>{
+  const [a,b]=pair.map(i=>{const el=$('[data-i="'+i+'"]');return [el.offsetLeft+el.offsetWidth/2,el.offsetTop+el.offsetHeight/2]})
+  const x=(a[0]+b[0])/2
+  return `<path d="M${a} C${x} ${a[1]} ${x} ${b[1]} ${b}" stroke="${pair.some(i=>selected.includes(i))?'#16816c':'#a1b6ac'}" fill="none" stroke-width="2"/>`
+ }).join('')
+}
+function discuss(){
+ show('<h2>整理讨论</h2>'+(selected.length?selected.map(i=>btn(esc(items[i].title),'edit('+i+')')).join('<br>')+'<p>把你的结论写成一张新卡，保留与所选内容的连线。</p>'+btn('写下结论','edit(null,true)',true):'点击卡片选中，按住 Shift 追加选择。'))
+}
+function edit(i=null,summary=false){
+ const n=items[i]||{title:'',body:'',line:active[0],when:canvas?null:origin+center*day}
+ show(`<form><input required maxlength="60" id="title" placeholder="标题" value="${esc(n.title)}">
+ <textarea id="body" placeholder="写下想法或行动步骤">${esc(n.body)}</textarea>
+ <select id="line">${lines.map((l,k)=>`<option value="${k}" ${n.line===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
+ <label><input type="checkbox" style="width:auto" id="done" ${n.done?'checked':''}> 已完成</label>
+ <br><small>填写时间即可加入时间线，留空仅保留在画布</small>
+ <input type="datetime-local" id="when" value="${n.when==null?'':new Date(n.when).toISOString().slice(0,16)}">
+ <button class="primary">保存</button><button id="jump">${canvas?'保存并定位到时间线':'在画布中查看'}</button></form>`)
+ $('form').onsubmit=e=>{
+  e.preventDefault()
+  const jump=e.submitter.id==='jump',when=$('#when').valueAsNumber
+  if(!$('#title').value.trim())return
+  if(canvas&&jump&&isNaN(when))return $('#when').focus()
+  Object.assign(n,{title:$('#title').value.trim(),body:$('#body').value,line:+$('#line').value,done:$('#done').checked,when:isNaN(when)?null:when})
+  if(i==null){i=items.push(n)-1;if(summary)selected.forEach(k=>links.push([k,i]))}
+  if(n.x==null&&(canvas||jump||n.when==null)){
+   n.x=canvas?(w()/2-tx)/scale-130:400;n.y=canvas?(h()/2-ty)/scale-60:550
+   while(items.some(o=>o!==n&&Math.abs(o.x-n.x)<290&&Math.abs(o.y-n.y)<175))n.y+=190
+   n.type=n.when==null?'note':'task'
+  }
+  save();modal.close()
+  if(jump)canvas=!canvas
+  if(n.when==null)canvas=true
+  if(canvas){selected=[i];tx=w()/2-(n.x+130)*scale;ty=h()/2-(n.y+75)*scale}
+  else{center=pos(i);if(!active.includes(n.line))active=[n.line];if(jump)span=7}
+  render()
+ }
+}
+function zoom(f,x=w()/2,y=h()/2){
+ if(canvas){
+  const s=Math.min(3,Math.max(.1,scale*f))
+  tx=x-(x-tx)*s/scale;ty=y-(y-ty)*s/scale;scale=s
+ }else{
+  const next=Math.max(.25,Math.min(730,span/f))
+  center+=(x/w()-.5)*(span-next);span=next
+ }
+ render()
+}
+view.onwheel=e=>{e.preventDefault();zoom(Math.exp(-Math.sign(e.deltaY)*.18),e.clientX,e.clientY-view.offsetTop)}
+view.onpointerdown=e=>{
+ if(e.target.closest('button')&&!canvas)return
+ const i=e.target.closest('.card')?.dataset.i,n=items[i]
+ drag={x:e.clientX,y:e.clientY,i,n,ox:n?.x,oy:n?.y,tx,ty,center}
+ view.setPointerCapture(e.pointerId)
+}
+view.onpointermove=e=>{
+ if(!drag)return
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(Math.hypot(dx,dy)<4&&!drag.moved)return
+ drag.moved=true
+ if(drag.n){drag.n.x=drag.ox+dx/scale;drag.n.y=drag.oy+dy/scale}
+ else if(canvas){tx=drag.tx+dx;ty=drag.ty+dy}
+ else center=drag.center-dx*span/w()
+ render()
+}
+let lastClick=0,lastId
+view.onpointerup=e=>{
+ if(!drag)return
+ const {moved,i,n}=drag;drag=null
+ if(moved){if(n)save();return}
+ if(!canvas)return
+ if(n&&lastId===i&&Date.now()-lastClick<400){lastClick=0;return edit(+i)}
+ lastClick=Date.now();lastId=i
+ selected=!n?[]:e.shiftKey?selected.includes(+i)?selected.filter(k=>k!==+i):[...selected,+i]:[+i]
+ render()
+}
+view.onpointercancel=()=>{drag=null}
+window.onresize=render
+render()
+</script></html>
