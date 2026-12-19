@@ -33,7 +33,9 @@ test('timeline uses recorded instants, keeps scope and supports zoom', async ({ 
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   const timeline = page.getByRole('list', { name: '计划时间线' });
   await expect(timeline.getByText('季度目标')).toBeVisible();
-  await expect(timeline.getByText(/月计划/)).toBeVisible();
+  await page.getByRole('button', {name:'查看 季度目标'}).click();
+  await expect(page.getByLabel('记录详情').getByText(/月计划/)).toBeVisible();
+  await page.getByLabel('记录详情').getByRole('button',{name:'关闭'}).click();
   await expect(page.getByRole('button',{name:'日记',exact:true})).toHaveCount(0);
   await expect(timeline.getByText('仅在初始线')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('timeline-desktop.png'), fullPage: true });

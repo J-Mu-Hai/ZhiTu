@@ -7,7 +7,7 @@ import styles from './LifeTimeline.module.css';
 const DAY = 86400000;
 const scales = [['日', 1], ['周', 7], ['月', 30], ['年', 365], ['人生', 36525]] as const;
 type Point = { id: string; at: number; title: string; plan?: PlanEntry; diary?: DiaryListItem };
-const curve = (x: number) => 158 + 33 * Math.sin(x * 0.009) - 13 * Math.cos(x * 0.014);
+const curve = (x: number) => 40 + 10 * Math.sin(x * 0.009) - 4 * Math.cos(x * 0.014);
 
 function elapsed(plan: PlanEntry, now: number) {
   if (plan.status === 'cancelled') return '已取消';
@@ -53,7 +53,9 @@ export function LifeTimeline({plans, initial, timezone, edit, toggle, busy}: {
     const observer = new ResizeObserver(() => setWidth(Math.max(1, el.clientWidth)));
     observer.observe(el);
     function wheel(e: WheelEvent) {
+      if ((e.target as Element).closest('aside')) return;
       e.preventDefault();
+      select([]);
       const rect = el.getBoundingClientRect();
       const offset = e.clientX - rect.left - rect.width / 2;
       // At a century per screen even rounding the cursor to an integer pixel moves days.
@@ -96,18 +98,51 @@ export function LifeTimeline({plans, initial, timezone, edit, toggle, busy}: {
     return items.filter(({plan,diary}) => filter === '全部' || (filter === '日记' ? diary : filter === '成长空间' ?
       plan?.workspace_id : plan && !plan.start_date && !plan.end_date && !plan.deadline)).sort((a,b) => b.at-a.at);
   }, [plans, diaries, timezone, initial, filter]);
-  const groups: {x:number; items:Point[]}[] = [];
-  const gap = span > DAY*365 ? 34 : span > DAY*14 ? 95 : 168;
-  for (const point of points) {
-    const x = xAt(point.at);
-    if (x < 0 || x > width) continue;
-    const previous = groups.at(-1);
-    if (previous && previous.x-x < gap) previous.items.push(point);
-    else groups.push({x,items:[point]});
-  }
+  const rows = points.filter(p => p.at >= left && p.at <= left + span);
   const selected = new Set(selection);
-  const focused = points.filter(p => selected.has(p.id));
-  const rows = focused.length ? focused : groups.flatMap(g => g.items);
+  const focused = rows.filter(p => selected.has(p.id));
+  const score = (p:Point) => (p.plan?.priority === 'high' ? 60 : 0)
+    + (p.diary ? 25 : p.plan?.completed_at ? 10 : 20);
+  // Merge only markers whose hit areas would overlap. Keep all members accessible.
+  const clusters: {x:number; items:Point[]}[] = [];
+  for (const point of rows) {
+    const x = xAt(point.at);
+    const last = clusters.at(-1);
+    if (last && last.x-x < 20) last.items.push(point);
+    else clusters.push({x, items:[point]});
+  }
+
+  const anchors = new Map<string,number>();
+  for (const {x,items} of clusters) {
+    for (const item of items) anchors.set(item.id,x);
+  }
+
+  // Two disjoint lanes. Reserve the full rendered box, including its action.
+  const previous = useRef(new Map<string,number>());
+  const labels: {point:Point; x:number; start:number; size:number; side:number}[] = [];
+  const budget = Math.max(2, Math.floor(width/(span>180*DAY ? 225 : span>14*DAY ? 150 : 105)));
+  const ranked = rows.slice().sort((a,b)=>score(b)-score(a) || a.id.localeCompare(b.id));
+  for (const point of ranked) {
+    if (labels.length >= budget) break;
+    const x = anchors.get(point.id)!;
+    const size = Math.min(width-12, 190, 48 + Array.from(point.title).length*14);
+    if (size < 40) continue;
+    const start = Math.max(6, Math.min(x-size/2,width-size-6));
+    const preferred = previous.current.get(point.id) ?? labels.length%2;
+    for (const side of [preferred,1-preferred]) {
+      if (labels.some(l=>l.side===side && start<l.start+l.size+16 && l.start<start+size+16)) continue;
+      labels.push({point,x,start,size,side});
+      break;
+    }
+  }
+  useEffect(()=>{
+    previous.current = new Map(labels.map(l=>[l.point.id,l.side]));
+  });
+  const actions = ({plan,id,title}:Point) => plan ? <>
+    <button disabled={busy} onClick={()=>toggle(plan)} aria-label={plan.completed_at?'重新打开':'标记完成'}>{plan.completed_at?'✓':'○'}</button>
+    <button disabled={busy} onClick={()=>edit(plan)}>{title}</button>
+  </> : <Link href={'/workspace/journal?diary='+id} aria-label={title}>✎ {title}</Link>;
+  const details = (p:Point) => p.plan ? date.format(p.at)+' · '+scope(p.plan)+' · '+elapsed(p.plan,now) : p.diary?.diary_date;
   const ticks = Math.max(2,Math.min(9, Math.floor(width / 102), span >= 2*DAY ? Math.floor(span / DAY) : 9));
   const nowX = xAt(now);
   return <section className={styles.life} aria-label={initial ? '初始时间线' : '空间时间线'}>
@@ -115,13 +150,13 @@ export function LifeTimeline({plans, initial, timezone, edit, toggle, busy}: {
       <strong>{initial ? '初始时间线' : '空间时间线'}</strong>
       <span>{date.format(center).split(' ')[0]}</span>
       <div>{scales.map(([name, days]) => <button key={name} aria-pressed={span===days*DAY}
-        onClick={() => setView({center:focused[0]?.at ?? center, span:days*DAY})}>{name}</button>)}</div>
+        onClick={() => {setView({center:focused[0]?.at ?? center, span:days*DAY});select([]);}}>{name}</button>)}</div>
       <button onClick={() => {setView({center:Date.now(),span});select([]);}}>回到今天</button>
     </div>
     {error && <p role="alert">{error}</p>}
     <div className={styles.stage} ref={stage} aria-label="时间刻度"
       onPointerDown={e => {
-        if (e.button || (e.target as Element).closest('button')) return;
+        if (e.button || (e.target as Element).closest('button,a,aside')) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = {x:e.clientX, center};
         select([]);
@@ -132,43 +167,46 @@ export function LifeTimeline({plans, initial, timezone, edit, toggle, busy}: {
         const f = (i+.5)/ticks;
         return <time key={i} style={{left:f*100+'%'}}>{tick.format(left+span*f)}</time>;
       })}
-      <svg width={width} height="310" aria-hidden="true">
+      <svg width={width} height="80" aria-hidden="true">
         <polyline points={Array.from({length:Math.ceil(width/3)+1},(_,i)=>[i*3,curve(i*3)].join(',')).join(' ')}
-          fill="none" stroke="currentColor" strokeWidth="2"/>
+          fill="none" stroke="currentColor" strokeWidth="1.4"/>
+        {labels.map(({point,x,side}) => <line key={point.id} x1={x} x2={x} y1={curve(x)}
+          y2={side ? 80 : 0} stroke="currentColor" opacity=".32"/>)}
       </svg>
       {nowX >= 0 && nowX <= width && <small style={{left:nowX}}>现在</small>}
-      {groups.map(({x,items},i) => {
-        const first = items[0], y = curve(x), many = items.length > 1;
-        return <button key={first.id} className={styles.node} data-kind={many?'group':first.diary?'diary':first.plan?.completed_at?'done':'plan'}
-          aria-label={many ? items.length+' 条记录' : first.title} aria-pressed={items.some(p=>selected.has(p.id))}
-          style={{left:x, top:y}} onClick={() => select(items.map(p=>p.id))}
-          onDoubleClick={()=>setView({center:first.at,span:Math.max(DAY/12,span/4)})}>
-          {many ? items.length : first.diary ? '✎' : first.plan?.completed_at ? '✓' : '•'}
-          {gap > 34 && <span style={{width:gap-10,left:Math.max(gap/2-x,Math.min(0,width-gap/2-x)),top:i%2?24:-68}}>
-            {many ? items.length+' 条记录' : first.title}
-            {gap > 95 && <em>{many ? items.filter(p=>p.plan).length+' 个计划 · '+items.filter(p=>p.diary).length+' 篇日记' :
-              first.diary ? first.diary.diary_date : elapsed(first.plan!,now)}</em>}
-          </span>}
+      {clusters.map(({x,items})=>{
+        const first = items[0];
+        const count = items.length;
+        return <button key={first.id} className={styles.marker}
+          style={{left:x,top:'calc(50% + '+(curve(x)-40)+'px)'}}
+          data-kind={count>1?'dense':first.diary?'diary':first.plan?.completed_at?'done':'open'}
+          aria-label={count>1?count+' 条记录':'查看 '+first.title}
+          title={count>1?count+' 条记录 · 点击展开':first.title+' · '+details(first)}
+          onClick={()=>select(selected.has(first.id)?[]:items.map(p=>p.id))}>
+          <i style={count>1?{width:Math.min(17,6+Math.log2(count)*3)}:undefined}/>
         </button>;
       })}
+      <div role="list" aria-label="计划时间线">
+        {labels.map(({point,start,size,side})=>
+          <div role="listitem" key={point.id} className={styles.label} data-side={side}
+            style={{left:start,width:size}} title={point.title+' · '+details(point)}>
+            {actions(point)}
+          </div>)}
+      </div>
+      {focused.length>0 && <aside className={styles.panel} aria-label="记录详情">
+        <button onClick={()=>select([])}>关闭</button>
+        {focused.map(p=><div key={p.id}>
+          <div className={styles.actions}>{actions(p)}</div>
+          <div className={styles.meta}>{details(p)}</div>
+        </div>)}
+      </aside>}
     </div>
     <div className={styles.tools}>
       {(initial ? ['全部','成长空间','日记','未排期'] : ['全部','未排期']).map(name=>
         <button key={name} aria-pressed={filter===name} onClick={()=>{setFilter(name);select([]);}}>{name}</button>)}
       {selection.length>0 && <button onClick={()=>select([])}>取消聚焦</button>}
-      <span>{rows.length} 条 · 滚轮缩放，拖动平移</span>
+      <span>{rows.length} 条 · 点击标记查看详情，滚轮缩放，拖动平移</span>
     </div>
     {!rows.length && <p>当前范围暂无记录。{points.length>0 && <button onClick={()=>{select([]);setView({span,center:points[0].at});}}>定位最近记录</button>}</p>}
-    <ol className={styles.rows} aria-label="计划时间线">
-      {rows.map(({id,plan,diary,title,at}) => <li key={id}>
-        {plan ? <>
-          <button disabled={busy} onClick={()=>toggle(plan)} aria-label={plan.completed_at?'重新打开':'标记完成'}>{plan.completed_at?'✓':'○'}</button>
-          <div><button disabled={busy} onClick={()=>edit(plan)}>{title}</button>
-            <small>{plan.workspace_id?'成长空间 · ':''}{scope(plan)}</small>
-            <small>记录于 {date.format(at)}{plan.completed_at && ' → 完成于 '+date.format(Date.parse(plan.completed_at))}</small></div>
-          <span>{elapsed(plan,now)}</span>
-        </> : <>✎ <Link href={'/workspace/journal?diary='+id}>{title}</Link><span>{diary?.diary_date} · 日记</span></>}
-      </li>)}
-    </ol>
   </section>;
 }

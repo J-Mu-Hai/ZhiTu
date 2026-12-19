@@ -45,10 +45,10 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await page.getByRole('button', { name: '未排期', exact: true }).click();
   await expect(history.getByText('今日计划')).toHaveCount(0);
   await history.getByRole('button', { name: '标记完成' }).click();
-  await expect(history.getByText(/完成历时/)).toBeVisible();
+  await expect(history.getByRole('listitem').filter({hasText:'未排期计划'})).toHaveAttribute('title', /完成历时/);
   await page.reload();
   await page.getByRole('button',{name:'时间线',exact:true}).click();
-  await expect(history.getByText(/完成历时/)).toBeVisible();
+  await expect(history.getByRole('listitem').filter({hasText:'未排期计划'})).toHaveAttribute('title', /完成历时/);
   await page.screenshot({path:testInfo.outputPath('home-timeline.png')});
 
   await page.getByRole('button', { name: '每日', exact: true }).click();

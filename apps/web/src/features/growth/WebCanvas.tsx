@@ -115,7 +115,12 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   const [bodySaved, setBodySaved] = useState(false);
   const [cutTarget, setCutTarget] = useState<{ kind: 'node' | 'edge'; id: string } | null>(null);
   const [cutTrail, setCutTrail] = useState<{ x: number; y: number }[]>([]);
+  const [heldNode, setHeldNode] = useState<string | null>(null);
   const cut = useRef<{
+    armed?: boolean;
+    pointerId: number;
+    edgeId: string | null;
+    target?: { kind: 'node' | 'edge'; id: string };
     x: number; y: number; previousX: number; previousY: number; moved: boolean;
     /** 手势从哪个节点上按下。右键从 A 拖到 B 时用它区分「连线」与「切割」。 */
     fromNodeId: string | null;
@@ -211,6 +216,13 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       if (target && (!target.classList.contains('web-canvas-markdown')
         || target.scrollHeight > target.clientHeight || target.scrollWidth > target.clientWidth)) return;
       event.preventDefault();
+      // WheelEvent has no device ID. Keep common discrete wheel steps for zoom.
+      const discrete = event.deltaMode !== 0 || (event.deltaX === 0 && event.deltaY !== 0 &&
+        (event.deltaY % 100 === 0 || event.deltaY % 120 === 0));
+      if (!event.ctrlKey && !event.metaKey && !discrete) {
+        setView(current => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
+        return;
+      }
       const rect = viewport.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
@@ -299,8 +311,23 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   }, [canvas, selected]);
 
   useEffect(() => {
+    const cancel = () => {
+      cut.current = null;
+      setHeldNode(null);
+      setCutTrail([]);
+      setCutTarget(null);
+    };
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('blur', cancel);
+      cut.current = null;
+    };
+  }, [canvasId, tab]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      setHeldNode(null);
       cut.current = null;
       setCutTrail([]);
       setCutTarget(null);
@@ -1088,16 +1115,18 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
 
   function moveCut(event: ReactPointerEvent<HTMLDivElement>) {
     const gesture = cut.current;
-    if (!gesture || !(event.buttons & 2)) return;
+    if (!gesture || gesture.pointerId !== event.pointerId || !(event.buttons & 2)) return;
     const { clientX: x, clientY: y } = event;
     if (!gesture.moved && Math.hypot(x - gesture.x, y - gesture.y) < 8) return;
     if (!gesture.moved) {
+      // Holding before dragging still starts a cut. Escape cancels either mode.
+      gesture.armed = false;
+      setHeldNode(null);
       gesture.moved = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
       cancelConnect();
       setEdgeEditor(null);
     }
-    if (!cutTarget) {
+    if (!gesture.target) {
       const distance = Math.hypot(x - gesture.previousX, y - gesture.previousY);
       const samples = Math.min(800, Math.max(1, Math.ceil(distance / 4)));
       for (let step = 0; step <= samples; step++) {
@@ -1109,8 +1138,9 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         if (!hit || !event.currentTarget.contains(hit)) continue;
         const node = hit.getAttribute('data-node-id');
         const edge = hit.getAttribute('data-edge-id');
-        if (node) setCutTarget({ kind: 'node', id: node });
-        else if (edge) setCutTarget({ kind: 'edge', id: edge });
+        if (node) gesture.target = { kind: 'node', id: node };
+        else if (edge) gesture.target = { kind: 'edge', id: edge };
+        if (gesture.target) setCutTarget(gesture.target);
         break;
       }
     }
@@ -1121,11 +1151,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     gesture.previousY = y;
   }
 
-  function startQuickConnect(event: ReactMouseEvent<HTMLDivElement>, node: TextNodeEntry) {
-    if ((event.target as Element).closest('a, button, input, textarea, summary')
-      || window.getSelection()?.toString()) return;
-    event.preventDefault();
-    event.stopPropagation();
+  function startQuickConnect(event: ReactPointerEvent<HTMLDivElement>, node: TextNodeEntry) {
     if (quickSource) { cancelConnect(); return; }
     if (busy) return;
     setContextMenu(null);
@@ -1252,12 +1278,30 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
    * 以前划完还要点一次「确认切割」，并且从节点往另一个节点拖会把它切掉而不是连上，
    * 于是「右键能连线」这件事看起来根本没实现。Esc 仍然随时放弃，不写任何东西。
    */
-  function finishCut(event: { clientX: number; clientY: number }) {
+  function finishCut(event: ReactPointerEvent<HTMLDivElement>) {
     const gesture = cut.current;
-    const target = cutTarget;
+    if (!gesture || gesture.pointerId !== event.pointerId || event.button !== 2) return;
+    const target = gesture.target;
     cut.current = null;
     setCutTrail([]);
-    if (!gesture?.moved) { setCutTarget(null); return; }
+    setHeldNode(null);
+    if (gesture?.armed && gesture.fromNodeId) {
+      if (!busy && !pendingLayout && (!selected || text === selected.markdown)
+        && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 8
+        && document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-node-id]')?.getAttribute('data-node-id') === gesture.fromNodeId) {
+        removeCanvasNode(gesture.fromNodeId);
+      }
+      return;
+    }
+    if (!gesture.moved) {
+      setCutTarget(null);
+      const node = gesture.fromNodeId && nodeById.get(gesture.fromNodeId);
+      const edge = edges.find(item => item.id === gesture.edgeId);
+      if (node) startQuickConnect(event, node);
+      else if (quickSource) cancelConnect();
+      else if (edge) openEdgeEditor(edge, event.clientX, event.clientY);
+      return;
+    }
     const droppedOn = (document.elementFromPoint(event.clientX, event.clientY) as Element | null)
       ?.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null;
     if (gesture.fromNodeId && droppedOn && droppedOn !== gesture.fromNodeId) {
@@ -1276,10 +1320,15 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         : '连线已断开');
       return;
     }
-    const node = canvas?.nodes.find((item) => item.id === target.id);
+    removeCanvasNode(target.id);
+  }
+
+  function removeCanvasNode(id: string) {
+    const node = canvas?.nodes.find((item) => item.id === id);
     if (!node) { setCutTarget(null); return; }
     setCutTarget(null);
-    if (node.node_type === 'subspace' && node.child_canvas_id) {
+    if (node.node_type === 'subspace') {
+      if (!node.child_canvas_id) return;
       setSelectedForGroup(new Set([node.id]));
       ungroupSelected(node);
       return;
@@ -1563,30 +1612,44 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
             if (point && !busy) openCreateMenu(event.clientX, event.clientY, point.x, point.y);
           }}
           onContextMenuCapture={(event) => {
-            if (!cut.current?.moved) return;
+            // Browsers may emit contextmenu on press or release. Only pointerup acts.
+            if ((event.target as Element).closest('a,input,textarea,select,[contenteditable=true]')) return;
             event.preventDefault();
             event.stopPropagation();
-          }}
-          onContextMenu={(event) => {
-            if ((event.target as Element).closest('.web-canvas-node, .web-canvas-edge-hit')) return;
-            event.preventDefault();
-            if (quickSource) cancelConnect();
           }}
           data-selecting={!!selectionRect}
           data-compact={zoom < .55}
           data-overview={zoom < .32}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${Math.max(15, 24 * zoom)}px ${Math.max(15, 24 * zoom)}px` }}
+          onPointerDownCapture={(event) => {
+            if (event.button !== 2) return;
+            const target = event.target as Element;
+            if (target.closest('a,button,input,textarea,select,summary,[contenteditable=true]')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setHeldNode(null);
+            setCutTarget(null);
+            if (busy || pendingLayout || (selected && text !== selected.markdown)) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            const fromNodeId = target.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null;
+            cut.current = {
+              pointerId: event.pointerId, edgeId: target.closest('[data-edge-id]')?.getAttribute('data-edge-id') ?? null,
+              x: event.clientX, y: event.clientY, previousX: event.clientX, previousY: event.clientY,
+              moved: false, fromNodeId,
+            };
+            const press = cut.current;
+            if (fromNodeId) {
+              window.setTimeout(() => {
+                if (cut.current !== press || press.moved) return;
+                press.armed = true;
+                cancelConnect();
+                setHeldNode(fromNodeId);
+              }, 650);
+            }
+          }}
           onPointerDown={(event) => {
-            if (event.button === 2) {
-              setCutTarget(null);
-              // 记住按下的位置是不是在某个节点上：右键从 A 拖到 B 是「连线」。
-              const fromNodeId = (event.target as Element).closest('[data-node-id]')?.getAttribute('data-node-id') ?? null;
-              cut.current = busy || (selected && text !== selected.markdown) ? null : {
-                x: event.clientX, y: event.clientY, previousX: event.clientX, previousY: event.clientY,
-                moved: false, fromNodeId,
-              };
-            } else if (event.button === 1) beginPan(event);
-            else beginBand(event);
+            if (event.button === 1) beginPan(event);
+            else if (event.button === 0) beginBand(event);
           }}
           onPointerMove={(event) => {
             moveCut(event);
@@ -1600,9 +1663,21 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
             const target = (event.target as Element).closest('[data-node-id]')?.getAttribute('data-node-id');
             setHoverTarget(target && target !== source.id ? target : null);
           }}
-          onPointerLeave={() => setHoverTarget(null)}
+          onPointerLeave={() => {
+            setHoverTarget(null);
+          }}
+          onLostPointerCapture={(event) => {
+            if (cut.current?.pointerId !== event.pointerId) return;
+            cut.current = null;
+            setHeldNode(null);
+            setCutTarget(null);
+            setCutTrail([]);
+          }}
           onPointerUp={(event) => { endPan(); endBand(); finishCut(event); }}
-          onPointerCancel={() => { endPan(); endBand(); cancelConnect(); cut.current = null; setCutTarget(null); setCutTrail([]); }}>
+          onPointerCancel={() => { endPan(); endBand(); cancelConnect(); cut.current = null; setHeldNode(null); setCutTarget(null); setCutTrail([]); }}>
+          {heldNode && <div className="web-canvas-hold" role="status">
+            {nodeById.get(heldNode)?.node_type === 'subspace' ? '松开解散子空间，内容移回当前画布' : '松开删除节点'} · Esc 取消
+          </div>}
           {cutTrail.length > 0 && <svg className="web-canvas-cut-trail" aria-hidden="true">
             <polyline points={cutTrail.map(({ x, y }) => `${x},${y}`).join(' ')}/>
           </svg>}
@@ -1638,12 +1713,6 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
                     event.stopPropagation();
                     if (quickSource) cancelConnect();
                     else openEdgeEditor(edge, event.clientX, event.clientY);
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (quickSource) cancelConnect();
-                    else openEdgeEditor(edge, event.clientX, event.clientY);
                   }}>
                   <line className="web-canvas-edge-hit" x1={x1} y1={y1} x2={x2} y2={y2}/>
                   <line className="web-canvas-edge-line" x1={x1} y1={y1} x2={x2} y2={y2}
@@ -1656,7 +1725,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
             </svg>
             {displayNodes.map((node) => <div key={node.id} className="web-canvas-node"
               id={`canvas-node-${node.id}`} aria-label={`画布节点 ${displayTitle(node)}`} data-node-id={node.id}
-              data-cut={cutTarget?.kind === 'node' && cutTarget.id === node.id} data-node-type={node.node_type} data-connect-target={hoverTarget === node.id} data-located={locatedId === node.id} data-selected={selectedForGroup.has(node.id)}
+              data-cut={heldNode === node.id || (cutTarget?.kind === 'node' && cutTarget.id === node.id)} data-node-type={node.node_type} data-connect-target={hoverTarget === node.id} data-located={locatedId === node.id} data-selected={selectedForGroup.has(node.id)}
               style={{
                 left: node.x, top: node.y, zIndex: node.z_index,
                 width: resizePreview?.id === node.id ? resizePreview.width : node.width,
@@ -1666,7 +1735,6 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={() => { drag.current = null; setDragPreview([]); }}
-              onContextMenu={(event) => startQuickConnect(event, node)}
               onDoubleClick={(event) => {
                 if (quickSource || (event.target as Element).closest('a, button, summary')) return;
                 if (node.node_type === 'subspace' && node.child_canvas_id) {
@@ -1790,7 +1858,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         </div>
 
         {canvas.nodes.length === 0 && <p className="web-canvas-empty-hint">
-          单击空白处新建，拖动框选，中键平移，滚轮缩放。
+          双指滑动或中键平移，捏合或 Ctrl + 滚轮缩放，长按右键删除节点或解散子空间。
         </p>}
 
         {selectedForGroup.size > 1 && <div className="web-canvas-selection-bar" role="group" aria-label="选中节点操作">

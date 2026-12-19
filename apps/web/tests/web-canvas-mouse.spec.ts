@@ -16,6 +16,13 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
 
   const board = await page.getByLabel('画布视野').boundingBox();
   expect(board).not.toBeNull();
+  const viewport = page.getByLabel('画布视野');
+  const surface = page.locator('.web-canvas-board');
+  const before = await surface.evaluate(el => el.style.transform);
+  await viewport.dispatchEvent('wheel', {deltaX: 26, deltaY: 37});
+  await expect(surface).toHaveCSS('transform', 'matrix(1, 0, 0, 1, -26, -37)');
+  await viewport.dispatchEvent('wheel', {deltaX: -26, deltaY: -37});
+  await expect.poll(()=>surface.evaluate(el=>el.style.transform)).toBe(before);
 
   // A click on empty canvas: the new node uses the clicked board position.
   const firstPoint = { x: board!.x + 200, y: board!.y + 180 };
@@ -50,6 +57,12 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   await expect(page.locator('.web-canvas-connect-draft')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.web-canvas-connect-draft')).toHaveCount(0);
+  await first.locator('strong').hover();
+  await page.mouse.down({button:'right'});
+  await expect(page.getByText(/松开删除节点/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.mouse.up({button:'right'});
+  await expect(first).toBeVisible();
   // 右键按住从一个节点拖到另一个节点：松手就是一条连线。
   const fromBox = (await first.boundingBox())!;
   const toBox = (await page.getByLabel('画布节点 鼠标节点二').boundingBox())!;
@@ -120,7 +133,12 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   const hit = (await target.boundingBox())!;
   await page.mouse.move(hit.x + 4, hit.y + 4);
   await page.mouse.down({ button: 'right' });
+  // Some browsers dispatch contextmenu before release. It must not steal the cut.
+  await target.dispatchEvent('contextmenu', {button:2, buttons:2});
+  await expect(page.getByText(/松开删除节点/)).toBeVisible();
+  await expect(page.locator('.web-canvas-connect-draft')).toHaveCount(0);
   await page.mouse.move(hit.x + 40, hit.y + 4, { steps: 5 });
+  await expect(page.locator('.web-canvas-cut-trail')).toBeVisible();
   await page.mouse.up({ button: 'right' });
   // 节点同样当场删除，提示里带上名字。
   await expect(page.getByRole('dialog', { name: '确认切割' })).toHaveCount(0);
@@ -132,11 +150,16 @@ test('a mouse-only loop creates, connects, groups and reopens canvas content', a
   const spaceHit = (await subspaceTitle.boundingBox())!;
   await page.mouse.move(spaceHit.x + 4, spaceHit.y + 4);
   await page.mouse.down({ button: 'right' });
-  await page.mouse.move(spaceHit.x + 40, spaceHit.y + 4, { steps: 5 });
+  await expect(page.getByText(/松开解散子空间/)).toBeVisible();
   await page.mouse.up({ button: 'right' });
   // 子空间现在也是松手即解散：不再弹确认框，内容直接回到当前画布。
   await expect(page.getByRole('dialog', { name: '确认切割' })).toHaveCount(0);
   await expect(page.getByText('子空间已解组')).toBeVisible();
   await expect(page.getByLabel('画布节点 鼠标子空间')).toHaveCount(0);
   await expect(page.getByLabel('画布节点 鼠标节点一')).toBeVisible();
+  await first.locator('strong').hover();
+  await page.mouse.down({button:'right'});
+  await expect(page.getByText(/松开删除节点/)).toBeVisible();
+  await page.mouse.up({button:'right'});
+  await expect(first).toHaveCount(0);
 });

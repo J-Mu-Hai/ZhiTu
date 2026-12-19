@@ -460,9 +460,9 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   return <section className="web-workspace-module web-journal">
     <div className="web-plan-heading">
       <h1>{homeViews ? '我的计划' : view === 'timeline' ? '时间线' : '计划'}</h1>
+      {homeViews}
       {homeViews && createButton}
     </div>
-    {homeViews}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {range && <>
