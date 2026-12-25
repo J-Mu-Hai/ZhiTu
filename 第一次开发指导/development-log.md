@@ -583,3 +583,8 @@
 
 - 基于 ebc220a。首页空计划沿用时间线山水，日记增加插画与直接写作入口，画布增加点击创建提示。保留手机日记列表、竖向曲线和触控布局。
 - npm 11 的 npm ci 提示锁文件缺少 @emnapi 依赖，使用 npm install --no-save 安装，未改锁文件。生产构建通过，已有 CSS 与 lint 警告。Chromium 下 web-plan-edit、web-plan-timeline、web-diary、web-canvas-layout、web-canvas-quick-create、web-mobile 共 6 项通过。手机采用 390×844 触控模拟，未验 Android 真机。
+
+## 2026-12-25 · ZT-051 白灰紫工作台
+
+- 在 design/zt049 上以 8a15c9e 保存青绿版，另建 codex/zt051-violet。默认主题与登录页统一使用纸飞机标记，桌面将每日、每周、每月、时间线移入顶部标签区。调整日期、任务、日记、空间目录与画布样式，保留浅苔绿和雾霭蓝。
+- 生产构建通过，仍有已有 ESLint 警告。Chromium 运行 web-account、web-workspace、web-plan-edit、web-plan-timeline、web-diary、web-canvas-layout、web-canvas-quick-create、web-space-manage、web-mobile、web-conversations、web-memories，11 项通过。独立预览库登录验证通过，360、390、768、1024、1280 像素宽首页无横向溢出。手机为触控模拟，未验 Android 真机。

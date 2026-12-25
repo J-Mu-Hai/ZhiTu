@@ -20,7 +20,9 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await page.getByLabel('密码', { exact: true }).fill('PlanEdit88!');
   await page.getByRole('button', { name: '创建账户' }).click();
 
-  await page.getByRole('button', { name: '每日', exact: true }).click();
+  const views = page.locator('.web-workspace-header').getByRole('group', { name: '计划视图' });
+  await views.getByRole('button', { name: '每日', exact: true }).click();
+  await expect(views.getByRole('button', { pressed: true })).toHaveText('每日');
   const editor = page.getByRole('dialog');
   const schedule = editor.getByRole('combobox', { name: '时间安排' });
   await page.getByRole('button', { name: '新建任务' }).click();

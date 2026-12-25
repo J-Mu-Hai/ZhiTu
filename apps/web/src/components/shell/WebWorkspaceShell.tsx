@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, Sprout, UserRound } from 'lucide-react';
+import { CalendarDays, CalendarRange, CalendarCheck, Route, Maximize, Minimize, House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, Sprout, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
 import { webAuth } from '@/lib/v1-api';
@@ -13,7 +13,7 @@ import { WebPlans } from '@/features/growth/WebPlans';
 import { MobileWorkspace, WorkspaceSidebarTarget } from './WorkspaceSidebar';
 
 const icons = { home: House, conversations: MessagesSquare, spaces: Layers3, journal: NotebookPen, memory: UserRound };
-const homeViews = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['timeline', '时间线']] as const;
+const homeViews = [['day', '每日', CalendarCheck], ['week', '每周', CalendarRange], ['month', '每月', CalendarDays], ['timeline', '时间线', Route]] as const;
 const panelTitles = { diary: '日记目录', workspace: '空间目录', chat: '历史会话', memory: '记忆分类' };
 
 export function WebWorkspaceShell({ children }: { children: ReactNode }) {
@@ -141,18 +141,29 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   // shell header, and the left directory stays available.
   const isCanvas = section?.slug === 'spaces' && pathname !== '/workspace/spaces';
 
-  return <div data-theme={(isSettings ? themePreview : undefined) ?? settings.theme_color}
+  const theme = (isSettings ? themePreview : undefined) ?? settings.theme_color;
+  const topTabs = !mobile && isHome && theme === 'default';
+  const viewSelector = isHome && <div className="web-workspace-views" role="group" aria-label="计划视图">
+    {homeViews.map(([value, label, Icon]) => <button key={value} aria-pressed={value === activeView}
+      onClick={() => setHomeView(value)}>{topTabs && <Icon size={16} aria-hidden="true"/>}{label}</button>)}
+  </div>;
+  const FocusIcon = focused ? Minimize : Maximize;
+  const brand = theme === 'default'
+    ? <span className="route-mark" aria-hidden="true"/>
+    : <Sprout size={mobile ? 20 : 25} aria-hidden="true"/>;
+
+  return <div data-theme={theme}
     className={`web-workspace${section ? ` is-${section.slug}` : ''}${isCanvas ? ' is-canvas' : ''}`}>
     {!focused && <aside className={`web-workspace-sidebar${primaryClosed ? ' is-collapsed' : ''}`}>
       <div className="web-workspace-brand">
-        <Link href="/workspace/home" aria-label="知途首页"><Sprout size={25} aria-hidden="true"/><strong className="web-workspace-label">知途</strong></Link>
+        <Link href="/workspace/home" aria-label="知途首页">{brand}<strong className="web-workspace-label">知途</strong></Link>
         <button aria-label={primaryClosed ? '展开主导航' : '收起主导航'} aria-expanded={!primaryClosed}
           aria-busy={pending} onClick={togglePrimary}><PanelLeftClose size={18}/></button>
       </div>
       <nav aria-label="主导航">
         {workspaceSections.map(({ slug, label }) => {
           const Icon = icons[slug];
-          return <Link key={slug} href={`/workspace/${slug}`} aria-label={label}
+          return <Link key={slug} href={`/workspace/${slug}`} aria-label={label} title={primaryClosed ? label : undefined}
             aria-current={section?.slug === slug ? 'page' : undefined}><Icon size={18}/><span className="web-workspace-label">{label}</span></Link>;
         })}
       </nav>
@@ -163,14 +174,16 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
       {mobile && <header className="phone-bar">
         {panel && !focused ? <button onClick={togglePanel} aria-expanded={drawer}>
           <PanelLeftClose size={18}/>{panelTitles[panel]}
-        </button> : <strong><Sprout size={20}/>知途</strong>}
+        </button> : <strong>{brand}知途</strong>}
         {!isCanvas && <button aria-pressed={focused} onClick={() => setFocused(!focused)}>
           {focused ? '退出专注模式' : '专注模式'}
         </button>}
         <Link href="/workspace/settings" aria-label="个人设置"><Settings size={19}/></Link>
       </header>}
-      {!mobile && !isCanvas && <header className="web-workspace-header"><span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>
-        <button aria-pressed={focused} onClick={() => setFocused(!focused)}>{focused ? '退出专注模式' : '专注模式'}</button>
+      {!mobile && !isCanvas && <header className="web-workspace-header">
+        {topTabs ? viewSelector : <span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>}
+        <button aria-pressed={focused} onClick={() => setFocused(!focused)}>
+          {theme === 'default' && <FocusIcon size={15} aria-hidden="true"/>}{focused ? '退出专注模式' : '专注模式'}</button>
       </header>}
       {error && <p role="alert">{error}</p>}
       <div className="web-workspace-content">
@@ -191,12 +204,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
             reveal: revealPanel,
             dismiss: () => setDrawer(false),
           } : null}>
-            {isHome ? <WebPlans view={activeView} timezone={settings.timezone} homeViews={
-              <div className="web-workspace-views" aria-label="计划视图">
-                {homeViews.map(([value, label]) => <button key={value} aria-pressed={value === activeView}
-                  onClick={() => setHomeView(value)}>{label}</button>)}
-              </div>
-            }/> : isSettings ? <WebAccount embedded onThemePreview={setThemePreview} onSettingsSaved={applyPreferences}/> : children}
+            {isHome ? <WebPlans view={activeView} timezone={settings.timezone} homeViews={{ inline: topTabs ? null : viewSelector }}/> : isSettings ? <WebAccount embedded onThemePreview={setThemePreview} onSettingsSaved={applyPreferences}/> : children}
           </WorkspaceSidebarTarget.Provider>
           </MobileWorkspace.Provider>
         </main>

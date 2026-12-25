@@ -99,7 +99,7 @@ function planBody(form: FormData, includeStatus: boolean): PlanCreate {
 }
 
 export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusPlanId, homeViews }: {
-  workspaceId?: string; view: View; timezone?: string; focusPlanId?: string | null; homeViews?: ReactNode;
+  workspaceId?: string; view: View; timezone?: string; focusPlanId?: string | null; homeViews?: { inline: ReactNode };
 }) {
   const [anchor, setAnchor] = useState(() => todayIn(timezone));
   const [tree, setTree] = useState<PlanTreeItem[]>([]);
@@ -450,6 +450,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
       setEditing(null); setConfirmDelete(false); setCreating(!creating);
     }}>
     {homeViews ? (creating ? <X size={22}/> : <Plus size={22}/>) : (creating ? '取消创建' : '新建计划')}
+    {homeViews && <span className="create-caption">{creating ? '取消' : '新建任务'}</span>}
   </button>;
   const sectionTitle = { day: '每日计划', week: '每周计划', month: '每月计划', year: '年度计划', timeline: '总体时间线', unscheduled: '待安排任务', list: '计划' }[view];
   const scheduleOptions = (['day', 'week', 'month'] as const).map((period) => ({
@@ -462,7 +463,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
   return <section className="web-workspace-module web-journal">
     <div className="web-plan-heading">
       <h1>{homeViews ? '我的计划' : view === 'timeline' ? '时间线' : '计划'}</h1>
-      {homeViews}
+      {homeViews?.inline}
       {homeViews && createButton}
     </div>
     {error && <p role="alert">{error}</p>}
@@ -498,7 +499,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
         }}/>}
     {homeViews && view !== 'timeline' && <h2 className="web-plan-section-title">{sectionTitle}</h2>}
     {ready && view !== 'timeline' && !plans.length && <p className="plan-empty">暂无计划
-      {homeViews && !creating && !editing && <button onClick={() => { setCreating(true); setNotice(''); }}>＋ 添加第一项计划</button>}
+      {homeViews && !creating && !editing && <button onClick={() => { setCreating(true); setNotice(''); }}><Plus size={16} aria-hidden="true"/>添加第一项计划</button>}
     </p>}
     {!ready && !error && <p role="status">正在读取计划…</p>}
     {view === 'timeline'

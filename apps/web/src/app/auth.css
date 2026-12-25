@@ -23,130 +23,73 @@
   padding: 0;
 }
 
-.web-sign-in {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-items: center;
-  min-height: 100dvh;
-  padding: 90px 20px 56px;
-  overflow: clip;
-  color: #1c1c1e;
-  background: #f4f4f5 url('/auth/ink-landscape.webp') right center / cover no-repeat;
+.route-mark {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  background: url('/workspace-art/route.svg') center / contain no-repeat;
 }
-
+.web-sign-in {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 84px 18px 40px;
+  color: #29292c;
+  background: #f7f7f9;
+}
 .web-sign-in-brand {
   position: absolute;
-  top: clamp(22px, 4vh, 40px);
-  left: clamp(20px, 3.5vw, 58px);
-  font-size: clamp(24px, 2vw, 34px);
-  font-weight: 750;
+  top: 24px;
+  left: clamp(22px, 3vw, 52px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 21px;
+  font-weight: 650;
 }
-
 .web-sign-in .web-account {
-  z-index: 1;
   justify-self: center;
-  width: min(100%, 610px);
+  width: min(100%, 420px);
+  padding: clamp(22px, 4vw, 40px);
   margin: 0;
-  transform: translateX(-6.5vw);
-  gap: 28px;
-  padding: clamp(24px, 3.15vw, 52px);
-  border: 1px solid #fff9;
-  border-radius: 22px;
-  background: #ffffffd9;
-  box-shadow: 0 12px 42px #20202414;
-  backdrop-filter: blur(12px);
+  gap: 20px;
+  background: white;
+  border: 1px solid #e6e5eb;
+  border-radius: 14px;
+  box-shadow: 0 8px 40px #29223a08;
 }
-
-.web-sign-in h1 { margin: 0; font-size: clamp(25px, 2.2vw, 36px); }
-.web-sign-in .web-account form { gap: 22px; }
-.web-sign-in .web-account label { color: #505056; font-size: 16px; }
+.web-sign-in h1 { font-size: 22px; margin: 0; text-align: center; }
+.web-sign-in h1::before {
+  content: '';
+  display: block;
+  height: 90px;
+  background: url('/workspace-art/flight.svg') center / contain no-repeat;
+  margin-bottom: 12px;
+}
+.web-sign-in .web-account form { gap: 16px; }
+.web-sign-in .web-account label { color: #515158; font-size: 14px; }
 .web-sign-in .web-account input {
-  height: 54px;
-  border-color: #d4d4d9;
-  border-radius: 10px;
-  background: #f7f7f8bf;
-  color: #202024;
+  height: 42px;
+  border: 1px solid #dad9df;
+  border-radius: 7px;
+  background: white;
+  color: #222228;
 }
 .web-sign-in .auth-submit {
-  min-height: 54px;
-  margin-top: 12px;
-  border-radius: 10px;
-  background: #303032;
-  border-color: #303032;
+  min-height: 42px;
+  margin-top: 6px;
+  border: none;
+  border-radius: 7px;
+  background: #7255bf;
   box-shadow: none;
-  color: #fff;
-  font-size: 18px;
+  color: white;
+  font-size: 15px;
 }
-.web-sign-in .auth-submit:hover:not(:disabled) { background: #1d1d1f; box-shadow: none; }
-.web-sign-in :is(.auth-submit, .auth-switch):focus-visible { outline: 2px solid #55749a; outline-offset: 3px; }
-.web-sign-in .auth-switch { align-self: center; color: #606068; font-size: 16px; }
-.web-sign-in .auth-switch strong { margin-inline-start: 8px; color: #202024; }
-
-.web-sign-in-leaves { position: absolute; inset: 0; pointer-events: none; }
-.web-sign-in-mist {
-  position: absolute;
-  inset: auto 0 0;
-  height: 34%;
-  pointer-events: none;
-}
-.web-sign-in-mist::before, .web-sign-in-mist::after {
-  content: '';
-  position: absolute;
-  inset: 0 -22%;
-  background:
-    radial-gradient(ellipse at 26% 76%, #fff 1%, transparent 26%),
-    radial-gradient(ellipse at 54% 53%, #fff 3%, transparent 23%),
-    radial-gradient(ellipse at 78% 72%, #fff 2%, transparent 25%);
-  filter: blur(12px);
-  opacity: .72;
-  animation: web-sign-in-mist 24s ease-in-out -7s infinite alternate;
-}
-.web-sign-in-mist::after {
-  inset: 24% -22% -12%;
-  opacity: .46;
-  animation-direction: alternate-reverse;
-  animation-duration: 36s;
-}
-@keyframes web-sign-in-mist {
-  from { transform: translate3d(-13%, 7%, 0); }
-  to { transform: translate3d(13%, -7%, 0); }
-}
-.web-sign-in-leaves i {
-  --drift: -17vw;
-  position: absolute;
-  top: 7%;
-  left: 76%;
-  width: 33px;
-  height: 15px;
-  border-radius: 90% 0;
-  background: linear-gradient(155deg, #57575a, #949498 49%, #66666a 51%, #b6b6ba);
-  opacity: 0;
-  animation: web-sign-in-leaf 13s linear -7s infinite;
-}
-.web-sign-in-leaves i:nth-child(2) { top: 16%; left: 89%; animation-duration: 16s; animation-delay: -4s; }
-.web-sign-in-leaves i:nth-child(3) { top: 19%; left: 67%; scale: .72; animation-duration: 18s; animation-delay: -14s; }
-.web-sign-in-leaves i:nth-child(4) { top: 6%; left: 95%; scale: .85; --drift: -12vw; animation-delay: -10s; }
-.web-sign-in-leaves i:nth-child(5) { top: 25%; left: 62%; scale: .64; animation-duration: 17s; animation-delay: -3s; }
-.web-sign-in-leaves i:nth-child(6) { top: 10%; left: 44%; --drift: -34vw; scale: .77; animation-duration: 16s; animation-delay: -8s; }
-.web-sign-in-leaves i:nth-child(7) { top: 12%; left: 58%; --drift: -43vw; scale: .62; animation-duration: 18s; animation-delay: -12s; }
-
-@keyframes web-sign-in-leaf {
-  0% { opacity: 0; transform: translate(0, 0) rotate(-19deg) rotateY(0deg); }
-  12% { opacity: .72; }
-  44% { transform: translate(calc(var(--drift) * .56), 31vh) rotate(33deg) rotateY(160deg); }
-  78% { opacity: .62; transform: translate(calc(var(--drift) * .72), 55vh) rotate(-25deg) rotateY(280deg); }
-  100% { opacity: 0; transform: translate(var(--drift), 78vh) rotate(26deg) rotateY(400deg); }
-}
-
-@media (max-width: 760px) {
-  .web-sign-in { background-position: 78% center; }
-  .web-sign-in .web-account { transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .web-sign-in-leaves, .web-sign-in-mist { display: none; }
-}
+.web-sign-in .auth-submit:hover:not(:disabled) { background: #6042ae; box-shadow: none; }
+.web-sign-in :is(input,button):focus-visible { outline: 2px solid #8865cf; outline-offset: 2px; }
+.web-sign-in .auth-switch { align-self: center; color: #696970; font-size: 14px; }
+.web-sign-in .auth-switch strong { margin-left: 6px; color: #6345aa; }
 
 .boot-screen {
   min-height: 100dvh;

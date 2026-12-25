@@ -193,11 +193,7 @@ export function WebAccount({ embedded = false, onThemePreview, onSettingsSaved }
 
   if (embedded || user) return card;
   return <main className="web-sign-in">
-    <div className="web-sign-in-mist" aria-hidden="true"/>
-    <span className="web-sign-in-brand">知途</span>
-    <div className="web-sign-in-leaves" aria-hidden="true">
-      <i/><i/><i/><i/><i/><i/><i/>
-    </div>
+    <span className="web-sign-in-brand"><span className="route-mark" aria-hidden="true"/>知途</span>
     {card}
   </main>;
 }

@@ -104,7 +104,7 @@ export function WebSpaces() {
       <label>简介<textarea name="description" rows={3} disabled={busy}/></label>
       <div><button disabled={busy}>创建并打开</button></div>
     </form>}
-    {ready && !spaces.length && <p>暂无成长空间</p>}
+    {ready && !spaces.length && !creating && <p className="space-empty">暂无成长空间</p>}
     {!ready && !error && <p role="status">正在读取空间…</p>}
     <ul className="web-space-grid" aria-label="空间列表">{spaces.map((space) => <li key={space.id}>
       <Link href={`/workspace/spaces/${space.root_canvas_id}`}><span className="web-space-icon" aria-hidden="true">

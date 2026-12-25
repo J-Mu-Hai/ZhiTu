@@ -448,6 +448,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-050　网页工作台视觉细化</h3>
 <ul><li>状态：REVIEW。基于 ZT-049，保留计划与时间线、日记目录和点阵画布。桌面统一导航层次与空白页引导，验证计划、日记、画布和手机触控回归。</li></ul>
 </article>
+<article id="ZT-051" class="record">
+<h3>ZT-051　白灰紫工作台</h3>
+<ul><li>状态：REVIEW。依赖 ZT-050。保留青绿版独立提交。默认主题使用白色内容区、浅灰导航和紫色强调，桌面从顶部标签切换计划周期，手机继续使用底部导航。验收登录、计划视图、日记、空间与画布、主题切换。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -705,6 +709,8 @@ td:first-child { min-width: 100px; }
 <ul><li>按负责人澄清撤销卡片方案。手机按容器高度映射时间，竖向曲线两侧显示记录，文字正向。日记首页复用已有列表、摘要和新建逻辑，编辑返回先保存，抽屉保留筛选功能。</li><li>20261219-202405-1b13cd1 隔离生产构建与 7 项用例通过，覆盖手机上下平移、捏合缩放、混合标记、日记新建与跳转，以及桌面时间线、计划和日记回归。检查了 390×844 截图。实际 5173 首页、日记均返回 200，ADB 映射在位，未直接操作用户真机界面。</li></ul>
 <h2>2026-12-25 · ZT-050 网页工作台视觉细化</h2>
 <ul><li>基于 ebc220a。首页空计划沿用时间线山水，日记增加插画与直接写作入口，画布增加点击创建提示。保留手机日记列表、竖向曲线和触控布局。</li><li>npm 11 的 npm ci 提示锁文件缺少 @emnapi 依赖，使用 npm install --no-save 安装，未改锁文件。生产构建通过，已有 CSS 与 lint 警告。Chromium 下 web-plan-edit、web-plan-timeline、web-diary、web-canvas-layout、web-canvas-quick-create、web-mobile 共 6 项通过。手机采用 390×844 触控模拟，未验 Android 真机。</li></ul>
+<h2>2026-12-25 · ZT-051 白灰紫工作台</h2>
+<ul><li>在 design/zt049 上以 8a15c9e 保存青绿版，另建 codex/zt051-violet。默认主题与登录页统一使用纸飞机标记，桌面将每日、每周、每月、时间线移入顶部标签区。调整日期、任务、日记、空间目录与画布样式，保留浅苔绿和雾霭蓝。</li><li>生产构建通过，仍有已有 ESLint 警告。Chromium 运行 web-account、web-workspace、web-plan-edit、web-plan-timeline、web-diary、web-canvas-layout、web-canvas-quick-create、web-space-manage、web-mobile、web-conversations、web-memories，11 项通过。独立预览库登录验证通过，360、390、768、1024、1280 像素宽首页无横向溢出。手机为触控模拟，未验 Android 真机。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>

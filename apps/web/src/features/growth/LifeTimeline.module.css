@@ -5,7 +5,7 @@
 .tools div,.tools span:last-child { margin-left:auto; }
 .life .tools button { background:none; border:0; padding:6px 9px; color:inherit; border-radius:8px; }
 .life .tools button[aria-pressed=true],.life button:hover { background:var(--workspace-tint,#edf4ef); }
-.stage { height:max(430px,calc(100dvh - 214px)); position:relative; overflow:hidden; touch-action:pan-y; cursor:grab; user-select:none; background:linear-gradient(180deg,#fafbf9,#f1f6f480 66%,transparent); border-radius:16px; }
+.stage { height:max(430px,calc(100dvh - var(--timeline-offset, 214px))); position:relative; overflow:hidden; touch-action:pan-y; cursor:grab; user-select:none; background:linear-gradient(180deg,#fafbf9,#f1f6f480 66%,transparent); border-radius:16px; }
 .stage:active {cursor:grabbing}
 .stage time,.stage > small { pointer-events:none; position:absolute; top:14px; transform:translateX(-50%); bottom:12px; font-size:12px; color:#70847d; }
 .stage time:after,.stage > small:before { content:''; position:absolute; top:24px; bottom:20px; left:50%; border-left:1px dashed #87968f24; }
