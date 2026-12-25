@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application' version '9.0.1'
+}
+
+def production = providers.gradleProperty('zhituOrigin').orElse('').get()
+if (production && !(production ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?/)) {
+    throw new GradleException('zhituOrigin must be an HTTPS origin without a trailing slash')
+}
+
+android {
+    namespace 'cn.zhitu.workspace'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cn.zhitu.workspace'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.preview'
+            buildConfigField 'String', 'ORIGIN', '"http://127.0.0.1:5173"'
+        }
+        release {
+            buildConfigField 'String', 'ORIGIN', '"' + production + '"'
+        }
+    }
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!production) throw new GradleException('Set -PzhituOrigin=https://your-server before building release')
+    }
+}

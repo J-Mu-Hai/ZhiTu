@@ -1,5 +1,6 @@
 'use client';
 
+import { requestId } from '@/lib/request-id';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -38,7 +39,7 @@ function scheduleLabel(dates: Dates, options: ScheduleOption[]) {
 function makeDraft(plan: PlanEntry | null, dates: Dates = NO_DATES, parentId: string | null = null): Draft {
   const { start_date, end_date, deadline } = plan ?? dates;
   return {
-    id: plan?.id ?? crypto.randomUUID(),
+    id: plan?.id ?? requestId(),
     parentId: plan?.parent_plan_id ?? parentId,
     plan,
     fields: { title: plan?.title ?? '', description: plan?.description ?? '',
@@ -251,7 +252,7 @@ export function PlanTaskEditor({ plan, source, initialRange, scheduleOptions, on
         setRevision((count) => count + 1);
       } else {
         const body: PlanCreate = { ...branch, creation_source: source };
-        requestKey.current ??= crypto.randomUUID();
+        requestKey.current ??= requestId();
         await v1Fetch<PlanEntry>('/plans', {
           method: 'POST', body, csrfToken: csrf_token, idempotencyKey: requestKey.current,
         });

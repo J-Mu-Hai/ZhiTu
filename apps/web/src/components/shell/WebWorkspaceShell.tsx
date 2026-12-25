@@ -10,7 +10,7 @@ import type { SettingsPatch, WebSettings } from '@/lib/v1-types';
 import { workspaceSections } from './workspace-sections';
 import { WebAccount } from '@/features/auth/WebAccount';
 import { WebPlans } from '@/features/growth/WebPlans';
-import { WorkspaceSidebarTarget } from './WorkspaceSidebar';
+import { MobileWorkspace, WorkspaceSidebarTarget } from './WorkspaceSidebar';
 
 const icons = { home: House, conversations: MessagesSquare, spaces: Layers3, journal: NotebookPen, memory: UserRound };
 const homeViews = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['timeline', '时间线']] as const;
@@ -27,6 +27,18 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [mobile, setMobile] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    const screen = window.matchMedia('(max-width: 760px)');
+    function sync() {
+      setMobile(screen.matches);
+      setDrawer(false);
+    }
+    sync();
+    screen.addEventListener('change', sync);
+    return () => screen.removeEventListener('change', sync);
+  }, [pathname]);
   const [focused, setFocused] = useState(false);
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
   const [homeView, setHomeView] = useState<(typeof homeViews)[number][0] | null>(null);
@@ -88,10 +100,10 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   </main>;
 
   const panel = section?.panel;
-  const panelClosed = panel
+  const panelClosed = mobile ? !drawer : panel
     ? localNav.panels[panel] ?? settings.secondary_nav_collapsed[panel]
     : false;
-  const primaryClosed = localNav.primary ?? settings.primary_nav_collapsed;
+  const primaryClosed = !mobile && (localNav.primary ?? settings.primary_nav_collapsed);
   const activeView = homeView ?? (settings.default_home_view === 'year' ? 'month' : settings.default_home_view === 'unscheduled' ? 'timeline' : settings.default_home_view);
 
   function applyPreferences(updated: WebSettings) {
@@ -108,6 +120,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
 
   function togglePanel() {
     if (!panel) return;
+    if (mobile) { setDrawer(!drawer); return; }
     const next = !panelClosed;
     setLocalNav((current) => ({ ...current, panels: { ...current.panels, [panel]: next } }));
     void save({ secondary_nav_collapsed: { [panel]: next } });
@@ -116,6 +129,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   function revealPanel() {
     if (!panel) return;
     setFocused(false);
+    if (mobile) { setDrawer(true); return; }
     if (!panelClosed) return;
     setLocalNav((current) => ({ ...current, panels: { ...current.panels, [panel]: false } }));
     void save({ secondary_nav_collapsed: { [panel]: false } });
@@ -146,11 +160,21 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
         aria-current={isSettings ? 'page' : undefined}><Settings size={18}/><span className="web-workspace-label">个人设置</span></Link>
     </aside>}
     <div className="web-workspace-body">
-      {!isCanvas && <header className="web-workspace-header"><span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>
+      {mobile && <header className="phone-bar">
+        {panel && !focused ? <button onClick={togglePanel} aria-expanded={drawer}>
+          <PanelLeftClose size={18}/>{panelTitles[panel]}
+        </button> : <strong><Sprout size={20}/>知途</strong>}
+        {!isCanvas && <button aria-pressed={focused} onClick={() => setFocused(!focused)}>
+          {focused ? '退出专注模式' : '专注模式'}
+        </button>}
+        <Link href="/workspace/settings" aria-label="个人设置"><Settings size={19}/></Link>
+      </header>}
+      {!mobile && !isCanvas && <header className="web-workspace-header"><span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>
         <button aria-pressed={focused} onClick={() => setFocused(!focused)}>{focused ? '退出专注模式' : '专注模式'}</button>
       </header>}
       {error && <p role="alert">{error}</p>}
       <div className="web-workspace-content">
+        {mobile && drawer && panel && <button className="phone-shade" aria-label="关闭目录" onClick={() => setDrawer(false)}/>}
         {panel && <aside hidden={focused && !isCanvas} className={`web-workspace-panel${panelClosed ? ' is-collapsed' : ''}`} aria-label={panelTitles[panel]}>
           <div className="web-workspace-panel-header">
           <h2 className="web-workspace-label">{panel === 'diary' ? '我的日记' : panelTitles[panel]}</h2>
@@ -160,10 +184,12 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
           <div ref={setSidebar} inert={panelClosed || undefined} aria-hidden={panelClosed || undefined}
             className="web-workspace-panel-content web-journal"/>
         </aside>}
-        <main className="web-workspace-main">
+        <main className="web-workspace-main" inert={mobile && drawer && !!panel || undefined}>
+          <MobileWorkspace.Provider value={mobile}>
           <WorkspaceSidebarTarget.Provider value={panel ? {
             target: sidebar,
             reveal: revealPanel,
+            dismiss: () => setDrawer(false),
           } : null}>
             {isHome ? <WebPlans view={activeView} timezone={settings.timezone} homeViews={
               <div className="web-workspace-views" aria-label="计划视图">
@@ -172,6 +198,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
               </div>
             }/> : isSettings ? <WebAccount embedded onThemePreview={setThemePreview} onSettingsSaved={applyPreferences}/> : children}
           </WorkspaceSidebarTarget.Provider>
+          </MobileWorkspace.Provider>
         </main>
       </div>
     </div>

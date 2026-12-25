@@ -1,5 +1,7 @@
 'use client';
 
+import { useSurfaceTouch } from './useSurfaceTouch';
+import { requestId } from '@/lib/request-id';
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
 
 import Link from 'next/link';
@@ -139,7 +141,23 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   const [view, setView] = useState(initialView);
   const [viewReady, setViewReady] = useState(false);
   const { zoom } = view;
+  const touch = useSurfaceTouch(({ from, to, scale }) => {
+    setView(current => {
+      const next = clampZoom(current.zoom * scale);
+      const ratio = next / current.zoom;
+      return { zoom: next, x: to.x - (from.x - current.x) * ratio, y: to.y - (from.y - current.y) * ratio };
+    });
+  }, '.web-canvas-node, .web-canvas-edge-hit, button, a, input, textarea');
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  function zoomAroundCenter(target: number) {
+    const next = clampZoom(target);
+    const x = viewportSize.width / 2, y = viewportSize.height / 2;
+    setView(current => ({
+      zoom: next,
+      x: x - (x - current.x) * next / current.zoom,
+      y: y - (y - current.y) * next / current.zoom,
+    }));
+  }
   const [locatedId, setLocatedId] = useState<string | null>(null);
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -426,7 +444,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       const type = asset.mime_type.startsWith('image/') ? 'image' : 'file';
       const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/nodes`, {
         method: 'POST', body: { title: asset.file_name.slice(0, 120), type, asset_id: asset.id, x: target.x, y: target.y },
-        csrfToken: csrf, ifMatch: etag(canvas.revision), idempotencyKey: crypto.randomUUID(),
+        csrfToken: csrf, ifMatch: etag(canvas.revision), idempotencyKey: requestId(),
       });
       let next = data;
       const created = data.nodes.at(-1);
@@ -455,7 +473,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         : { title: `${selected.title} 引用`, content_id: selected.content_id, x: clampPosition(selected.x + 32), y: clampPosition(selected.y + 32) };
       const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/nodes`, {
         method: 'POST', body, csrfToken: csrf,
-        ifMatch: etag(canvas.revision), idempotencyKey: crypto.randomUUID(),
+        ifMatch: etag(canvas.revision), idempotencyKey: requestId(),
       });
       setCanvas(data);
       setSelected(null);
@@ -816,7 +834,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       : String(form?.get('title') ?? '').trim();
     if (!title) return;
     void write(async (csrf) => {
-      key.current ??= crypto.randomUUID();
+      key.current ??= requestId();
       const body: Record<string, unknown> = {
         title, type: draft.type, x: draft.boardX, y: draft.boardY,
       };
@@ -1022,7 +1040,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     const title = markdown.trim().split(/\r?\n/, 1)[0].replace(/^#+\s+/, '').slice(0, 120);
     void write(async (csrf) => {
       const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/nodes`, {
-        method: 'POST', csrfToken: csrf, ifMatch: etag(canvas.revision), idempotencyKey: crypto.randomUUID(),
+        method: 'POST', csrfToken: csrf, ifMatch: etag(canvas.revision), idempotencyKey: requestId(),
         body: { type: 'text', title: title || '粘贴的文本', markdown, ...point },
       });
       setCanvas(data);
@@ -1059,7 +1077,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       const pasted = new Set<string>();
       for (const node of sources) {
         const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/nodes`, {
-          method: 'POST', csrfToken: csrf, ifMatch: etag(revision), idempotencyKey: crypto.randomUUID(),
+          method: 'POST', csrfToken: csrf, ifMatch: etag(revision), idempotencyKey: requestId(),
           body: {
             title: `${node.title.slice(0, 115)} 副本`, type: node.node_type, asset_id: node.asset_id,
             markdown: node.markdown, x: clampPosition(point.x + node.x - minX),
@@ -1220,7 +1238,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     setMoreOpen(false);
     setEdgeEditor(null);
     void write(async (csrf) => {
-      key.current ??= crypto.randomUUID();
+      key.current ??= requestId();
       const { data } = await v1Fetch<CanvasEntry>(`${canvasPath}/nodes`, {
         method: 'POST',
         body: { title: '', type: 'text', x: boardX, y: boardY },
@@ -1621,7 +1639,9 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
           data-compact={zoom < .55}
           data-overview={zoom < .32}
           style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${Math.max(15, 24 * zoom)}px ${Math.max(15, 24 * zoom)}px` }}
+          {...touch}
           onPointerDownCapture={(event) => {
+            touch.onPointerDownCapture(event);
             if (event.button !== 2) return;
             const target = event.target as Element;
             if (target.closest('a,button,input,textarea,select,summary,[contenteditable=true]')) return;
@@ -1648,6 +1668,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
             }
           }}
           onPointerDown={(event) => {
+            if (event.pointerType === "touch") return;
             if (event.button === 1) beginPan(event);
             else if (event.button === 0) beginBand(event);
           }}
@@ -1858,7 +1879,8 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         </div>
 
         {canvas.nodes.length === 0 && <p className="web-canvas-empty-hint">
-          双指滑动或中键平移，捏合或 Ctrl + 滚轮缩放，长按右键删除节点或解散子空间。
+          <span className="desktop-hint">双指滑动或中键平移，捏合或 Ctrl + 滚轮缩放，长按右键删除节点或解散子空间。</span>
+          <span className="phone-hint">轻点空白处新建 · 单指平移 · 双指缩放</span>
         </p>}
 
         {selectedForGroup.size > 1 && <div className="web-canvas-selection-bar" role="group" aria-label="选中节点操作">
@@ -1879,7 +1901,13 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
           accept={imageAccept} onChange={addAssetNode}/>
         <input ref={nodeFileInput} type="file" hidden aria-label="上传节点文件"
           accept={`${imageAccept},${fileAccept}`} onChange={addAssetNode}/>
-        <output className="web-canvas-scale" aria-label="当前缩放">{Math.round(zoom * 100)}%</output>
+        <div className="canvas-zoom" role="group" aria-label="画布缩放">
+          <button aria-label="缩小画布" disabled={zoom <= .15} onClick={() => zoomAroundCenter(zoom / 1.25)}>−</button>
+          <button aria-label="恢复原始比例" title="恢复 100%" onClick={() => zoomAroundCenter(1)}>
+            <output className="web-canvas-scale" aria-label="当前缩放">{Math.round(zoom * 100)}%</output>
+          </button>
+          <button aria-label="放大画布" disabled={zoom >= 3} onClick={() => zoomAroundCenter(zoom * 1.25)}>＋</button>
+        </div>
 
         {canvas.nodes.length > 0 && <svg className="web-canvas-minimap" role="img" aria-label="画布小地图"
           viewBox={`${mapLeft} ${mapTop} ${mapWidth} ${mapHeight}`} onClick={(event) => {

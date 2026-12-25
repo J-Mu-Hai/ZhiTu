@@ -14,6 +14,10 @@ test('the canvas owns the viewport and panels do not move it', async ({ page }, 
   await page.getByLabel('空间名称').fill('布局空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
   await createTextNode(page, '布局节点');
+  await page.getByRole('button', { name: '放大画布' }).click();
+  await expect(page.getByLabel('当前缩放')).toHaveText('125%');
+  await page.getByRole('button', { name: '恢复原始比例' }).click();
+  await expect(page.getByLabel('当前缩放')).toHaveText('100%');
 
   for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
     await page.setViewportSize(size);

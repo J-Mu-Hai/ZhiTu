@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="200" viewBox="0 0 1000 200">
+  <defs>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#f6efe0"/><stop offset="1" stop-color="#acc7bd"/>
+    </linearGradient>
+    <linearGradient id="mist">
+      <stop stop-color="#f6f4e9"/><stop offset=".24" stop-color="#f6f4e9" stop-opacity=".96"/>
+      <stop offset=".7" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="grain"><feTurbulence baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#water)" d="M0 0H1000V200H0z"/>
+  <circle cx="731" cy="66" r="30" fill="#e48a5e"/>
+  <path fill="#adc3b8" d="M250 142Q404 65 452 92T566 86L622 58Q647 42 675 72L725 96L822 52L847 63L923 10L1000 32V144Z"/>
+  <path fill="#789e94" d="M373 126Q464 109 536 64Q553 55 582 73T669 114L720 133H373ZM712 131L779 105Q835 68 869 79L933 45L1000 24V134Z"/>
+  <path fill="#517e75" d="M1000 53Q951 62 919 86T842 108L752 144H1000ZM246 168L424 91Q462 76 514 115L630 151Z"/>
+  <path stroke="#fff" stroke-opacity=".65" d="M612 141h112m-161 19h200m-86 15h44m-16-21h92m-85-5h41m-84 40h121"/>
+  <path fill="#26574f" d="M1000 90Q955 110 914 118T840 157L785 173L925 166L835 200H1000ZM211 200V91Q346 90 409 139T614 200Z"/>
+  <path stroke="#405e57" stroke-width="1.7" fill="none" d="M568 36q9 0 13 6q5-9 15-10m10-10q5 0 9 4q3-6 10-6m-76 29q5 0 8 3q4-4 8-5"/>
+  <path fill="url(#mist)" d="M0 0H1000V200H0z"/>
+  <path filter="url(#grain)" opacity=".13" d="M0 0H1000V200H0z"/>
+</svg>

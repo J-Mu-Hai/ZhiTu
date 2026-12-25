@@ -416,6 +416,34 @@ td:first-child { min-width: 100px; }
 <h3>ZT-042　右键长按后划动失效</h3>
 <ul><li>状态：REVIEW。依赖 ZT-041。长按后移动进入切割，提前出现的菜单事件不触发连线，松手判定操作。</li></ul>
 </article>
+<article id="ZT-043" class="record">
+<h3>ZT-043　工作台视觉细化</h3>
+<ul><li>状态：REVIEW。依赖 ZT-042。统一侧栏、首页操作和时间线层次，增强画布选中反馈，保持原有缩放与鼠标手势。</li></ul>
+</article>
+<article id="ZT-044" class="record">
+<h3>ZT-044　首页与工作空间体验改版</h3>
+<ul><li>状态：REVIEW。依赖 ZT-043。首页展示本期完成情况并可直接切换本周日期，时间线支持整屏翻页，画布支持居中缩放和恢复比例，日记编辑区与工具栏分层。390px 首页无横向溢出。</li></ul>
+</article>
+<article id="ZT-045" class="record">
+<h3>ZT-045　移除首页山景横幅</h3>
+<ul><li>状态：REVIEW。依赖 ZT-044。按负责人反馈撤下首页顶部山景和进度，保留七日切换，检查日期栏位置。</li></ul>
+</article>
+<article id="ZT-046" class="record">
+<h3>ZT-046　知途手机网页版</h3>
+<ul><li>状态：REVIEW。依赖 ZT-045。共用 Web 路由和业务组件。窄屏底部导航、独立目录抽屉、任务与节点底部编辑、日记编辑、时间线及画布触控。验收包含切换五个入口、创建计划和节点、保存日记、双指缩放、桌面操作回归。手机预览仅使用独立测试数据。</li></ul>
+</article>
+<article id="ZT-047" class="record">
+<h3>ZT-047　Android 联网应用与双端维护</h3>
+<ul><li>状态：REVIEW。依赖 ZT-046。独立签名 APK 从 Android 桌面入口启动，加载同一服务器的工作台和会话接口。包含图标、系统返回、文件选择和离线重试。双端维护规则见 AGENTS.md 与 ADR-019。</li></ul>
+</article>
+<article id="ZT-048" class="record">
+<h3>ZT-048　Android 调试版连接电脑原服务</h3>
+<ul><li>状态：REVIEW。依赖 ZT-047。通过已配对 ADB 的设备内部套接字接入原工作台，保留独立网页预览库。验证原服务会话请求，账号登录与数据核对由负责人验收。</li></ul>
+</article>
+<article id="ZT-049" class="record">
+<h3>ZT-049　手机竖向曲线与日记首页</h3>
+<ul><li>状态：REVIEW。依赖 ZT-048。手机沿用时间线曲线和标记，两侧文字正向显示，支持上下平移、捏合缩放和点开记录。桌面横向不变。手机日记直接展示列表，可新建、打开及返回。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -520,6 +548,14 @@ td:first-child { min-width: 100px; }
 <article id="ADR-018" class="record">
 <h3>ADR-018 初始时间线与记录历时</h3>
 <ul><li>2026-12-14 负责人确认横向自由曲线、日周月范围、按记录起点到完成计时、初始线专属日记。更新此前年度和待安排入口约定。先沿用 plans，创建时间为记录起点，日历范围不代表占用。旧年度默认页映射每月，待安排映射时间线，保留旧数据。独立集合与执行历史仍待后续，暂不接入 AI。</li></ul>
+</article>
+<article id="ADR-019" class="record">
+<h3>ADR-019 Android 共用服务器工作台</h3>
+<ul><li>2026-12-19 负责人确认采用联网混合应用，前后端集中部署，双端同步维护。延续 Web 会话与权限校验。Android 使用系统 WebView，独立包名和进程，复用 Next.js 页面及同源 API，Android 与浏览器各自登录。</li><li>服务器发布页面后，重新加载可获取更新。已打开页面不强制刷新，避免丢失编辑内容。原生功能与内置服务器地址变更需要新 APK。正式版使用 HTTPS。独立预览库不得接入个人数据。</li></ul>
+</article>
+<article id="ADR-020" class="record">
+<h3>ADR-020 手机时间线方向</h3>
+<ul><li>2026-12-19 负责人明确手机上保留连续弯曲的时间线，沿竖向延伸。桌面沿用 ADR-018 的横向曲线。沿用相同的记录和时间语义。</li></ul>
 </article>
 </section>
 <section id="log" class="document">
@@ -649,13 +685,28 @@ td:first-child { min-width: 100px; }
 <ul><li>时间线保留为演示。正式 WebCanvas 支持双轴像素滚动平移，Ctrl/⌘ 或常见整格滚轮缩放。右键原地按住 650ms 提示，松开复用原删除或解组，Esc 取消。浏览器无法直接识别输入设备，滚动步长为启发式判断。</li><li>沙箱浏览器启动失败，宿主默认 8100 冲突。改用隔离端口 18271/18272，运行 20261218-232811-7fffcd7，生产构建成功，web-canvas-mouse、move、resize 三项通过。平移使用合成 wheel，未实测物理触控板。</li></ul>
 <h2>2026-12-18 · ZT-042 右键手势修复</h2>
 <ul><li>原先长按后移动达到 8px 会取消。现在按下时由视口捕获指针，松开时区分连接、切割和删除，命中对象同步写入手势。保留编辑控件原有行为。</li><li>TypeScript 与生产构建通过。Edge 隔离验收 20261218-233619-7fffcd7，mouse、move、resize 三项全部通过，含提前派发 contextmenu 后长按拖动和删除。未验证用户实际浏览器扩展。</li></ul>
+<h2>2026-12-19 · ZT-043 工作台视觉细化</h2>
+<ul><li>基于 1b13cd1 调整侧栏、水墨插图底色、首页按钮、时间刻度与画布反馈。沿用主题变量。</li><li>隔离验收 20261219-172227-1b13cd1 生产构建成功，web-plan-timeline、web-canvas-layout、web-canvas-mouse 全部通过。已查看桌面空间时间线截图，未逐一目测移动端及所有主题。</li></ul>
+<h2>2026-12-19 · ZT-044 工作台交互与布局</h2>
+<ul><li>新增山景插图、计划进度和日期选择、空列表创建入口、时间线翻页、画布缩放按钮、日记纸面和窄屏导航。进度仅计算符合筛选的计划。</li><li>生产隔离验收 20261219-173624-1b13cd1 共 9 项通过，覆盖计划、时间线、画布、日记和导航。修正 SVG 固有尺寸并在截图时停用动画，20261219-173755-1b13cd1 首页及时间线复测 2 项通过。检查了桌面和 390px 首页截图，未在手机真机验收。</li></ul>
+<h2>2026-12-19 · ZT-045 首页简化</h2>
+<ul><li>删除首页山景与进度区及对应样式。隔离生产验收 20261219-174956-1b13cd1 的 web-plan-edit 通过，切换日期前后七日栏纵坐标一致，未检查用户设备逐帧抖动。</li></ul>
+<h2>2026-12-19 · ZT-046 手机网页版与局域网预览</h2>
+<ul><li>760px 以内切换移动布局，目录开关不写回桌面偏好。时间线及画布空白区域支持平移与双指缩放。HTTP 环境使用 getRandomValues 生成请求标识。</li><li>首轮发现日记按钮名称冲突、会话定位不正确及抽屉遮罩测试点被覆盖，已修正。20261219-193124-1b13cd1 生产隔离验收 8/8 通过，含 390×844 触屏与桌面回归。构建仍有 lint 警告。</li><li>自动审批拒绝经 LAN HTTP 暴露原体验库。改用 scripts/dev/mobile-preview.ps1 构建副本、独立空库与上传目录。局域网 5180，本机后端 8018，未改防火墙。360×800 Edge 模拟在局域网地址注册测试账号、创建并刷新读取成功。每次启动创建新预览库，避免录入敏感数据。未验证真机、无线客户端互访和 iOS 键盘。</li></ul>
+<h2>2026-12-19 · ZT-047 Android 应用</h2>
+<ul><li>新增 apps/android 原生 WebView 容器。预览包只对指定局域网地址放行明文，沿用 ZT-046 独立预览服务。正式版要求 HTTPS 地址，未配置生产环境和发布签名。</li><li>Gradle 9.1.0 assembleDebug 成功，apksigner 验证 v2 签名通过。首轮流式安装未返回，改为完整推送安装，ADB 返回 Success。桌面入口冷启动 Status ok、2126ms，确认应用位于前台，服务器收到未登录会话检查。未代用户登录。真机文件上传、离线重连、登录后跨端读写待验。共享前端沿用 ZT-046 的 8 项通过结果。</li></ul>
+<h2>2026-12-19 · ZT-048 调试版共用原账号服务</h2>
+<ul><li>普通 ADB TCP 映射显示通配监听，已撤掉。改用 localabstract:zhitu_workspace_5173，调试包只绑定手机回环地址，电脑继续仅本机监听。正式包保持 HTTPS 直连。</li><li>assembleDebug、ADB 覆盖安装和冷启动通过，手机 ss 显示回环监听，原后端收到会话检查。未代用户输入凭据，调试连接依赖 ADB。重连见 apps/android/README.md。</li></ul>
+<h2>2026-12-19 · ZT-049 手机竖向曲线与日记首页</h2>
+<ul><li>按负责人澄清撤销卡片方案。手机按容器高度映射时间，竖向曲线两侧显示记录，文字正向。日记首页复用已有列表、摘要和新建逻辑，编辑返回先保存，抽屉保留筛选功能。</li><li>20261219-202405-1b13cd1 隔离生产构建与 7 项用例通过，覆盖手机上下平移、捏合缩放、混合标记、日记新建与跳转，以及桌面时间线、计划和日记回归。检查了 390×844 截图。实际 5173 首页、日记均返回 200，ADB 映射在位，未直接操作用户真机界面。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>
 <h2>项目与资料</h2>
 <p>知途是个人成长工作台，支持记录、组织资料、制定和执行计划。当前处于新版 V0.1 第一次开发的准备与验收阶段。产品负责人确认产品与技术方案并最终验收，Codex 负责工程分析、实现、测试与修复。</p>
-<div class="table-scroll"><table><thead><tr><th>位置</th><th>职责</th></tr></thead><tbody><tr><td><code>apps/web/</code></td><td>Next.js App Router、React、TypeScript、React Flow 前端，Playwright 验收</td></tr><tr><td><code>backend/</code></td><td>FastAPI、Pydantic、异步 SQLAlchemy、Alembic，生产 PostgreSQL、本地默认 SQLite，pytest 后端测试</td></tr><tr><td><code>shared/</code>、<code>scripts/</code></td><td>共享 schema 与示例、开发与验收工具</td></tr><tr><td><a href="./">第一次开发指导/</a></td><td>本轮功能、数据、API 原始资料与可交互 HTML 参考</td></tr><tr><td><code>AGENTS.md</code></td><td>长期开发规则</td></tr><tr><td><a href="#tasks">tasks.md</a></td><td>任务、依赖、验收标准与进度</td></tr><tr><td><a href="#decisions">decisions.md</a></td><td>长期产品和技术决策及确认状态</td></tr><tr><td><a href="#log">development-log.md</a></td><td>按时间追加的实际开发与验证记录</td></tr></tbody></table></div>
+<div class="table-scroll"><table><thead><tr><th>位置</th><th>职责</th></tr></thead><tbody><tr><td><code>apps/web/</code></td><td>Next.js App Router、React、TypeScript、React Flow 前端，Playwright 验收</td></tr><tr><td><code>apps/android/</code></td><td>Android 应用容器、系统交互与 APK 构建，共用服务器上的 Web 工作台</td></tr><tr><td><code>backend/</code></td><td>FastAPI、Pydantic、异步 SQLAlchemy、Alembic，生产 PostgreSQL、本地默认 SQLite，pytest 后端测试</td></tr><tr><td><code>shared/</code>、<code>scripts/</code></td><td>共享 schema 与示例、开发与验收工具</td></tr><tr><td><a href="./">第一次开发指导/</a></td><td>本轮功能、数据、API 原始资料与可交互 HTML 参考</td></tr><tr><td><code>AGENTS.md</code></td><td>长期开发规则</td></tr><tr><td><a href="#tasks">tasks.md</a></td><td>任务、依赖、验收标准与进度</td></tr><tr><td><a href="#decisions">decisions.md</a></td><td>长期产品和技术决策及确认状态</td></tr><tr><td><a href="#log">development-log.md</a></td><td>按时间追加的实际开发与验证记录</td></tr></tbody></table></div>
 <h2>开发原则</h2>
+<ul><li>新功能默认兼顾桌面 Web 与 Android。业务逻辑、数据、权限和通用界面共用一份实现，触控布局由 Web 适配，系统返回、文件选择等原生交互在 Android 工程维护。</li><li>功能修改同时验证桌面与移动端。至少运行受影响的桌面用例与手机触控流程，涉及原生能力时构建 APK 并验证设备行为。记录未覆盖范围。后端接口变更兼顾已打开的旧版页面与现有应用。</li></ul>
 <ul><li>遵循已确认的范围、数据设计、API 和原型。资料有冲突或关键细节缺失时，记录影响、选项和待确认事项，等待负责人确认受影响的方案。调整原始资料须先获确认。</li><li>优先复用现有合理代码，控制改动范围，保持可读、模块化和可维护。默认按业务纵切交付持久化、接口、UI 和测试，公共基础可先行。</li><li>V0.1 由用户手动驱动，使用真实持久化数据。禁止接入模型、生成模拟 AI 回复或提前实现自动规划、自动记忆等后续功能。</li><li>第一次审查完整阅读全部资料。后续先读四个管理文件，长文优先读摘要、当前任务、关联 ADR 和近期日志，再按需读对应需求、实体、接口和原型。HTML 用于对照视觉与交互，可按页面阅读。</li></ul>
 <h2>每项任务的流程</h2>
 <ol><li>阅读管理文件和当前任务涉及的设计资料。</li><li>确认任务编号、目标、验收标准与授权。默认同一时间只推进一个主要任务。</li><li>检查现有代码、Git 状态、前置任务和待确认决策。</li><li>简述实现方案和预计修改范围，按确认后的方案实施。</li><li>编写并运行必要的测试，保留真实输出和未验证范围。</li><li>汇报交付、测试及人工验收路径。新增问题单独建任务并列清依赖。</li><li>更新任务状态并追加日志，重要决策更新 ADR。长期开发规则变化时再更新本文件。</li><li>测试达到该任务验收标准后进入 <code>REVIEW</code>，由负责人明确验收后转 <code>DONE</code>。负责人授权批量验收时，可在约定范围内继续推进下一任务。每项仍单独验证并保留未验收状态，在约定的业务闭环完成后统一提请验收。</li></ol>

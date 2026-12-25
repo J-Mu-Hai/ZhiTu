@@ -1,5 +1,6 @@
 'use client';
 
+import { requestId } from '@/lib/request-id';
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
 import { Archive, Plus, Sprout } from 'lucide-react';
 
@@ -52,7 +53,7 @@ export function WebSpaces() {
     const form = new FormData(event.currentTarget);
     const body = { name: String(form.get('name')), description: String(form.get('description')) || null };
     void run(async () => {
-      key.current ??= crypto.randomUUID();
+      key.current ??= requestId();
       const { data: { csrf_token } } = await webAuth.csrf();
       const { data } = await v1Fetch<SpaceEntry>('/workspaces', {
         method: 'POST', body, csrfToken: csrf_token, idempotencyKey: key.current,

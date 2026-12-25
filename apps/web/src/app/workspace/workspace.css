@@ -1147,3 +1147,46 @@
 .web-canvas-viewport[data-overview="true"] .web-canvas-node[data-node-type="text"] { background: #e7eee4; }
 .web-canvas-viewport[data-overview="true"] .web-canvas-node[data-node-type="file"] { background: #f2e8e4; }
 .web-canvas-viewport[data-overview="true"] .web-canvas-node[data-node-type="subspace"] { background: #dce8dd; }
+
+/* Field notebook */
+.web-workspace {
+  --workspace-accent: #23594f;
+  --workspace-nav: #eff2eb;
+  --workspace-tint: #e1eee8;
+  --canvas-ground: #f8f8f2;
+  --canvas-grid: #c3cec6;
+  --paper: #fdfcf7;
+  --book-ink: color-mix(in srgb, var(--workspace-accent) 75%, #102723);
+  --book-title: "Songti SC", "STZhongsong", "SimSun", serif;
+}
+.web-workspace .web-workspace-sidebar {
+  background-color: var(--workspace-nav);
+  background-blend-mode: multiply;
+  color: var(--book-ink);
+  border-color: var(--workspace-border);
+}
+.web-workspace-brand strong { font-family: var(--book-title); letter-spacing: .08em; }
+.web-workspace-brand a svg { color: var(--workspace-accent); }
+.web-workspace-sidebar :is(nav a, .web-workspace-settings) svg { color: inherit; stroke-width: 1.7; }
+.web-workspace .web-workspace-sidebar a:hover { background-color: #ffffffad; }
+.web-workspace[data-theme] .web-workspace-sidebar a[aria-current="page"],
+.web-workspace.is-home .web-plan-heading .web-workspace-views button[aria-pressed="true"],
+.web-workspace.is-home .web-plan-heading .web-plan-create {
+  background: var(--book-ink);
+  color: white;
+  box-shadow: 0 2px 5px #15372a1c;
+}
+.web-workspace.is-home { background: var(--paper); color: var(--book-ink); }
+.web-workspace.is-home .web-plan-heading { border-color: var(--workspace-border); padding-bottom: 12px; }
+.web-workspace.is-home .web-plan-heading h1 { font: bold 21px var(--book-title); }
+.web-workspace.is-home .web-plan-heading .web-workspace-views button:hover { background: var(--workspace-tint); color: var(--book-ink); }
+.web-workspace.is-home .web-plan-heading .web-plan-create:hover { background: var(--workspace-accent); }
+.web-canvas-page .web-canvas-node:hover { border-color: var(--workspace-accent); }
+.web-canvas-page .web-canvas-node:is([data-selected="true"], [data-connect-target="true"]) {
+  border-color: var(--workspace-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--workspace-accent) 22%, transparent), 0 8px 24px #142f2714;
+}
+.web-workspace :is(a,button):focus-visible { outline: 2px solid #bc653c; outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .web-workspace-sidebar a, .web-plan-heading button { transition: background-color .16s, color .16s; }
+}

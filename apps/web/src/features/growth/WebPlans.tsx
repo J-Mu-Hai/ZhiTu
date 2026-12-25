@@ -1,5 +1,6 @@
 'use client';
 
+import { requestId } from '@/lib/request-id';
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { v1Fetch, webAuth } from '@/lib/v1-api';
@@ -230,7 +231,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     event.preventDefault();
     const body = planBody(new FormData(event.currentTarget), !!editing);
     void run(async () => {
-      key.current ??= crypto.randomUUID();
+      key.current ??= requestId();
       const { data: { csrf_token } } = await webAuth.csrf();
       if (editing) {
         await v1Fetch<PlanEntry>(`/plans/${editing.id}`, {
@@ -457,6 +458,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
     range: rangeFor(period, today)!,
   }));
 
+  const monday = rangeFor('week', anchor)![0];
   return <section className="web-workspace-module web-journal">
     <div className="web-plan-heading">
       <h1>{homeViews ? '我的计划' : view === 'timeline' ? '时间线' : '计划'}</h1>
@@ -476,6 +478,15 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
           <button aria-label="回到今天" disabled={busy} onClick={() => setAnchor(todayIn(timezone))}>{homeViews ? '返回当前' : '回到今天'}</button>
         </div>}
     </>}
+    {homeViews && view === 'day' && <div className="plan-week" role="group" aria-label="本周日期">
+      {Array.from('一二三四五六日', (weekday,index) => {
+        const day = shiftDate(monday,index);
+        return <button key={day} aria-label={day} aria-current={day === today ? 'date' : undefined}
+          aria-pressed={day === anchor} disabled={busy} onClick={() => setAnchor(day)}>
+          <span>周{weekday}</span>{Number(day.slice(8))}
+        </button>;
+      })}
+    </div>}
     {!homeViews && createButton}
     {form}
     {homeViews && (creating || editing) && view !== 'list' &&
@@ -486,7 +497,9 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
           setNotice(message);
         }}/>}
     {homeViews && view !== 'timeline' && <h2 className="web-plan-section-title">{sectionTitle}</h2>}
-    {ready && view !== 'timeline' && !plans.length && <p>暂无计划</p>}
+    {ready && view !== 'timeline' && !plans.length && <p className="plan-empty">暂无计划
+      {homeViews && !creating && !editing && <button onClick={() => { setCreating(true); setNotice(''); }}>＋ 添加第一项计划</button>}
+    </p>}
     {!ready && !error && <p role="status">正在读取计划…</p>}
     {view === 'timeline'
       ? <LifeTimeline plans={plans} initial={isHome} timezone={timezone} busy={busy}

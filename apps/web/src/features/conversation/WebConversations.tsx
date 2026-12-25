@@ -1,6 +1,8 @@
 'use client';
 
-import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
+import { requestId } from '@/lib/request-id';
+import { useContext } from 'react';
+import { WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { v1Fetch, webAuth } from '@/lib/v1-api';
@@ -22,6 +24,7 @@ export function WebConversations({ focusConversationId, focusSequence }: {
   const [spaces, setSpaces] = useState<SpaceEntry[]>([]);
   const [scopeFilter, setScopeFilter] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
+  const sidebar = useContext(WorkspaceSidebarTarget);
   const [selected, setSelected] = useState<ConversationEntry | null>(null);
   const [messages, setMessages] = useState<MessageEntry[]>([]);
   const [messageCursor, setMessageCursor] = useState<string | null>(null);
@@ -128,7 +131,7 @@ export function WebConversations({ focusConversationId, focusSequence }: {
     const content = draft.trim();
     const clientId = pending.current?.content === content
       ? pending.current.id
-      : crypto.randomUUID();
+      : requestId();
     pending.current = { content, id: clientId };
     void run(async () => {
       const { data: { csrf_token } } = await webAuth.csrf();
@@ -207,7 +210,7 @@ export function WebConversations({ focusConversationId, focusSequence }: {
         <option value="global">全局会话</option>
         <option value="workspace">空间会话</option>
       </select></label>
-      <button disabled={busy} onClick={() => setCreating(!creating)}>
+      <button disabled={busy} onClick={() => { sidebar?.dismiss(); setCreating(!creating); }}>
         {creating ? '取消新建' : '新建会话'}
       </button>
     </div>
@@ -230,7 +233,7 @@ export function WebConversations({ focusConversationId, focusSequence }: {
     <ul aria-label="会话列表">
       {conversations.map((conversation) => <li key={conversation.id}>
         <button disabled={busy} aria-pressed={selected?.id === conversation.id}
-          onClick={() => void open(conversation)}>{conversation.title}</button>
+          onClick={() => { sidebar?.dismiss(); void open(conversation); }}>{conversation.title}</button>
         <small>{SCOPE_LABEL[conversation.scope]} · {conversation.status === 'archived' ? '已归档' : '进行中'}</small>
       </li>)}
     </ul>

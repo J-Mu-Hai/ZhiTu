@@ -1,6 +1,7 @@
 'use client';
 
-import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
+import { useContext } from 'react';
+import { WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -47,6 +48,7 @@ export function WebMemories() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [detail, setDetail] = useState<MemoryDetail | null>(null);
+  const sidebar = useContext(WorkspaceSidebarTarget);
   const [editing, setEditing] = useState<MemoryEntry | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -223,9 +225,9 @@ export function WebMemories() {
         onKeyDown={(event) => {
           if (event.key === 'Enter') { event.preventDefault(); setQuery(search.trim()); }
         }}/></label>
-      <button type="button" disabled={busy} onClick={() => setQuery(search.trim())}>搜索</button>
+      <button type="button" disabled={busy} onClick={() => { sidebar?.dismiss(); setQuery(search.trim()); }}>搜索</button>
       <button type="button" disabled={busy} onClick={() => {
-        setCreating(!creating); setEditing(null); setDetail(null); setConfirmDelete(false);
+        sidebar?.dismiss(); setCreating(!creating); setEditing(null); setDetail(null); setConfirmDelete(false);
       }}>{creating ? '取消新建' : '新建记忆'}</button>
     </div></WorkspaceSidebar>
     {ready && !memories.length && <p>暂无记忆</p>}

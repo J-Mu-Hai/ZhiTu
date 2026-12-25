@@ -1,0 +1,67 @@
+.web-workspace.is-home .web-workspace-main {
+  background: #fafaf6;
+}
+.is-home .web-workspace-main > .web-journal {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.web-workspace.is-home .web-plan-heading { gap: 16px; align-items: center; border: none; }
+.web-workspace.is-home .web-plan-heading .web-workspace-views,
+.web-workspace .web-canvas-views {
+  padding: 4px; background: var(--workspace-tint); border-radius: 18px;
+}
+.web-workspace.is-home .web-plan-heading .web-plan-create {
+  display: grid; place-items: center; border-radius: 50%; padding: 7px; align-self: center;
+}
+.web-workspace.is-home .web-plan-nav {
+  grid-template-columns: auto auto auto 1fr;
+  margin: 0 0 12px;
+}
+.web-workspace.is-home .web-plan-nav button { background: transparent; color: var(--book-ink); }
+.web-workspace.is-home .web-plan-nav button:last-child { justify-self: end; }
+.web-workspace.is-home .web-plan-nav button:hover { background: var(--workspace-tint); }
+.plan-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; }
+.web-workspace .plan-week button {
+  display: grid; gap: 5px; justify-items: center; border: 0; padding: 10px 0;
+  border-radius: 12px; font: 600 19px system-ui; color: var(--book-ink);
+}
+.plan-week span { font: 12px system-ui; }
+.plan-week button[aria-current] span::after { content: ''; display: inline-block; margin-left: 3px; width: 5px; height: 5px; border-radius: 50%; background: #ed925b; vertical-align: middle; }
+.web-workspace .plan-week button:hover { background: var(--workspace-tint); }
+.web-workspace.is-home .plan-week button[aria-pressed=true] { background: var(--book-ink); color: white; }
+.is-home .web-plan-section-title { font: bold 18px var(--book-title); margin: 26px 0 12px; }
+.web-workspace.is-home .web-plan-list:not(:empty), .is-home .plan-empty {
+  background: white; border: 1px solid var(--workspace-border); border-radius: 16px; padding: 6px 18px;
+}
+.web-workspace.is-home .web-plan-list li:last-child { border: none; }
+.web-workspace.is-home .web-plan-completion { border-radius: 50%; border-color: var(--workspace-accent); }
+.is-home .plan-empty { display: grid; justify-items: center; padding: 32px; gap: 12px; color: #63756e; }
+.is-home .plan-empty button { background: var(--workspace-tint); border: none; color: var(--book-ink); padding: 9px 16px; }
+
+.web-workspace .web-canvas-views button { border-radius: 16px; background: transparent; color: var(--book-ink); }
+.web-workspace .web-canvas-views button[aria-pressed=true] { background: var(--book-ink); color: white; }
+.canvas-zoom {
+  position: absolute; bottom: 12px; right: 16px; display: flex; align-items: center;
+  background: white; padding: 3px; border: 1px solid var(--workspace-border);
+  border-radius: 14px; box-shadow: 0 4px 12px #244b4014; z-index: 6;
+}
+.web-workspace .canvas-zoom button { border: none; color: var(--book-ink); min-width: 36px; height: 32px; font-size: 17px; }
+.web-workspace .canvas-zoom button:hover { background: var(--workspace-tint); }
+.canvas-zoom .web-canvas-scale { position: static; color: inherit; font: 600 13px system-ui; display: block; min-width: 46px; }
+.web-canvas-stage .web-canvas-minimap { bottom: 62px; }
+.web-canvas-page .web-canvas-empty-hint { color: var(--book-ink); bottom: 24%; }
+.web-canvas-node .web-canvas-node-head { background: linear-gradient(100deg,var(--workspace-tint),transparent); }
+
+.web-workspace.is-journal .web-workspace-main { background: #f3f4ef; }
+.is-journal .web-diary-editor {
+  padding-inline: clamp(12px,4vw,56px); background: white; border-radius: 16px;
+  box-shadow: 0 4px 28px #263f3510; border-top: 4px solid var(--workspace-accent);
+}
+.is-journal .web-diary-document-date { color: var(--workspace-accent); font-weight: 600; }
+.is-journal .web-diary-editor :is(.web-diary-edit-title,.web-diary-document-title) { font-family: var(--book-title); color: var(--book-ink); }
+.is-journal .web-diary-editor .web-diary-body-editor {
+  font-size: 17px; line-height: 2; color: #263c36;
+  background: repeating-linear-gradient(transparent 0 33px,#71897c18 33px 34px) local;
+  background-position: 0 15px;
+}
+.is-journal .web-diary-edit-dock { border-top: 1px solid var(--workspace-border); padding-bottom: 8px; }

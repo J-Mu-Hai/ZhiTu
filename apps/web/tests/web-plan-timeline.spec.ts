@@ -17,6 +17,10 @@ test('timeline uses recorded instants, keeps scope and supports zoom', async ({ 
   await expect(page.getByRole('button',{name:'年度',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'时间线',exact:true}).click();
   await expect(page.getByRole('link',{name:'仅在初始线'})).toBeVisible();
+  await page.getByRole('button', { name: '向前翻一屏' }).click();
+  await expect(page.getByRole('link',{name:'仅在初始线'})).toHaveCount(0);
+  await page.getByRole('button', { name: '向后翻一屏' }).click();
+  await expect(page.getByRole('link',{name:'仅在初始线'})).toBeVisible();
   await page.getByRole('link', { name: '成长空间', exact: true }).click();
   await page.getByRole('button', { name: '新建空间' }).click();
   await page.getByLabel('空间名称').fill('季度研究');

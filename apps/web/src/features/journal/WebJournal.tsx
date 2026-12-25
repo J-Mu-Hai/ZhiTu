@@ -1,7 +1,8 @@
 'use client';
 
-import { WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
-import { ArrowUp, CalendarDays, Check, ChevronDown, Ellipsis, Filter, ListTree, Plus, Tag, X } from 'lucide-react';
+import { requestId } from '@/lib/request-id';
+import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
+import { ArrowUp, CalendarDays, Check, ChevronDown, ChevronLeft, Ellipsis, Filter, ListTree, Plus, Tag, X } from 'lucide-react';
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { ApiError } from '@/lib/api';
@@ -60,6 +61,7 @@ function diaryPath(date: string, cursor?: string, tagId?: string, search?: strin
 }
 
 export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
+  const mobile = useContext(MobileWorkspace);
   const sidebar = useContext(WorkspaceSidebarTarget);
   const [diaries, setDiaries] = useState<DiaryListItem[]>([]);
   const [tags, setTags] = useState<TagListItem[]>([]);
@@ -290,6 +292,7 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
    * 只标记正在打开的那一行，读回来之前界面保持原样。
    */
   async function openEntry(entry: DiaryListItem) {
+    sidebar?.dismiss();
     if (draftRef.current?.id === entry.id) return;
     if (openingRef.current || !await flushDraft()) return;
     openingRef.current = true;
@@ -474,6 +477,19 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
     });
   }
 
+  const newDiary = async () => {
+      if (!await flushDraft()) return;
+      setNotice(''); setConfirmDelete(false); setPreview(false); setActiveHeading(''); setPendingHeading(null);
+      setClosedHeadings(new Set());
+      dirtyRef.current = false; setAutoState('idle');
+      setTagPickerOpen(false); setMenuOpen(false);
+      sidebar?.dismiss();
+      replaceDraft({ key: requestId(), values: {
+        title: '', diary_date: localDate(timezone), content: '',
+        tag_ids: sidebarView === 'tags' && tagExpanded && filterTag ? [filterTag] : [],
+      } });
+    };
+
   const diaryResults = <>
     {loading && <p role="status" className="web-diary-loading-note">正在读取日记…</p>}
     {!loading && error && <button disabled={busy} onClick={() => {
@@ -504,17 +520,8 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
   return <section className="web-workspace-module web-journal" data-diary-mode={draft && !preview ? 'editing' : undefined}>
     <WorkspaceSidebar>
     <div className="web-diary-sidebar" data-view={sidebarView}>
-    <button className="web-diary-add web-diary-add-entry" aria-label="新建日记" disabled={busy} onClick={async () => {
-      if (!await flushDraft()) return;
-      setNotice(''); setConfirmDelete(false); setPreview(false); setActiveHeading(''); setPendingHeading(null);
-      setClosedHeadings(new Set());
-      dirtyRef.current = false; setAutoState('idle');
-      setTagPickerOpen(false); setMenuOpen(false);
-      replaceDraft({ key: crypto.randomUUID(), values: {
-        title: '', diary_date: localDate(timezone), content: '',
-        tag_ids: sidebarView === 'tags' && tagExpanded && filterTag ? [filterTag] : [],
-      } });
-    }}><Plus size={16}/> 新建</button>
+    <button className="web-diary-add web-diary-add-entry" aria-label="新建日记" disabled={busy || !!openingId}
+      onClick={newDiary}><Plus size={16}/> 新建</button>
     <div className="web-diary-views" role="group" aria-label="日记侧栏视图">
       {([['date', '日期', CalendarDays], ['tags', '标签', Tag], ['outline', '目录', ListTree]] as const).map(([value, label, Icon]) =>
         <button key={value} type="button" aria-pressed={sidebarView === value}
@@ -608,11 +615,27 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
     </div>}
-    {!draft && <p>从侧栏选择一篇日记，或新建日记。</p>}
+    {!draft && (mobile ? <section className="phone-diaries" aria-label="我的日记">
+      <header>
+        <h1>我的日记</h1>
+        <button aria-label="新建日记" disabled={busy || loading || !!openingId} onClick={newDiary}><Plus size={18}/>写日记</button>
+      </header>
+      {(filterDate || filterTag || filterQuery) && <button onClick={() => applyFilter(() => {
+        setFilterDate(''); setFilterTag(''); setFilterQuery(''); setSearchText(''); setTagExpanded(false);
+      })}>清除筛选</button>}
+      {diaryResults}
+    </section> : <p><button onClick={() => sidebar?.reveal()}>打开日记目录</button></p>)}
     {draft && <div className="web-diary-editor" id="diary-document-top">
       <header className="web-diary-document-bar" onKeyDown={(event) => {
         if (event.key === 'Escape') { setMenuOpen(false); setConfirmDelete(false); }
       }}>
+        {mobile && <button aria-label="返回日记列表" disabled={busy || !!openingId} onClick={async () => {
+          if (!await flushDraft()) return;
+          dirtyRef.current = false;
+          setMenuOpen(false); setTagPickerOpen(false); setNotice('');
+          replaceDraft(null);
+          if (focusDiaryId) window.history.replaceState(null, '', '/workspace/journal');
+        }}><ChevronLeft size={22}/></button>}
         <div className="web-diary-document-date">
           <CalendarDays size={18} aria-hidden="true"/>
           {preview ? <time dateTime={draft.values.diary_date}>{draft.values.diary_date.replaceAll('-', '/')}</time>

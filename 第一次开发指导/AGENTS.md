@@ -7,6 +7,7 @@
 | 位置 | 职责 |
 | --- | --- |
 | `apps/web/` | Next.js App Router、React、TypeScript、React Flow 前端，Playwright 验收 |
+| `apps/android/` | Android 应用容器、系统交互与 APK 构建，共用服务器上的 Web 工作台 |
 | `backend/` | FastAPI、Pydantic、异步 SQLAlchemy、Alembic，生产 PostgreSQL、本地默认 SQLite，pytest 后端测试 |
 | `shared/`、`scripts/` | 共享 schema 与示例、开发与验收工具 |
 | [第一次开发指导/](./) | 本轮功能、数据、API 原始资料与可交互 HTML 参考 |
@@ -16,6 +17,9 @@
 | [development-log.md](development-log.md) | 按时间追加的实际开发与验证记录 |
 
 ## 开发原则
+
+- 新功能默认兼顾桌面 Web 与 Android。业务逻辑、数据、权限和通用界面共用一份实现，触控布局由 Web 适配，系统返回、文件选择等原生交互在 Android 工程维护。
+- 功能修改同时验证桌面与移动端。至少运行受影响的桌面用例与手机触控流程，涉及原生能力时构建 APK 并验证设备行为。记录未覆盖范围。后端接口变更兼顾已打开的旧版页面与现有应用。
 
 - 遵循已确认的范围、数据设计、API 和原型。资料有冲突或关键细节缺失时，记录影响、选项和待确认事项，等待负责人确认受影响的方案。调整原始资料须先获确认。
 - 优先复用现有合理代码，控制改动范围，保持可读、模块化和可维护。默认按业务纵切交付持久化、接口、UI 和测试，公共基础可先行。

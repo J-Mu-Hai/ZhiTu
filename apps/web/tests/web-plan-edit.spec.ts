@@ -32,6 +32,19 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await expect(dayList.getByText('今日计划')).toBeVisible();
   await expect(page.getByRole('heading', { name: '我的计划' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('home-desktop.png'), fullPage: true });
+  const week = page.getByRole('group', { name: '本周日期' });
+  const weekTop = (await week.boundingBox())!.y;
+  await expect(page.locator('.plan-landscape')).toHaveCount(0);
+  await expect(week.getByRole('button')).toHaveCount(7);
+  await week.getByRole('button', { pressed: false }).first().click();
+  await expect(dayList.getByText('今日计划')).toHaveCount(0);
+  expect((await week.boundingBox())!.y).toBe(weekTop);
+  await week.getByRole('button', { name: today }).click();
+  await expect(dayList.getByText('今日计划')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: testInfo.outputPath('home-phone.png'), fullPage: true, animations: 'disabled' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1440, height: 960 });
 
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   await page.getByRole('button', { name: '新建任务' }).click();
@@ -49,7 +62,7 @@ test('home defaults, cross-period rescheduling and task deletion', async ({ page
   await page.reload();
   await page.getByRole('button',{name:'时间线',exact:true}).click();
   await expect(history.getByRole('listitem').filter({hasText:'未排期计划'})).toHaveAttribute('title', /完成历时/);
-  await page.screenshot({path:testInfo.outputPath('home-timeline.png')});
+  await page.screenshot({path:testInfo.outputPath('home-timeline.png'), animations: 'disabled'});
 
   await page.getByRole('button', { name: '每日', exact: true }).click();
   await page.getByRole('button', { name: '今日计划' }).click();
