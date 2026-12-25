@@ -1,0 +1,131 @@
+/* Keep the notebook palette tied to the user's theme. */
+.web-workspace {
+  --fine-line: color-mix(in srgb, var(--book-ink) 12%, white);
+  --wash: color-mix(in srgb, var(--workspace-nav) 55%, white);
+  --lift: 0 1px 3px #20362f0a, 0 5px 20px #20362f06;
+}
+@media (min-width: 761px) {
+  .web-workspace .web-workspace-sidebar {
+    background-color: var(--wash);
+    border-color: var(--fine-line);
+    gap: 16px;
+  }
+  .web-workspace-brand { padding-bottom: 12px; border-bottom: 1px solid var(--fine-line); }
+  .web-workspace-sidebar nav { gap: 5px; }
+  .web-workspace-sidebar :is(nav a, .web-workspace-settings) {
+    color: #46524e;
+    font-size: 14px;
+    min-height: 38px;
+    gap: 12px;
+    border-radius: 7px;
+    background-color: transparent;
+  }
+  .web-workspace[data-theme] .web-workspace-sidebar a[aria-current="page"] {
+    background: color-mix(in srgb, var(--workspace-accent) 11%, white);
+    box-shadow: inset 3px 0 var(--workspace-accent);
+    color: var(--book-ink);
+    font-weight: 600;
+  }
+  .web-workspace .web-workspace-header { background: white; font-size: 14px; }
+  .web-workspace .web-workspace-header button {
+    color: #596860;
+    background: transparent;
+    font-size: 13px;
+    border-color: transparent;
+  }
+  .web-workspace .web-workspace-header button:hover { background: var(--wash); }
+  .web-workspace.is-home .web-workspace-main { background: white; }
+  .web-workspace.is-home .web-plan-heading {
+    border-bottom: 1px solid var(--fine-line);
+    margin-bottom: 18px;
+    padding-bottom: 18px;
+  }
+  .web-workspace.is-home .web-plan-heading h1 { font-size: 25px; letter-spacing: .04em; }
+  .web-workspace.is-home .web-plan-heading .web-workspace-views,
+  .web-workspace .web-canvas-views { background: var(--wash); border-radius: 9px; padding: 3px; }
+  .web-workspace.is-home .web-plan-heading .web-workspace-views button,
+  .web-workspace .web-canvas-views button { border-radius: 7px; font-size: 14px; }
+  .web-workspace.is-home .web-plan-heading .web-workspace-views button[aria-pressed=true],
+  .web-workspace .web-canvas-views button[aria-pressed=true] {
+    background: white;
+    color: var(--book-ink);
+    box-shadow: 0 1px 4px #243f3424;
+    font-weight: 600;
+  }
+  .web-workspace.is-home .web-plan-nav button { font-size: 13px; }
+  .web-workspace.is-home .web-plan-nav button:last-child { border-color: var(--fine-line); }
+  .is-home .plan-week {
+    border: 1px solid var(--fine-line);
+    border-radius: 14px;
+    padding: 5px;
+    box-shadow: var(--lift);
+  }
+  .web-workspace .plan-week button { border-radius: 10px; gap: 7px; font-size: 22px; }
+  .is-home .web-plan-section-title { margin-block: 34px 16px; }
+  .web-workspace.is-home .plan-empty {
+    justify-items: start;
+    align-content: center;
+    padding-left: 5%;
+    min-height: clamp(165px, 16vw, 224px);
+    background: #f6f4e9 url('/workspace-art/ridges.svg') right center / cover;
+    color: var(--book-ink);
+    border: none;
+    font: 600 21px var(--book-title);
+    gap: 18px;
+  }
+  .is-home .plan-empty button { background: var(--book-ink); color: white; font: 14px system-ui; }
+  .is-home .plan-empty button:hover { background: var(--workspace-accent); }
+
+  .web-workspace.is-journal .web-workspace-main { background: var(--wash); }
+  .web-workspace.is-journal .web-workspace-panel { background: white; border-color: var(--fine-line); }
+  .web-workspace.is-journal .web-workspace-panel-header h2 { color: var(--book-ink); font: bold 21px var(--book-title); }
+  .web-workspace.is-journal .web-diary-views button { font-size: 14px; padding: 8px; }
+  .web-workspace.is-journal .web-diary-views button[aria-pressed=true] {
+    color: var(--book-ink); background: var(--wash); border-color: var(--workspace-accent);
+  }
+  .is-journal .web-diary-editor { border: 1px solid var(--fine-line); border-radius: 10px; box-shadow: var(--lift); }
+  .diary-start {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    min-height: 83dvh;
+    gap: 10px;
+  }
+  .diary-start::before { content: ''; width: 176px; height: 110px; background: url('/workspace-art/open-journal.svg') center / contain no-repeat; }
+  .diary-start h1 { color: var(--book-ink); font: 600 23px var(--book-title); }
+  .diary-start button { background: transparent; color: #526961; border: none; font-size: 13px; }
+  .web-workspace.is-journal .web-diary-add-entry, .diary-start button:first-of-type {
+    background: var(--book-ink); color: white; border: none; border-radius: 7px;
+  }
+  .diary-start button:first-of-type { display: flex; align-items: center; gap: 8px; padding: 10px 20px; font-size: 15px; }
+  .diary-start button:hover { text-decoration: underline; }
+
+  .is-canvas .web-canvas-topbar { border-color: var(--fine-line); padding-inline: 16px; }
+  .is-canvas .web-canvas-heading { color: var(--book-ink); font-family: var(--book-title); }
+  .is-canvas .web-canvas-views { padding: 2px; margin-left: 24px; }
+  .is-canvas .web-canvas-views button { padding: 3px 14px; font-size: 13px; }
+  .is-canvas .web-canvas-viewport {
+    --canvas-ground: var(--wash);
+    --canvas-grid: color-mix(in srgb, var(--workspace-accent) 22%, white);
+  }
+  .is-canvas .web-canvas-page .web-canvas-empty-hint {
+    bottom: 50%;
+    transform: translateY(50%);
+    color: #566d65;
+    line-height: 1.8;
+  }
+  .desktop-hint strong { display: block; font: 600 20px var(--book-title); color: var(--book-ink); margin-bottom: 10px; }
+  .desktop-hint::before {
+    content: '';
+    display: block;
+    margin: 0 auto 20px;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--workspace-accent);
+    border-radius: 10px;
+    background: linear-gradient(var(--book-ink) 0 0) center / 14px 1px no-repeat,
+      linear-gradient(var(--book-ink) 0 0) center / 1px 14px no-repeat, white;
+    box-shadow: var(--lift);
+  }
+  .web-canvas-stage .canvas-zoom { border-color: var(--fine-line); border-radius: 10px; box-shadow: var(--lift); }
+}

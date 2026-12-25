@@ -2,7 +2,7 @@
 
 import { requestId } from '@/lib/request-id';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
-import { ArrowUp, CalendarDays, Check, ChevronDown, ChevronLeft, Ellipsis, Filter, ListTree, Plus, Tag, X } from 'lucide-react';
+import { ArrowUp, CalendarDays, Check, ChevronDown, ChevronLeft, Ellipsis, Filter, ListTree, PenLine, Plus, Tag, X } from 'lucide-react';
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { ApiError } from '@/lib/api';
@@ -624,7 +624,11 @@ export function WebJournal({ focusDiaryId }: { focusDiaryId?: string }) {
         setFilterDate(''); setFilterTag(''); setFilterQuery(''); setSearchText(''); setTagExpanded(false);
       })}>清除筛选</button>}
       {diaryResults}
-    </section> : <p><button onClick={() => sidebar?.reveal()}>打开日记目录</button></p>)}
+    </section> : <div className="diary-start">
+      <h1>今天，想记下什么？</h1>
+      <button disabled={busy || loading || !!openingId} onClick={newDiary}><PenLine size={16}/>写日记</button>
+      <button onClick={() => sidebar?.reveal()}>打开日记目录</button>
+    </div>)}
     {draft && <div className="web-diary-editor" id="diary-document-top">
       <header className="web-diary-document-bar" onKeyDown={(event) => {
         if (event.key === 'Escape') { setMenuOpen(false); setConfirmDelete(false); }

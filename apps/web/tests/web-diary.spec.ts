@@ -8,7 +8,7 @@ test('a diary uses live heading shortcuts and can be restored, edited and delete
   await page.getByLabel('密码', { exact: true }).fill('DiaryTest88!');
   await page.getByRole('button', { name: '创建账户' }).click();
   await page.getByRole('link', { name: '日记', exact: true }).click();
-  await page.getByRole('button', { name: '新建日记' }).click();
+  await page.getByRole('button', { name: '写日记', exact: true }).click();
   await expect(page.getByPlaceholder('输入标题（可选）')).toBeVisible();
   await expect(page.getByText('新日记', { exact: true })).toBeVisible();
   await page.getByLabel('日期', { exact: true }).fill('2026-12-03');

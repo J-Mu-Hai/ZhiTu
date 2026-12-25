@@ -444,6 +444,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-049　手机竖向曲线与日记首页</h3>
 <ul><li>状态：REVIEW。依赖 ZT-048。手机沿用时间线曲线和标记，两侧文字正向显示，支持上下平移、捏合缩放和点开记录。桌面横向不变。手机日记直接展示列表，可新建、打开及返回。</li></ul>
 </article>
+<article id="ZT-050" class="record">
+<h3>ZT-050　网页工作台视觉细化</h3>
+<ul><li>状态：REVIEW。基于 ZT-049，保留计划与时间线、日记目录和点阵画布。桌面统一导航层次与空白页引导，验证计划、日记、画布和手机触控回归。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -699,6 +703,8 @@ td:first-child { min-width: 100px; }
 <ul><li>普通 ADB TCP 映射显示通配监听，已撤掉。改用 localabstract:zhitu_workspace_5173，调试包只绑定手机回环地址，电脑继续仅本机监听。正式包保持 HTTPS 直连。</li><li>assembleDebug、ADB 覆盖安装和冷启动通过，手机 ss 显示回环监听，原后端收到会话检查。未代用户输入凭据，调试连接依赖 ADB。重连见 apps/android/README.md。</li></ul>
 <h2>2026-12-19 · ZT-049 手机竖向曲线与日记首页</h2>
 <ul><li>按负责人澄清撤销卡片方案。手机按容器高度映射时间，竖向曲线两侧显示记录，文字正向。日记首页复用已有列表、摘要和新建逻辑，编辑返回先保存，抽屉保留筛选功能。</li><li>20261219-202405-1b13cd1 隔离生产构建与 7 项用例通过，覆盖手机上下平移、捏合缩放、混合标记、日记新建与跳转，以及桌面时间线、计划和日记回归。检查了 390×844 截图。实际 5173 首页、日记均返回 200，ADB 映射在位，未直接操作用户真机界面。</li></ul>
+<h2>2026-12-25 · ZT-050 网页工作台视觉细化</h2>
+<ul><li>基于 ebc220a。首页空计划沿用时间线山水，日记增加插画与直接写作入口，画布增加点击创建提示。保留手机日记列表、竖向曲线和触控布局。</li><li>npm 11 的 npm ci 提示锁文件缺少 @emnapi 依赖，使用 npm install --no-save 安装，未改锁文件。生产构建通过，已有 CSS 与 lint 警告。Chromium 下 web-plan-edit、web-plan-timeline、web-diary、web-canvas-layout、web-canvas-quick-create、web-mobile 共 6 项通过。手机采用 390×844 触控模拟，未验 Android 真机。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>

@@ -473,7 +473,7 @@ export function WebPlans({ workspaceId, view, timezone = 'Asia/Shanghai', focusP
         <div className="web-plan-nav">
           <button aria-label="上一段" disabled={busy} onClick={() => moveAnchor(-1)}>{homeViews ? <ChevronLeft/> : '上一段'}</button>
           {homeViews && <span className="web-plan-period">{view === 'day' && anchor === todayIn(timezone)
-            ? '今日' : view === 'year' ? `${anchor.slice(0, 4)} 年` : range[0] === range[1] ? range[0] : `${range[0]} — ${range[1]}`}</span>}
+            ? `今日 · ${Number(anchor.slice(5, 7))} 月 ${Number(anchor.slice(8))} 日` : view === 'year' ? `${anchor.slice(0, 4)} 年` : range[0] === range[1] ? range[0] : `${range[0]} — ${range[1]}`}</span>}
           <button aria-label="下一段" disabled={busy} onClick={() => moveAnchor(1)}>{homeViews ? <ChevronRight/> : '下一段'}</button>
           <button aria-label="回到今天" disabled={busy} onClick={() => setAnchor(todayIn(timezone))}>{homeViews ? '返回当前' : '回到今天'}</button>
         </div>}

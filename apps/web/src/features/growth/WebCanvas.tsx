@@ -1879,7 +1879,8 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
         </div>
 
         {canvas.nodes.length === 0 && <p className="web-canvas-empty-hint">
-          <span className="desktop-hint">双指滑动或中键平移，捏合或 Ctrl + 滚轮缩放，长按右键删除节点或解散子空间。</span>
+          <span className="desktop-hint"><strong>点击空白处，新建节点</strong>
+            双指滑动或中键平移 · 捏合或 Ctrl + 滚轮缩放</span>
           <span className="phone-hint">轻点空白处新建 · 单指平移 · 双指缩放</span>
         </p>}
 
