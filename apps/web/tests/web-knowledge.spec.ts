@@ -578,7 +578,7 @@ test('reading a formula retains its rendered element and scroll position',async 
   await page.waitForTimeout(850);
   expect(await handle!.evaluate(e=>e.isConnected)).toBe(true);
   expect((await equation.boundingBox())!.y).toBeCloseTo(top,0);
-  await expect(page.getByLabel('Markdown 正文')).toHaveCount(0);
+  await expect(page.locator('.kb-row textarea')).toHaveCount(0);
 });
 
 test('legacy sections keep their root tabs and never lose a sibling on deletion', async ()=>{
@@ -612,6 +612,7 @@ test('node detail renders math and directory folds independently',async ({page},
   await button(page,'折叠 信息论').click();
   await expect(button(page,'定位 量化')).toHaveCount(0);
   await expect(page.locator('.kb-readable .katex')).toHaveCount(1);
+  await expect(page.locator('.kb-row')).toHaveCount(2);
   await button(page,'展开 信息论').click();
   await button(page,'放大目录字号').click();
   await expect(button(page,'定位 量化')).toHaveCSS('font-size','15px');
@@ -750,29 +751,38 @@ test.describe('touch arrangement',()=>{
   });
 });
 
-test('document insertion around a rich heading and inside its math, plus large editing',async ({page})=>{
+test('direct document editing keeps formula, node and full-screen editing stable',async ({page})=>{
   await enter(page);
   await button(page,'导入').click();
   await page.getByLabel('Markdown 原文').fill('# 试验\n## 定义\n说明\n\n$$\nx^2\n$$\n\n结尾\n## 第二节');
   await button(page,'确认导入').click();
   const row=page.locator('.kb-row').filter({hasText:'定义'}).first();
-  await row.getByRole('button',{name:'在上方插入'}).click();
-  const editor=page.getByLabel('Markdown 正文');
-  await editor.fill('引入');
-  await page.getByLabel('页面标题').click();
-  await row.getByRole('button',{name:'在下方插入'}).click();
-  await editor.fill('下一段');
-  await page.getByLabel('页面标题').click();
-  await row.getByRole('button',{name:'编辑',exact:true}).click();
-  await button(page,'＋公式上方').click();
+  await expect(page.locator('.kb-row-actions,.kb-fold')).toHaveCount(0);
+  const editor=row.locator('.kb-paper-text');
+  const equation=row.locator('.katex-display');
+  const handle=await equation.elementHandle();
+  await editor.click();
+  await editor.evaluate(el=>{
+    const t=el.firstChild!;
+    window.getSelection()!.collapse(t,t.textContent!.indexOf('说明')+2);
+  });
+  await page.keyboard.insertText('原地补充');
+  await page.keyboard.press('Enter');
   await page.keyboard.insertText('公式前');
-  await button(page,'＋公式下方').click();
+  expect(await handle!.evaluate(el=>el.isConnected)).toBe(true);
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
   await page.keyboard.insertText('公式后');
-  await button(page,'＋标题下方').click();
-  await page.keyboard.insertText('新导言');
-  await expect(editor).toHaveValue(/定义\s+新导言\s+说明\s+公式前\s+\$\$\s+x\^2\s+\$\$\s+公式后\s+结尾/);
   await page.getByLabel('页面标题').click();
-  await expect(page.locator('.kb-readable')).toHaveText(['引入',/新导言/,'下一段','第二节']);
+  await expect(page.locator('.kb-row')).toHaveCount(2);
+  await expect(editor).toContainText(/说明原地补充\s+公式前/);
+  await expect(editor).toContainText(/结尾\s+公式后/);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(editor).toContainText(/说明原地补充\s+公式前/);
+  await expect(editor).toContainText('公式后');
+  await expect(page.locator('.kb-row')).toHaveCount(2);
+  await expect(equation).toHaveCount(1);
   await row.locator('.katex-display').dblclick();
   await button(page,'全屏阅读').click();
   await button(page,'编辑节点').click();
@@ -847,15 +857,38 @@ test.describe('touch editing',()=>{
     await button(page,'直接编辑').tap();
     await expect(page.getByLabel('节点正文')).toHaveValue(/y\^2/);
     await button(page,'文档').tap();
-    await button(page,'在下方插入').tap();
-    await page.getByLabel('Markdown 正文').fill('/');
-    await page.getByRole('menuitem',{name:'公式',exact:true}).tap();
-    await page.getByLabel('公式 LaTeX').fill('z^2');
-    await button(page,'完成').tap();
-    await page.locator('.kb-row').last().getByRole('button',{name:'在上方插入'}).tap();
-    await page.getByLabel('Markdown 正文').fill('两式之间');
+    const text=page.locator('.kb-paper-text');
+    await text.tap();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('公式后的说明');
     await page.getByLabel('页面标题').tap();
-    await expect(page.locator('.kb-readable').nth(1)).toHaveText('两式之间');
-    await expect(page.locator('.kb-readable .katex')).toHaveCount(2);
+    await expect(text).toContainText('公式后的说明');
+    await expect(page.locator('.kb-row')).toHaveCount(1);
+    await expect(page.locator('.kb-readable .katex')).toHaveCount(1);
   });
+});
+
+test('editing a structured node preserves existing sections and inline math',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill('<!-- zt:page one -->\n# 验证\n<!-- zt:block body -->\n## 原文\n行内 $x^2$ 说明\n### 小节\n内容');
+  await button(page,'确认导入').click();
+  const text=page.locator('.kb-paper-text');
+  const formula=text.locator('.katex');
+  const old=await formula.elementHandle();
+  await text.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'bu',selectionStart:2,selectionEnd:2});
+  await cdp.send('Input.insertText',{text:'补充说明'});
+  await page.getByLabel('页面标题').click();
+  await expect(page.locator('.kb-row')).toHaveCount(1);
+  await expect(text).toContainText('补充说明');
+  expect(await old!.evaluate(el=>el.isConnected)).toBe(true);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(text).toContainText('补充说明');
+  await expect(formula).toHaveCount(1);
 });

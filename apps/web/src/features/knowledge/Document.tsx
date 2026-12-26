@@ -1,9 +1,10 @@
-import { ArrowUpRight, ChevronDown, ChevronRight, Ellipsis, FilePlus2, GitFork, ImagePlus, Plus, Shapes } from 'lucide-react';
+import { ArrowUpRight, Ellipsis, FilePlus2, GitFork, ImagePlus, Plus, Shapes } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { ancestors, blockBy, documentBlocks, heading, label, ordered, pageBy, title } from './model';
 import { BlockBody, Editor } from './Editor';
 import { useDesk } from './desk';
+import { PaperText } from './PaperText';
 import { Board } from './Board';
 
 function Window({b, path}: {b: NoteBlock; path: string[]}) {
@@ -41,15 +42,14 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 }
 
 function Rows({ page, path }: {page: string; path: string[]}) {
-  const { d, change, select, selected, editing, edit, menu, locate, link, detail, beside } = useDesk();
-  const items = ordered(documentBlocks(d, page), true);
+  const { d, select, selected, editing, menu, locate, link, detail } = useDesk();
+  const items = ordered(documentBlocks(d, page));
   return <>{items.map(b => {
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
     const isTitle = b.heading || !!heading(b.text);
     const special = b.kind === 'formula' || b.kind === 'demo';
     const links = d.links.filter(l => l.start === b.id);
     const chosen = selected.includes(b.id);
-    const text = isTitle ? '#'.repeat(level) + ' ' + b.text.replace(/^#+\s+/, '') : b.text;
     return <section className="kb-row" key={b.id} data-block={b.id} data-chosen={chosen} data-heading={isTitle}>
       <div className="kb-handles">
         <input type="checkbox" checked={chosen} aria-label={'选择 ' + label(d, b)} onChange={() => {
@@ -57,32 +57,17 @@ function Rows({ page, path }: {page: string; path: string[]}) {
         }}/>
         <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={16}/></button>
       </div>
-      <div className="kb-row-actions" onMouseDown={e=>e.preventDefault()}>
-        <button aria-label="在上方插入" onClick={()=>beside(b.id,false)}>＋上方</button>
-        {!b.ref && !b.window && <button onClick={()=>{
-          if (b.folded) change(n=>{blockBy(n,b.id).folded=false;});
-          edit(editing===b.id?'':b.id);
-        }}>{editing===b.id?'收起编辑':'编辑'}</button>}
-        <button aria-label="在下方插入" onClick={()=>beside(b.id,true)}>＋下方</button>
-      </div>
-      {isTitle && <button className="kb-fold" aria-label={b.folded ? '展开章节' : '折叠章节'}
-        onClick={() => change(n => { blockBy(n, b.id).folded = !b.folded; })}>
-        {b.folded ? <ChevronRight size={16}/> : <ChevronDown size={16}/>}</button>}
       {b.window ? <Window b={b} path={path}/> : b.ref
         ? <button className="kb-entry" onClick={() => locate(b.ref!)}><ArrowUpRight size={16}/>{label(d, b)}</button>
-        : editing === b.id && !b.folded ? <Editor b={b}/>
-        : <div className="kb-readable" tabIndex={0} title={special || /[$\\]/.test(text) ? '双击或按 Enter 查看详情' : undefined} onClick={e => {
-          if (special || (e.target as HTMLElement).closest('.katex,.katex-display,table,pre,img')) return;
-          if ((e.target as HTMLElement).closest('a,.kb-formula') || window.getSelection()?.toString()) return;
-          if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
-          edit(b.id);
-        }} onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('a')) detail(b.id);}}
-          onKeyDown={e => { if (e.key === 'Enter' && e.target===e.currentTarget) detail(b.id); }}>
-          {special || b.title?.trim() || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
+        : !special ? <PaperText b={b} level={level}/>
+        : editing === b.id ? <Editor b={b}/>
+        : <div className="kb-readable" tabIndex={0} onDoubleClick={()=>detail(b.id)}
+          onKeyDown={e=>{if(e.key==='Enter' && e.target===e.currentTarget) detail(b.id);}}>
+          <BlockBody b={b}/>
         </div>}
       {b.source && <a className="kb-source" href={'/workspace/spaces/' + b.source.canvas + '?node=' + b.source.node}
         title={b.source.excerpt}>{b.source.shared ? '共享原文' : '来源片段'} · 成长空间 v{b.source.version} ↗</a>}
-      {!b.folded && links.map(l => <div key={l.id} className="kb-backlink">
+      {links.map(l => <div key={l.id} className="kb-backlink">
         <button onClick={() => link(l.start, l.end, l.id)}>{l.label}</button>
         <button onClick={() => locate(l.end)}>→ {label(d, blockBy(d, l.end))}</button>
       </div>)}
@@ -91,7 +76,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
 }
 
 export function Document() {
-  const { d, p, jump, change, add, beside, insert, edit, upload } = useDesk();
+  const { d, p, jump, change, add, insert, edit, upload } = useDesk();
   const scroll = useRef<HTMLDivElement>(null);
   const rows = documentBlocks(d, p.id);
   const empty = rows.length === 1 && !rows[0].text && !rows[0].window && !rows[0].ref
@@ -117,7 +102,8 @@ export function Document() {
       <input className="kb-title" aria-label="页面标题" placeholder="未命名页面" value={p.title}
         onChange={e => change(n => { pageBy(n).title = e.target.value; })}
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-          if (empty) edit(rows[0].id); else if (rows[0]) beside(rows[0].id,false); else add();
+          const first = ordered(rows).find(b=>!b.window && !b.ref && (!b.kind || b.kind === "text"));
+          if (first) edit(first.id); else add();
         } }}/>
       <Rows page={p.id} path={[p.id]}/>
       <div className="kb-quick">
