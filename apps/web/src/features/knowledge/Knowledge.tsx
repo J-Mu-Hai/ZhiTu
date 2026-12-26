@@ -24,6 +24,7 @@ const views = [['doc','文档',FileText],['canvas','自由画布',Shapes]] as co
 export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const {data:d, change, undo, canUndo, status, flush, message, setMessage} = useLibrary();
   const sidebar = useContext(WorkspaceSidebarTarget);
+  const [undoVersion,setUndoVersion] = useState(0);
   const [panel,setPanel] = useState(false);
   const [legacy,setLegacy] = useState(false);
   const [dialog,show] = useState('');
@@ -209,7 +210,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         </div>
         <div className="kb-ops">
           <button aria-label="保存知识库" title={status} onClick={() => void flush()}><Cloud/><span>{status}</span></button>
-          <button aria-label="撤销" disabled={!canUndo} onClick={() => {undo();select([]);edit('');}}><Undo2/></button>
+          <button aria-label="撤销" disabled={!canUndo} onClick={() => {undo();setUndoVersion(v=>v+1);select([]);edit('');}}><Undo2/></button>
           <button aria-label="导入" title="导入 Markdown" onClick={()=>show('导入')}><FileUp/></button>
           <button aria-label="历史记忆" title="历史记忆" onClick={()=>setLegacy(true)}><History/></button>
           <button aria-label="导出" onClick={() => show('导出')}><Download/></button>
@@ -223,7 +224,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         <button aria-label="关闭提示" onClick={() => setMessage('')}><X/></button>
       </div>}
       <div className="kb-body">
-        {view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view}/>}
+        {view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view+undoVersion}/>}
         {panel && <Inspector close={() => setPanel(false)}/>}
       </div>
       {dialog && <dialog aria-label={dialog} key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>

@@ -661,3 +661,89 @@ test('right click guard and alternative link shortcut',async ({page})=>{
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   expect(page.context().pages()).toHaveLength(1);
 });
+
+const diamond = `<!-- zt:page map -->
+# 信息度量
+<!-- zt:block root -->
+信息度量
+<!-- zt:block end -->
+量化
+<!-- zt:block left -->
+离散
+<!-- zt:block right -->
+连续
+<!-- zt:link root 推出 left -->
+<!-- zt:link root 推出 right -->
+<!-- zt:link left 进入 end -->
+<!-- zt:link right 进入 end -->`;
+
+test('arrange branches, cycles, partial selection and independent blocks',async ()=>{
+  const {parseImport} = await import('../src/features/knowledge/markdown');
+  const {arrange} = await import('../src/features/knowledge/arrange');
+  const d = parseImport(diamond,'course',false);
+  const [root,end,left,right] = d.blocks;
+  expect(root.canvas.y).toBeLessThan(left.canvas.y);
+  expect(left.canvas.y).toBe(right.canvas.y);
+  expect(end.canvas.y).toBeGreaterThan(right.canvas.y);
+  expect(root.canvas.x).toBe(end.canvas.x);
+  const before = structuredClone(d);
+  arrange(d,d.current);
+  expect(d).toEqual(before);
+  left.canvas.width = 525;
+  left.canvas.x = right.canvas.x = root.canvas.x;
+  left.canvas.y = right.canvas.y = root.canvas.y;
+  arrange(d,d.current,[left.id,right.id]);
+  expect(d.blocks.slice(0,2)).toEqual(before.blocks.slice(0,2));
+  expect(d.links).toEqual(before.links);
+  expect(right.canvas.x).toBeGreaterThan(left.canvas.x+525);
+  expect(left.canvas.y).toBeGreaterThan(root.canvas.y+root.canvas.height);
+  const cycle = parseImport(diamond+'\n<!-- zt:link end 验算 root -->','course',false);
+  expect(cycle.links).toHaveLength(5);
+  const plain = parseImport(diamond.split('<!-- zt:link')[0]+'<!-- zt:link root 包含 right -->','course',false);
+  expect(plain.links).toHaveLength(0);
+  expect(plain.blocks[3].parent).toBe(plain.blocks[0].id);
+  expect(plain.blocks[3].canvas.y).toBe(plain.blocks[0].canvas.y);
+  for (const doc of [plain,cycle,d]) for (const a of doc.blocks) for (const b of doc.blocks) {
+    if (a===b) continue;
+    const r=a.canvas,s=b.canvas;
+    expect(r.x+r.width<=s.x || s.x+s.width<=r.x || r.y+r.height<=s.y || s.y+s.height<=r.y).toBeTruthy();
+  }
+});
+
+test('canvas arrangement restores dragged positions and viewport on undo',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(diamond);
+  await button(page,'确认导入').click();
+  await button(page,'自由画布').click();
+  const node = page.locator('.react-flow__node').first();
+  const pos = ()=>node.evaluate(el=>(el as HTMLElement).style.transform);
+  const view = ()=>page.locator('.react-flow__viewport').evaluate(el=>(el as HTMLElement).style.transform);
+  const start = await pos();
+  const box = (await node.boundingBox())!;
+  await page.mouse.move(box.x+80,box.y+90);
+  await page.mouse.down();
+  await page.mouse.move(box.x+160,box.y+100,{steps:6});
+  await page.mouse.up();
+  await expect.poll(pos).not.toBe(start);
+  const moved = await pos(), camera = await view();
+  await button(page,'自动整理').click();
+  await expect.poll(pos).toBe(start);
+  await button(page,'撤销').click();
+  await expect.poll(pos).toBe(moved);
+  await expect.poll(view).toBe(camera);
+});
+
+test.describe('touch arrangement',()=>{
+  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  test('fits imported branches on a phone',async ({page})=>{
+    await enter(page);
+    await button(page,'导入').tap();
+    await page.getByLabel('Markdown 原文').fill(diamond);
+    await button(page,'确认导入').tap();
+    await button(page,'自由画布').tap();
+    await button(page,'自动整理').tap();
+    await expect(page.locator('.kb-card')).toHaveCount(4);
+    for (const card of await page.locator('.kb-card').all()) await expect(card).toBeInViewport({ratio:.98});
+  });
+});

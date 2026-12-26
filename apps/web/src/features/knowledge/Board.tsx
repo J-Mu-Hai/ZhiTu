@@ -1,8 +1,9 @@
+import { arrange } from './arrange';
 import {
   Background, BaseEdge, getBezierPath, useInternalNode, type EdgeProps, Handle, MarkerType, NodeResizer, Position, ReactFlow, ReactFlowProvider,
   SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Network, Ellipsis, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage } from '@/lib/v1-types';
 import { append, blockBy, label, original, pageBy, uid } from './model';
@@ -175,6 +176,24 @@ function Surface({page, windowBlock}: Props) {
     data: { block: b, logic, embedded: !!windowBlock, count: all.filter(i => i.group === b.group).length },
   }));
   const container = useRef<HTMLDivElement>(null);
+  function tidy() {
+    const bounds = container.current?.getBoundingClientRect();
+    if (!bounds) return;
+    dismiss();
+    edit('');
+    change(next=>{
+      const box = arrange(next,page.id,ids);
+      if (!box) return;
+      const zoom = Math.max(.15,Math.min(1,(bounds.width-40)/box.width,(bounds.height-88)/box.height));
+      const viewport = {
+        x:(bounds.width-box.width*zoom)/2-box.x*zoom,
+        y:60+Math.max(0,(bounds.height-88-box.height*zoom)/2)-box.y*zoom,
+        zoom,
+      };
+      pageBy(next,page.id).canvas = viewport;
+      void flow.setViewport(viewport);
+    });
+  }
   const jumpId = jump.id && endpoint(jump.id);
   const jumpTarget = useRef('');
   useEffect(() => {
@@ -349,6 +368,9 @@ function Surface({page, windowBlock}: Props) {
       }}>
       <Background gap={21} size={1.1} color="#d9d7e1"/>
     </ReactFlow>
+    {!windowBlock && all.length>1 && <button className="kb-arrange" type="button"
+      title={ids.length>1 ? '只整理选中的节点及同组成员' : '整理当前画布，可撤销'}
+      onClick={tidy}><Network size={16}/>{ids.length>1 ? '整理选中' : '自动整理'}</button>}
     {drag && <svg className="kb-drag" aria-hidden="true">
       {drag.kind === 'box'
         ? <rect x={Math.min(drag.x,drag.x+drag.dx)} y={Math.min(drag.y,drag.y+drag.dy)}

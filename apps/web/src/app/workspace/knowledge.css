@@ -175,6 +175,8 @@
 .kb-board .react-flow { --xy-edge-stroke: #9083be; --xy-selection-background-color: #8250e014; --xy-selection-border: 1px solid var(--purple); }
 .kb-empty { position: absolute; top: 44%; width: 100%; text-align: center; color: var(--muted); pointer-events: none; font-size: 14px; }
 .web-workspace .kb {
+  & .kb-arrange { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--purple); box-shadow: 0 3px 12px #2318400d; font-size: 13px; }
+  & .kb-arrange:hover { background: var(--wash); }
   & .kb-scope { position: absolute; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 3px 12px #2318400d; font-size: 13px; }
   & .kb-scope { left: 12px; top: 12px; padding: 7px; }
   & .kb-card { width: 100%; height: 100%; border-radius: 10px; border: 1px solid #928ba5; position: relative; padding: 14px; background: white; box-shadow: var(--lift); }
