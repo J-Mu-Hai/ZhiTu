@@ -12,6 +12,7 @@ export type Desk = {
   select: (ids: string[]) => void;
   selected: string[];
   editing: string; edit: (id: string) => void;
+  detail: (id:string)=>void;
   menu: (id: string) => void;
   link: (start: string, end?: string, existing?: string) => void;
   insert: (type: string, anchor?: string) => void;

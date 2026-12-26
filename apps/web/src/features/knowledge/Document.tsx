@@ -41,7 +41,7 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 }
 
 function Rows({ page, path }: {page: string; path: string[]}) {
-  const { d, change, select, selected, editing, edit, menu, locate, link } = useDesk();
+  const { d, change, select, selected, editing, edit, menu, locate, link, detail } = useDesk();
   const items = ordered(documentBlocks(d, page), true);
   return <>{items.map(b => {
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
@@ -63,13 +63,13 @@ function Rows({ page, path }: {page: string; path: string[]}) {
       {b.window ? <Window b={b} path={path}/> : b.ref
         ? <button className="kb-entry" onClick={() => locate(b.ref!)}><ArrowUpRight size={16}/>{label(d, b)}</button>
         : editing === b.id && !b.folded ? <Editor b={b}/>
-        : <div className="kb-readable" tabIndex={0} title={special || /[$\\]/.test(text) ? '双击编辑，或按 Enter' : undefined} onClick={e => {
+        : <div className="kb-readable" tabIndex={0} title={special || /[$\\]/.test(text) ? '双击或按 Enter 查看详情' : undefined} onClick={e => {
           if (e.currentTarget.querySelector('.katex,table,pre,img')) return;
           if ((e.target as HTMLElement).closest('a,.kb-formula') || window.getSelection()?.toString()) return;
           if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
           edit(b.id);
-        }} onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('a')) edit(b.id);}}
-          onKeyDown={e => { if (e.key === 'Enter') edit(b.id); }}>
+        }} onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('a')) detail(b.id);}}
+          onKeyDown={e => { if (e.key === 'Enter' && e.target===e.currentTarget) detail(b.id); }}>
           {special || b.title?.trim() || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
         </div>}
       {b.source && <a className="kb-source" href={'/workspace/spaces/' + b.source.canvas + '?node=' + b.source.node}

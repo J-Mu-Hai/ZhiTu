@@ -32,7 +32,7 @@ function cardHeight(b: NoteBlock, editing: string) {
 }
 
 function Card({data, selected}: NodeProps<CardNode>) {
-  const { d, menu, open, editing, edit, locate, select, remove } = useDesk();
+  const { d, menu, open, editing, edit, detail, select, remove } = useDesk();
   const {block: b, count} = data;
   // React Flow can keep the outgoing card for one render after a subcanvas is dissolved.
   if (!blockBy(d, b.id)) return null;
@@ -42,19 +42,20 @@ function Card({data, selected}: NodeProps<CardNode>) {
   const name = label(d, b);
   const enter = () => {
     if (b.window) open(b.window);
-    else if (b.ref) locate(b.ref);
+    else if (b.ref || b.kind === 'formula' || b.kind === 'demo' || b.title?.trim() || b.text.trim()) detail(b.id);
     else { select([b.id]); edit(b.id); }
   };
   return <div className="kb-card"
+    title={!writing && !b.window ? '双击查看详情 · 右键或 Alt + 左键拖动连线' : undefined}
     data-active={selected} data-mode={writing ? '原位编辑' : mode}
     style={{ fontSize: b.font || 16 }} onDoubleClick={e => {
       e.stopPropagation();
-      if (!(e.target as HTMLElement).closest('textarea,button,a')) enter();
+      if (!writing && !(e.target as HTMLElement).closest('textarea,input,button,a')) enter();
     }}>
     <NodeResizer isVisible={selected && (writing || mode === '全文')} minWidth={125} minHeight={58} color="var(--workspace-accent)"/>
     <Handle type="target" position={Position.Left}/>
     <div className="kb-card-tools nodrag">
-      <button aria-label={b.window ? '进入空间' : '打开节点'} onClick={enter}><ArrowUpRight size={14}/></button>
+      <button aria-label={b.window ? '进入空间' : '打开节点详情'} onClick={enter}><ArrowUpRight size={14}/></button>
       <button className="kb-alert" aria-label={b.window ? '移除窗口' : b.ref ? '移除引用' : '删除节点'} onClick={() => remove({ids:[b.id]})}><Trash2 size={14}/></button>
       <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={14}/></button>
     </div>
@@ -245,10 +246,11 @@ function Surface({page, windowBlock}: Props) {
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
     onMouseDownCapture={down}
     onContextMenuCapture={e => {
-      if ((e.target as HTMLElement).closest('.react-flow__node') && !(e.target as HTMLElement).closest('textarea,input')) {
+      if (!(e.target as HTMLElement).closest('textarea,input,[contenteditable]')) {
         e.preventDefault(); e.stopPropagation();
       }
     }}
+    onAuxClickCapture={e=>{ if (e.button===2) { e.preventDefault(); e.stopPropagation(); } }}
     onClickCapture={e=>{if (ignoreClick.current) { ignoreClick.current=false; e.stopPropagation(); }}}
     tabIndex={0} onKeyDown={e => {
       if (e.key === 'Escape' && add) { dismiss(); return; }
@@ -361,7 +363,7 @@ function Surface({page, windowBlock}: Props) {
           setAdd(null); run();
         }}>{name}</button>)}
       </div>
-      <small>双击写文本 · 长按框选 · 右键拖动连线</small>
+      <small>双击写文本 · 长按框选 · 右键或 Alt + 左键拖线</small>
     </div>}
     {!all.length && <div className="kb-empty">双击空白处书写，或拖入图片和文件</div>}
     {logic && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}

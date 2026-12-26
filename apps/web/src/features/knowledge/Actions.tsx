@@ -71,7 +71,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
 }
 
 export function NodeMenu({ id, close }: Close & {id: string}) {
-  const {d, change, edit, open, select, link, locate, remove} = useDesk();
+  const {d, change, edit, open, select, link, locate, remove, detail} = useDesk();
   const b = blockBy(d, id);
   if (!b) return null;
   const child = b.window && pageBy(d, b.window);
@@ -81,6 +81,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
     <div className="kb-wrap">
       <button onClick={() => { close(); if (child) open(child.id); else if (b.ref) locate(b.ref); else { select([id]); edit(id); } }}>
         {child ? '进入空间' : b.ref ? '定位原文' : b.kind === 'formula' ? '编辑公式' : b.kind === 'demo' ? '编辑演示' : '原位编辑'}</button>
+      {!child && <button onClick={()=>detail(id)}>查看详情</button>}
       <button onClick={() => link(id)}>建立关系</button>
       {!b.window && !b.ref && <button onClick={() => update({heading:!b.heading, text: b.heading ? b.text.replace(/^#+\s+/, '') : b.text})}>
         {b.heading ? '转为正文' : '设为知识节点'}</button>}
@@ -106,7 +107,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
 }
 
 export function Selection({ compare }: {compare: () => void}) {
-  const {d,p,selected,select,change,link,menu,remove} = useDesk();
+  const {d,p,selected,select,change,link,menu,remove,detail} = useDesk();
   const items = d.blocks.filter(b => selected.includes(b.id));
   if (!items.length) return null;
   const first = items[0];
@@ -121,6 +122,7 @@ export function Selection({ compare }: {compare: () => void}) {
   return <div className="kb-selection">
     <button onClick={() => select([])}>× 已选 {items.length}</button>
     <button className="kb-alert" onClick={() => remove({ids:selected})}>{items.length === 1 && first.window ? '移除窗口' : items.length === 1 && first.ref ? '移除引用' : '删除所选'}</button>
+    {items.length === 1 && !first.window && <button onClick={()=>detail(first.id)}>查看详情</button>}
     {items.length === 1 && <button onClick={() => menu(first.id)}>节点设置</button>}
     {items.length <= 2 && <button onClick={() => link(first.id, items[1]?.id)}>连线</button>}
     {items.length > 1 && <button onClick={compare}>摊开比较</button>}

@@ -9,17 +9,37 @@ export function useBoardMouse(choose:(ids:string[])=>void, link:(a:string,b:stri
   const [drag,setDrag] = useState<Drag>();
   const cancel = useRef<() => void>(()=>{});
   const ignoreClick = useRef(false);
-  useEffect(()=>()=>cancel.current(),[]);
+  const releaseMenuGuard = useRef<()=>void>(()=>{});
+  useEffect(()=>()=>{cancel.current(); releaseMenuGuard.current();},[]);
+
+  // Windows may dispatch contextmenu after mouseup, over the dialog or outside the canvas.
+  function guardRightDrag() {
+    releaseMenuGuard.current();
+    const stop = (event:Event)=>{ event.preventDefault(); event.stopPropagation(); };
+    const clear = ()=>{
+      window.removeEventListener('contextmenu',stop,true);
+      window.removeEventListener('auxclick',stop,true);
+      window.removeEventListener('pointerdown',clear,true);
+      releaseMenuGuard.current = ()=>{};
+    };
+    window.addEventListener('contextmenu',stop,true);
+    window.addEventListener('auxclick',stop,true);
+    window.addEventListener('pointerdown',clear,true);
+    releaseMenuGuard.current = clear;
+    return clear;
+  }
 
   function down(e:MouseEvent<HTMLDivElement>) {
     ignoreClick.current = false;
     const el = e.target as HTMLElement;
-    if ((e.nativeEvent as globalThis.MouseEvent & {sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents || el.closest('textarea,input,button,select,a,[contenteditable]')) return;
+    if ((e.nativeEvent as globalThis.MouseEvent & {sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents || el.closest('textarea,input,button,select,[contenteditable]') || (el.closest('a') && e.button !== 2 && !e.altKey)) return;
     const board = e.currentTarget;
-    const source = e.button === 2 ? el.closest<HTMLElement>('.react-flow__node')?.dataset.id : '';
+    const source = e.button === 2 || (e.button === 0 && e.altKey) ? el.closest<HTMLElement>('.react-flow__node')?.dataset.id : '';
     if (!source && !(e.button === 0 && el.classList.contains('react-flow__pane'))) return;
     e.stopPropagation();
     cancel.current();
+    const clearGuard = source && e.button===2 ? guardRightDrag() : undefined;
+    if (source) e.preventDefault();
     board.focus({preventScroll:true});
     const bounds = board.getBoundingClientRect(), view = flow.getViewport();
     const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
@@ -43,6 +63,7 @@ export function useBoardMouse(choose:(ids:string[])=>void, link:(a:string,b:stri
     }
     function finish() {
       clearTimeout(timer);
+      if (clearGuard) window.setTimeout(clearGuard,350);
       window.removeEventListener('mousemove',move,true);
       window.removeEventListener('mouseup',up,true);
       window.removeEventListener('keydown',escape,true);
@@ -55,6 +76,8 @@ export function useBoardMouse(choose:(ids:string[])=>void, link:(a:string,b:stri
       if (ev.key === 'Escape') { finish(); ignoreClick.current = true; dismiss(); }
     }
     function up(ev:globalThis.MouseEvent) {
+      if (ev.button !== e.button) return;
+      if (source) ev.preventDefault();
       finish();
       if (source) {
         if (!moved) { menu(source); return; }

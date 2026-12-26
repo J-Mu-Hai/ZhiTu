@@ -10,6 +10,7 @@ import { useLibrary } from './useLibrary';
 import { addPage, ancestors, append, blockBy, download, exportText, pageBy, tabName, title, uid } from './model';
 import { DeskContext, type Desk } from './desk';
 import type { Removal } from './deletion';
+import { Detail } from './Detail';
 import { DeleteDialog } from './DeleteDialog';
 import { Board } from './Board';
 import { Document } from './Document';
@@ -188,6 +189,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const desk: Desk = {d,p,change,open,locate,select,selected:active,editing,insert,add,upload,jump,error:setMessage,
     edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
     remove: target => { setRemoval(target); show('删除'); },
+    detail: i => { edit(''); setId(i); show('节点详情'); },
     menu: i => { setId(i); show('节点'); },
     link: (start,end,existing) => {setRelation({start,end,existing});show('关系');}};
   return <DeskContext.Provider value={desk}>
@@ -224,10 +226,11 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         {view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view}/>}
         {panel && <Inspector close={() => setPanel(false)}/>}
       </div>
-      {dialog && <dialog key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
+      {dialog && <dialog aria-label={dialog} key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
         <div className="kb-dialog-inner">
           <button className="kb-close" aria-label="关闭" onClick={close}><X/></button>
           {dialog === '导入' ? <ImportNotes close={close}/> : dialog === '节点' ? <NodeMenu id={id} close={close}/>
+          : dialog === '节点详情' ? <Detail id={id} close={close}/>
           : dialog === '删除' && removal ? <DeleteDialog target={removal} close={close}/>
           : dialog === '关系' ? <Relation {...relation} close={close}/> : dialog === '比较' ? <Compare/>
           : ['引用知识','嵌入已有画布'].includes(dialog) ? <Picker type={dialog} close={close}/>

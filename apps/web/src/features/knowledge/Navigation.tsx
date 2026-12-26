@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, FileText, ListTree, Plus, Search, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Minus, FileText, ListTree, Plus, Search, X } from 'lucide-react';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, ordered, pageBy, tabName, title, uid, append } from './model';
 import { useDesk } from './desk';
@@ -19,6 +19,24 @@ export function Navigation({show, rename}: {
   const nodes = ordered(visible).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
   const children = d.pages.filter(i=>i.parent === p.id && !i.hidden);
   const entries = visible.filter(b=>b.window && !children.some(c=>c.id===b.window));
+  const [collapsed,setCollapsed] = useState(new Set<string>());
+  const [font,setFont] = useState(14);
+  const groupKey = 'pages:'+p.id;
+  const rootKey = 'root:'+p.id;
+  const keyFor = (id:string)=>p.id+'/'+id;
+  const parents = new Set(nodes.map(b=>b.parent).filter(Boolean));
+  const allKeys = [rootKey,groupKey,...nodes.map(b=>keyFor(b.id))];
+  const closed = collapsed.has(rootKey);
+  function toggle(key:string) {
+    const next = new Set(collapsed);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    setCollapsed(next);
+  }
+  function foldButton(key:string, name:string) {
+    const folded = collapsed.has(key);
+    return <button className="kb-disclosure" aria-label={(folded?'展开 ':'折叠 ')+name}
+      aria-expanded={!folded} onClick={()=>toggle(key)}>{folded?<ChevronRight/>:<ChevronDown/>}</button>;
+  }
   const target = document.getElementById('knowledge-sections');
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -62,20 +80,27 @@ export function Navigation({show, rename}: {
     {!mobile && target ? createPortal(tabs,target) : tabs}
     <WorkspaceSidebar>
       <div className="kb kb-left">
-        <div className="kb-caption">{p.parent ? title(p) : tabName(d,p)}</div>
-        <div className="kb-tree">
-          {p.parent && <button onClick={()=>open(p.parent!)}>← 返回上一级</button>}
-          {nodes.map(b=><div className="kb-tree-row" key={b.id} data-current={selected.includes(b.id)}
+        <div className="kb-outline-tools">
+          <button onClick={()=>setCollapsed(new Set([...collapsed,...allKeys]))}>全部收起</button>
+          <button onClick={()=>setCollapsed(new Set([...collapsed].filter(k=>!allKeys.includes(k))))}>全部展开</button>
+          <button aria-label="缩小目录字号" title="缩小目录字号" disabled={font<=12} onClick={()=>setFont(font-1)}><Minus/></button>
+          <button aria-label="放大目录字号" title="放大目录字号" disabled={font>=20} onClick={()=>setFont(font+1)}><Plus/></button>
+        </div>
+        {p.parent && <button onClick={()=>open(p.parent!)}>← 返回上一级</button>}
+        <div className="kb-caption kb-tree-title">{foldButton(rootKey,'当前目录')}{p.parent ? title(p) : tabName(d,p)}</div>
+        {!closed && <div className="kb-tree" style={{fontSize:font}}>
+          {nodes.filter(b=>!ancestors(visible,b).some(a=>collapsed.has(keyFor(a.id)))).map(b=><div className="kb-tree-row" key={b.id} data-current={selected.includes(b.id)}
             style={{paddingLeft:Math.min(60,ancestors(visible,b).length*14)}}>
+            {parents.has(b.id) ? foldButton(keyFor(b.id),label(d,b)) : <span className="kb-leaf"/>}
             <button className="kb-name" title={label(d,b)} aria-label={'定位 '+label(d,b)} onClick={()=>open(p.id,b.id)}>{label(d,b)}</button>
           </div>)}
           {!nodes.length && !children.length && !entries.length && <small>写下内容后，点目录可定位节点。</small>}
-          {(children.length>0 || entries.length>0) && <div className="kb-subtitle">子页与画布</div>}
-          {children.map(i=><div className="kb-tree-row" key={i.id}><FileText size={14}/>
+          {(children.length>0 || entries.length>0) && <div className="kb-subtitle">{foldButton(groupKey,'子页与画布')}子页与画布</div>}
+          {!collapsed.has(groupKey) && children.map(i=><div className="kb-tree-row" key={i.id}><FileText size={14}/>
             <button className="kb-name" aria-label={'进入 '+title(i)} onClick={()=>open(i.id)}>{title(i)}</button></div>)}
-          {entries.map(b=><div className="kb-tree-row" key={b.id}><FileText size={14}/>
+          {!collapsed.has(groupKey) && entries.map(b=><div className="kb-tree-row" key={b.id}><FileText size={14}/>
             <button className="kb-name" aria-label={'进入 '+label(d,b)} onClick={()=>open(b.window!)}>{label(d,b)}</button></div>)}
-        </div>
+        </div>}
       </div>
     </WorkspaceSidebar>
   </>;
