@@ -32,14 +32,14 @@ export function BlockBody({ b, text }: { b: NoteBlock; text?: string }) {
   return <Render text={body}/>;
 }
 
-export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
+export function Editor({ b, compact = false, large = false }: { b: NoteBlock; compact?: boolean; large?:boolean }) {
   if (b.kind === 'formula') return <FormulaEditor b={b}/>;
   if (b.kind === 'demo') return <DemoEditor b={b}/>;
-  return <TextEditor b={b} compact={compact}/>;
+  return <TextEditor b={b} compact={compact} large={large}/>;
 }
 
-function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
-  const { d, change, edit, insert, upload, add, p, select, link } = useDesk();
+function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compact?: boolean; large?:boolean }) {
+  const { d, change, edit, insert, upload, beside, p, select, link } = useDesk();
   const ref = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const live = blockBy(d, b.id) ?? b;
@@ -51,7 +51,7 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
   // composition is never reset by that stale value prop between keystrokes.
   const [draft, setDraft] = useState(() => live.text);
   const [titleDraft, setTitleDraft] = useState(() => live.title ?? '');
-  const [bodyOpen, setBodyOpen] = useState(() => !!live.text);
+  const [bodyOpen, setBodyOpen] = useState(() => !compact || !!live.text);
   const composing = useRef(false);
   const shownId = useRef(b.id);
   useEffect(() => {
@@ -60,12 +60,12 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
       const current = blockBy(d, b.id);
       setDraft(current?.text ?? b.text);
       setTitleDraft(current?.title ?? b.title ?? '');
-      setBodyOpen(!!(current?.text ?? b.text));
+      setBodyOpen(!compact || !!(current?.text ?? b.text));
       return;
     }
     if (!composing.current && document.activeElement !== ref.current) setDraft(b.text);
     if (titleField && document.activeElement !== titleRef.current) setTitleDraft(b.title ?? '');
-  }, [b.id, b.text, b.title, titleField, d]);
+  }, [b.id, b.text, b.title, titleField, d, compact]);
   function updateTitle(value: string) {
     setTitleDraft(value);
     change(next => {
@@ -130,6 +130,33 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
       item.text = text;
     });
   }
+  // Use original Markdown offsets, never KaTeX's generated text or normalized delimiters.
+  const anchors: {label:string;offset:number}[] = [];
+  if (!compact) {
+    const title = draft.match(/^#{1,6}[ \t]+[^\n]*/);
+    if (title) anchors.push({label:'标题下方',offset:title[0].length});
+    const formulas = [...draft.matchAll(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?)\}[\s\S]*?\\end\{\1\}/g)]
+      .filter(m=>!m[0].startsWith('`') && !m[0].startsWith('~'));
+    formulas.forEach((m,i)=>{
+      const label='公式'+(formulas.length>1?i+1:'');
+      anchors.push({label:label+'上方',offset:m.index},{label:label+'下方',offset:m.index+m[0].length});
+    });
+  }
+  const pendingCaret=useRef<number|null>(null);
+  useLayoutEffect(()=>{
+    if (pendingCaret.current===null || !ref.current) return;
+    ref.current.focus();
+    ref.current.setSelectionRange(pendingCaret.current,pendingCaret.current);
+    pendingCaret.current=null;
+  },[draft]);
+  function insertLine(offset:number) {
+    const left=draft.slice(0,offset), right=draft.slice(offset);
+    const prefix=left+(!left || left.endsWith('\n\n')?'':left.endsWith('\n')?'\n':'\n\n');
+    const next=prefix+(!right || right.startsWith('\n\n')?'':right.startsWith('\n')?'\n':'\n\n')+right;
+    pendingCaret.current=prefix.length;
+    setDraft(next);
+    update(next);
+  }
   function choose(key: string) {
     const start = slash < 0 ? draft.length : slash;
     const value = templates[key] ?? '';
@@ -151,7 +178,10 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
         if (event.key === 'Escape') { edit(''); return; }
         if (event.key === 'Enter') { event.preventDefault(); openBody(); }
       }}/>}
-    {(!titleField || bodyOpen) && <textarea ref={ref} aria-label={compact ? '节点正文' : 'Markdown 正文'}
+    {!!anchors.length && <div className="kb-insert-line" onMouseDown={e=>e.preventDefault()}>
+      {anchors.map(a=><button key={a.label} onClick={()=>insertLine(a.offset)}>＋{a.label}</button>)}
+    </div>}
+    {(!titleField || bodyOpen) && <textarea ref={ref} aria-label={compact || large ? '节点正文' : 'Markdown 正文'}
       autoFocus={!titleField || bodyOpen} rows={compact && !titleField ? 3 : 1}
       placeholder={compact && titleField ? "正文" : "开始书写，输入 / 插入内容…"} value={draft}
       onChange={e => {
@@ -162,7 +192,7 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
       }}
       onSelect={e => {
         const {selectionStart:a,selectionEnd:z,value} = e.currentTarget;
-        setRange(!compact && !b.source && b.page === p.id && value.slice(a,z).trim() ? [a,z] : undefined);
+        setRange(!large && !compact && !b.source && b.page === p.id && value.slice(a,z).trim() ? [a,z] : undefined);
       }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={e => {
@@ -179,7 +209,7 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
         if (e.key === 'Escape') { setSlash(-1); edit(''); }
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
-          if (!compact) add({parent: b.heading ? b.id : b.parent});
+          if (!compact && !large) beside(b.id,true);
           else edit('');
         }
       }}
@@ -189,13 +219,13 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
         if (live && live.text !== draft) setDraft(live.text);
         setSlash(-1);
         const text = live?.text ?? draft;
-        if (!b.source?.shared && /^#{1,6}\s/m.test(text) && text.includes('\n#')) {
+        if (!large && !b.source?.shared && /^#{1,6}\s/m.test(text) && text.includes('\n#')) {
           change(next => {
             const item = blockBy(next, b.id);
             if (item) splitHeadings(next, item);
           }, false);
         }
-        if (!compact && p.view === 'doc' && event.relatedTarget !== titleRef.current) edit('');
+        if (!large && !compact && p.view === 'doc' && event.relatedTarget !== titleRef.current) edit('');
       }}/>}
     {range && <div className="kb-wrap" onMouseDown={e => e.preventDefault()}>
       {['设为知识节点','关联已有知识','提为子页'].map(action =>

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Maximize2, Minimize2, Pencil } from 'lucide-react';
-import { useDesk } from './desk';
+import { DeskContext, useDesk } from './desk';
 import { blockBy, original, pageBy, title } from './model';
-import { BlockBody } from './Editor';
+import { BlockBody, Editor } from './Editor';
 
 export function Detail({id,close}:{id:string;close:()=>void}) {
-  const {d,edit,select,locate} = useDesk();
+  const desk = useDesk();
+  const {d,locate} = desk;
+  const [writing,setWriting] = useState(false);
   const [full,setFull] = useState(false);
   const b = blockBy(d,id);
   if (!b) return null;
@@ -17,14 +19,19 @@ export function Detail({id,close}:{id:string;close:()=>void}) {
         {full?<Minimize2/>:<Maximize2/>}
       </button>
       <button className="primary" onClick={()=>{
-        close();
-        if (b.ref) locate(b.ref);
-        else { select([id]); edit(id); }
-      }}><Pencil/>{b.ref?'定位原文':'编辑节点'}</button>
+        if (b.ref) { close(); locate(b.ref); }
+        else setWriting(!writing);
+      }}><Pencil/>{b.ref?'定位原文':writing?'完成编辑':'编辑节点'}</button>
     </header>
     <div className="kb-detail-scroll" tabIndex={0}>
       <article>
-        <BlockBody b={item}/>
+        {writing ? <DeskContext.Provider value={{...desk,edit:()=>setWriting(false),
+          insert:(type,anchor)=>{close();desk.insert(type,anchor);}}}>
+          <Editor b={item} large/>
+          {(!item.kind || item.kind==='text') && item.text && <section className="kb-live-preview">
+            <small>实时预览</small><BlockBody b={item}/>
+          </section>}
+        </DeskContext.Provider> : <BlockBody b={item}/>}
         {item.source?.excerpt && <blockquote>{item.source.excerpt}</blockquote>}
       </article>
     </div>

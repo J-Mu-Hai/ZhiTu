@@ -70,6 +70,7 @@ export function ancestors<T extends {id: string; parent?: string}>(items: T[], i
 export function move<T extends {id: string; parent?: string; folded?: boolean}>(items: T[], id: string, target: string, inside: boolean) {
   const a = items.find(i => i.id === id), b = items.find(i => i.id === target);
   if (!a || !b || a === b || ancestors(items, b).includes(a)) throw Error('不能移入自身或后代。');
+  if ('parentLabel' in a && a.parent !== (inside ? b.id : b.parent)) delete a.parentLabel;
   a.parent = inside ? b.id : b.parent;
   if (inside) b.folded = false;
   items.splice(items.indexOf(a), 1);
@@ -87,36 +88,96 @@ export function ordered(items: NoteBlock[], visible = false) {
   return result;
 }
 
+// Stable topological order within sibling lists. A backward loop keeps its
+// original order. No caption or canvas coordinate participates in this decision.
+export function readingOrder(d:Library,items:NoteBlock[]) {
+  const byId = new Map(items.map(b=>[b.id,b]));
+  const incoming = new Map<string,Set<string>>();
+  const outgoing = new Map<string,string[]>();
+  for (const l of d.links) {
+    const a = byId.get(l.start), b = byId.get(l.end);
+    if (!a || !b || a.page!==b.page || (a.parent||'')!==(b.parent||'')) continue;
+    if (!incoming.has(a.id)) incoming.set(a.id,new Set());
+    if (!incoming.has(b.id)) incoming.set(b.id,new Set());
+    incoming.get(b.id)!.add(a.id);
+    if (!outgoing.has(a.id)) outgoing.set(a.id,[]);
+    outgoing.get(a.id)!.push(b.id);
+  }
+  const lists = new Map<string,NoteBlock[]>();
+  for (const b of items) if (incoming.has(b.id)) {
+    const key = b.page+'/'+(b.parent||'');
+    if (!lists.has(key)) lists.set(key,[]);
+    lists.get(key)!.push(b);
+  }
+  const replace = new Map<NoteBlock,NoteBlock>();
+  for (const list of lists.values()) {
+    const pending = new Set(list);
+    for (const slot of list) {
+      let next:NoteBlock|undefined;
+      for (const b of pending) if (!incoming.get(b.id)!.size) { next=b; break; }
+      next ??= pending.values().next().value!;
+      replace.set(slot,next);
+      pending.delete(next);
+      for (const id of outgoing.get(next.id)||[]) incoming.get(id)!.delete(next.id);
+    }
+  }
+  return items.map(b=>replace.get(b)||b);
+}
+
+export function insertBeside(d:Library,id:string,below:boolean) {
+  const anchor = blockBy(d,id);
+  // Commit the visible order before inserting into a reordered list.
+  const siblings = d.blocks.filter(b=>b.page===anchor.page && (b.parent||'')===(anchor.parent||''));
+  const sorted = readingOrder(d,siblings);
+  const slots = new Map(siblings.map((b,i)=>[b,sorted[i]]));
+  d.blocks = d.blocks.map(b=>slots.get(b)||b);
+  const inside = below && d.blocks.some(b=>b.parent===id);
+  if (inside) anchor.folded=false;
+  const b = append(d,anchor.page,'',inside?id:anchor.parent);
+  b.place = anchor.place;
+  d.blocks.pop();
+  const index = inside ? d.blocks.findIndex(i=>i.parent===id) : d.blocks.indexOf(anchor)+Number(below);
+  d.blocks.splice(index,0,b);
+  const box = b.canvas;
+  box.x=anchor.canvas.x;
+  box.y=below ? anchor.canvas.y+anchor.canvas.height+32 : anchor.canvas.y-box.height-32;
+  const others=d.blocks.filter(i=>i!==b && i.place===b.place).map(i=>i.canvas);
+  for (const other of others.sort((a,b)=>a.x-b.x)) {
+    if (box.x+box.width>other.x && box.x<other.x+other.width &&
+        box.y+box.height>other.y && box.y<other.y+other.height) box.x=other.x+other.width+32;
+  }
+  return b;
+}
+
 export function documentBlocks(d: Library, page: string) {
   const items = d.blocks.filter(b => (b.page === page || b.place === page) && b.display !== '仅画布显示');
   // Grouping itself is spatial. Only an explicit expansion replaces the in-place reading order.
   const expanded = new Set(items.filter(b => b.window && b.window !== page &&
     (b.display === '展开为章节' || b.display === '只展开内容')).map(b => b.window));
-  return items.filter(b => !expanded.has(b.place));
+  return readingOrder(d,items.filter(b => !expanded.has(b.place)));
 }
 
 export function checkOrder(d: Library) {
-  const edges = d.links.filter(l => ['包含', '递进'].includes(l.label));
   const stack = new Set<string>(), visited = new Set<string>();
   function visit(id: string) {
     if (visited.has(id)) return;
-    if (stack.has(id)) throw Error('关系成环，涉及 ' + Array.from(stack, k => label(d, blockBy(d, k))).join(' → ') + '。可改为反馈。');
+    if (stack.has(id)) throw Error('关系成环，涉及 ' + Array.from(stack, k => label(d, blockBy(d, k))).join(' → ') + '。');
     stack.add(id);
     for (const b of d.blocks) if (b.parent === id) visit(b.id);
-    for (const e of edges) if (e.start === id) visit(e.end);
     stack.delete(id);
     visited.add(id);
   }
   d.blocks.forEach(b => visit(b.id));
 }
 
-export function connect(d: Library, start: string, end: string, name: string) {
+export function connect(d: Library, start: string, end: string, name: string, directed = true) {
   if (start === end) throw Error('请选择两个不同的节点。');
   if (!/^\S{1,10}$/u.test(name)) throw Error('关系名限 1 至 10 个非空白字符。');
   const a = blockBy(d, start), b = blockBy(d, end);
-  if (name === '包含') {
+  if (!directed) {
     if (a.page !== b.page) throw Error('跨页内容请用引用或关联。');
     b.parent = a.id;
+    b.parentLabel = name;
     a.heading = true;
     b.heading = true;
     a.folded = false;
@@ -124,24 +185,7 @@ export function connect(d: Library, start: string, end: string, name: string) {
     if (d.links.some(l => l.start === start && l.end === end && l.label === name)) return;
     d.links.push({ id: uid(), start, end, label: name });
   }
-  if (name !== '包含' && name !== '递进') return;
-  checkOrder(d);
-  if (name === '递进') {
-    if (a.page !== b.page || (a.parent || '') !== (b.parent || '')) throw Error('递进跨越章节，请先调整主父级或改为反馈。');
-    if (!a.source && !a.ref && !a.window) a.heading = true;
-    if (!b.source && !b.ref && !b.window) b.heading = true;
-    const siblings = d.blocks.filter(i => i.page === a.page && (i.parent || '') === (a.parent || ''));
-    const remaining = new Set(siblings.map(i => i.id));
-    const order: NoteBlock[] = [];
-    while (remaining.size) {
-      const next = siblings.find(i => remaining.has(i.id) && !d.links.some(
-        l => l.label === '递进' && l.end === i.id && remaining.has(l.start)))!;
-      order.push(next);
-      remaining.delete(next.id);
-    }
-    let i = 0;
-    d.blocks = d.blocks.map(b => siblings.includes(b) ? order[i++] : b);
-  }
+  if (!directed) checkOrder(d);
 }
 
 // A subcanvas changes spatial membership only. The document still owns its blocks.
@@ -165,7 +209,7 @@ export function collect(d: Library, ids: string[], promote: boolean) {
     d.blocks.splice(d.blocks.indexOf(chosen[0]), 0, win);
     for (const b of d.blocks) {
       if (ids.includes(b.id)) b.page = sub.id;
-      if (b.parent && blockBy(d, b.parent).page !== b.page) b.parent = '';
+      if (b.parent && blockBy(d, b.parent).page !== b.page) { b.parent=''; delete b.parentLabel; }
     }
   }
   for (const b of chosen) { b.place = sub.id; b.group = ''; b.compact = false; }
@@ -181,7 +225,7 @@ export function release(d: Library, win: NoteBlock) {
   for (const b of d.blocks) {
     if (b.place === sub.id) b.place = win.place;
     if (b.page === sub.id) b.page = win.page;
-    if (b.parent === win.id) b.parent = win.parent;
+    if (b.parent === win.id) { b.parent = win.parent; delete b.parentLabel; }
   }
   d.pages.forEach(p => { if (p.parent === sub.id) p.parent = sub.parent; });
   removeBlock(d, win.id);
@@ -192,7 +236,7 @@ export function removeBlock(d: Library, id: string) {
   const block = blockBy(d, id);
   if (d.blocks.some(b => b.ref === id)) throw Error('请先移除指向原件的引用。');
   if (block.window) pageBy(d, block.window).hidden = false;
-  d.blocks.forEach(b => { if (b.parent === id) b.parent = block.parent; });
+  d.blocks.forEach(b => { if (b.parent === id) { b.parent = block.parent; delete b.parentLabel; } });
   d.blocks = d.blocks.filter(b => b.id !== id);
   d.links = d.links.filter(l => l.start !== id && l.end !== id);
 }

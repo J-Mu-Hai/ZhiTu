@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, ChevronDown, ChevronRight, Minus, FileText, ListTree, Plus, Search, X } from 'lucide-react';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
-import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, ordered, pageBy, tabName, title, uid, append } from './model';
+import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, readingOrder, ordered, pageBy, tabName, title, uid, append } from './model';
 import { useDesk } from './desk';
 
 export function Navigation({show, rename}: {
@@ -16,7 +16,7 @@ export function Navigation({show, rename}: {
   const sections = d.sections.filter(s=>s.book === section.book);
   const roots = d.pages.filter(i=>!i.parent && sections.some(s=>s.id === i.section));
   const visible = p.view === 'canvas' ? d.blocks.filter(b=>b.place === p.id) : documentBlocks(d,p.id);
-  const nodes = ordered(visible).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
+  const nodes = ordered(readingOrder(d,visible)).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
   const children = d.pages.filter(i=>i.parent === p.id && !i.hidden);
   const entries = visible.filter(b=>b.window && !children.some(c=>c.id===b.window));
   const [collapsed,setCollapsed] = useState(new Set<string>());
@@ -185,8 +185,6 @@ export function Inspector({close}:{close:()=>void}) {
             try {
               move(next.blocks,id,b.id,inside); checkOrder(next);
               const order = ordered(documentBlocks(next,p.id));
-              if (next.links.some(l => l.label === '递进' && order.some(i => i.id === l.start) && order.some(i => i.id === l.end) &&
-                order.indexOf(blockBy(next,l.start)) > order.indexOf(blockBy(next,l.end)))) throw Error('与递进顺序冲突，请先调整关系。');
               if (window.confirm('确认新的阅读顺序？\n' + order.map(i => '　'.repeat(ancestors(next.blocks,i).length) + label(next,i)).join('\n'))) {
                 change(n => { n.blocks = next.blocks; });
               }

@@ -455,6 +455,7 @@ export type NoteBlock = {
   "css"?: string;
   "js"?: string;
   "parent"?: string;
+  "parentLabel"?: string;
   "ref"?: string;
   "window"?: string;
   "display"?: "\u5d4c\u5165\u753b\u5e03" | "\u5b50\u9875\u5165\u53e3" | "\u5c55\u5f00\u4e3a\u7ae0\u8282" | "\u53ea\u5c55\u5f00\u5185\u5bb9" | "\u4ec5\u753b\u5e03\u663e\u793a";

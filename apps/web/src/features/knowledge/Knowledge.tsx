@@ -7,7 +7,7 @@ import { WebMemories } from '@/features/profile/WebMemories';
 import { assetDownloadUrl, uploadAsset, v1Fetch, webAuth } from '@/lib/v1-api';
 import type { CanvasEntry, NoteBlock, NotePage, TextNodeEntry } from '@/lib/v1-types';
 import { useLibrary } from './useLibrary';
-import { addPage, ancestors, append, blockBy, download, exportText, pageBy, tabName, title, uid } from './model';
+import { addPage, ancestors, append, blockBy, download, exportText, insertBeside, pageBy, tabName, title, uid } from './model';
 import { DeskContext, type Desk } from './desk';
 import type { Removal } from './deletion';
 import { Detail } from './Detail';
@@ -97,6 +97,12 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     edit('');
     setJump(j => ({id:focus,seq:j.seq+1}));
   }
+  function beside(anchor:string,below:boolean) {
+    const id = uid();
+    change(n=>{ insertBeside(n,anchor,below).id=id; });
+    select([]); edit(id);
+    setJump(j=>({id,seq:j.seq+1}));
+  }
   function add(props: Partial<NoteBlock> = {}) {
     const id = uid();
     change(n => { Object.assign(append(n,p.id),props,{id}); });
@@ -144,9 +150,9 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
       let targetId = '';
       change(n => {
         const target = to ? blockBy(n, to) : undefined;
-        const reuse = target && target.page === p.id && target.place === p.id
+        const reuse = target && !target.title && !target.source
           && (!target.kind || target.kind === 'text') && !target.window && !target.ref && !target.text.trim();
-        const block = reuse ? target : append(n, p.id);
+        const block = reuse ? target : target ? insertBeside(n,target.id,true) : append(n, p.id);
         if (!reuse) block.id = uid();
         block.text = type === '公式' ? '公式' : '交互演示';
         if (type === '公式') {
@@ -163,10 +169,6 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
           block.canvas.height = 260;
           block.graph.width = 240;
           block.graph.height = 156;
-        }
-        if (!reuse && to) {
-          n.blocks.pop();
-          n.blocks.splice(n.blocks.findIndex(b => b.id === to) + 1, 0, block);
         }
         n.current = p.id;
         targetId = block.id;
@@ -187,7 +189,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     });
     edit(''); select([]); close();
   }
-  const desk: Desk = {d,p,change,open,locate,select,selected:active,editing,insert,add,upload,jump,error:setMessage,
+  const desk: Desk = {d,p,change,open,locate,select,selected:active,editing,insert,beside,add,upload,jump,error:setMessage,
     edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
     remove: target => { setRemoval(target); show('删除'); },
     detail: i => { edit(''); setId(i); show('节点详情'); },

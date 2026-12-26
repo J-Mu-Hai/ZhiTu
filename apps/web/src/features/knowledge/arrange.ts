@@ -30,10 +30,61 @@ function grid(items:Tile[],space=gap) {
   return rows(lines,space,space);
 }
 
+// Alternate downward and upward passes so parallel paths stay in the same lane.
+// Keep the row width bounded, and use spare room to align a lone successor.
+function layered(lines:Vertex[][]):Tile {
+  const span = (line:Vertex[])=>line.reduce((w,v)=>w+v.width+gap,-gap);
+  const width = Math.max(...lines.map(span));
+  const centers = new Map<Vertex,number>();
+  for (const line of lines) {
+    let x = (width-span(line))/2;
+    for (const v of line) { centers.set(v,x+v.width/2); x+=v.width+gap; }
+  }
+  function align(line:Vertex[],down:boolean) {
+    const target = new Map<Vertex,number>();
+    for (const v of line) {
+      const adjacent = [...v.near].filter(w=>down ? w.rank<v.rank : w.rank>v.rank);
+      target.set(v,adjacent.length
+        ? adjacent.reduce((sum,w)=>sum+centers.get(w)!,0)/adjacent.length : centers.get(v)!);
+    }
+    line.sort((a,b)=>target.get(a)!-target.get(b)!);
+    let left=0, remaining=span(line);
+    for (const v of line) {
+      const x=Math.min(width-remaining,Math.max(left,target.get(v)!-v.width/2));
+      centers.set(v,x+v.width/2);
+      left=x+v.width+gap;
+      remaining-=v.width+gap;
+    }
+  }
+  for (let pass=0;pass<3;pass++) {
+    for (let i=1;i<lines.length;i++) align(lines[i],true);
+    for (let i=lines.length-2;i>=0;i--) align(lines[i],false);
+  }
+  return rows(lines.map(line=>[{
+    width,height:Math.max(...line.map(v=>v.height)),
+    move(x:number,y:number) {
+      for (const v of line) v.move(x+centers.get(v)!-v.width/2,y+(this.height-v.height)/2);
+    },
+  }]),gap,62);
+}
+
 function component(nodes:Vertex[]) {
   // Undirected neighbors stay near the first ranked node they touch.
   const directed = nodes.filter(t=>t.next.size || t.incoming);
-  if (!directed.length) return grid(nodes);
+  if (!directed.length) {
+    if (nodes.length<3) return grid(nodes);
+    // Start the undirected cluster at its most connected node, not the first imported leaf.
+    const hub = nodes.reduce((best,v)=>v.near.size>best.near.size?v:best);
+    const layers:Vertex[][] = [[hub]];
+    const seen = new Set([hub]);
+    for (const layer of layers) for (const v of layer) for (const w of v.near) {
+      if (seen.has(w)) continue;
+      seen.add(w);
+      w.rank=v.rank+1;
+      (layers[w.rank] ??= []).push(w);
+    }
+    return layered(layers);
+  }
   const queue = directed.filter(t=>!t.incoming);
   const pending = new Set(directed);
   for (let i=0;pending.size;i++) {
@@ -58,7 +109,7 @@ function component(nodes:Vertex[]) {
       queue.push(w);
     }
   }
-  return rows(lines,gap,68);
+  return layered(lines);
 }
 
 function layout(blocks:NoteBlock[],links:Library['links']) {
@@ -97,7 +148,16 @@ function layout(blocks:NoteBlock[],links:Library['links']) {
     parts.push(component(queue));
   }
   if (loose.length) parts.push(grid(loose));
-  return grid(parts,84);
+  // Wrap whole components according to their real footprint, including long chains.
+  const limit=Math.max(...parts.map(t=>t.width),Math.sqrt(parts.reduce((a,t)=>a+(t.width+64)*(t.height+64),0)*1.45));
+  const lines:Tile[][]=[[]];
+  let used=0;
+  for (const part of parts) {
+    if (used && used+part.width>limit) { lines.push([]); used=0; }
+    lines.at(-1)!.push(part);
+    used+=part.width+64;
+  }
+  return rows(lines,64,64);
 }
 
 export function arrange(d:Library,page:string,selection:string[] = []) {

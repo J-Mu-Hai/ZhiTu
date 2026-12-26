@@ -84,10 +84,10 @@ export function FormulaEditor({ b }: { b: NoteBlock }) {
       {palette.map(([name, snippet]) => <button key={name} type="button"
         onMouseDown={event => event.preventDefault()} onClick={() => insert(snippet)}>{name}</button>)}
     </div>
-    <textarea ref={ref} aria-label="公式 LaTeX" rows={3} value={draft}
+    <textarea autoFocus ref={ref} aria-label="公式 LaTeX" rows={3} value={draft}
       placeholder="输入 LaTeX，例如 \frac{a}{b}" onChange={event => write(event.target.value)}
       onKeyDown={event => { if (event.key === 'Escape') edit(''); }}
-      onBlur={() => { if (p.view === 'doc') edit(''); }}/>
+      onBlur={e => { if (p.view === 'doc' && !e.currentTarget.closest('dialog') && !e.currentTarget.parentElement?.contains(e.relatedTarget)) edit(''); }}/>
     <div className="kb-formula-actions"><button type="button" onClick={() => edit('')}>完成</button></div>
   </div>;
 }

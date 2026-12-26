@@ -16,6 +16,7 @@ export type Desk = {
   menu: (id: string) => void;
   link: (start: string, end?: string, existing?: string) => void;
   insert: (type: string, anchor?: string) => void;
+  beside: (id:string, below:boolean)=>void;
   add: (options?: Partial<NoteBlock>) => void;
   upload: (file: File, anchor?: string, point?: { x: number; y: number }) => void;
   jump: {id: string; seq: number; center?:boolean};

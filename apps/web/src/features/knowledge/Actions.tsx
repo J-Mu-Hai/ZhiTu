@@ -11,24 +11,36 @@ export function Relation({ start, end, existing, close }: Close & {start: string
   const [target, setTarget] = useState(end || '');
   const before = d.links.find(l => l.id === existing);
   const primary = existing?.startsWith('parent-');
-  const [name, setName] = useState(before?.label || (primary ? '包含' : '关联'));
+  const [directed,setDirected] = useState(!primary);
+  const [name, setName] = useState(before?.label || (primary && end ? blockBy(d,end).parentLabel || '包含' : '关联'));
   const [preview, setPreview] = useState<Library>();
   const [error, setError] = useState('');
+  const restructuring = existing ? primary===directed || target!==end : !directed;
   function prepare(remove: boolean) {
     const next = structuredClone(d);
-    if (primary && end) blockBy(next, end).parent = '';
+    if (existing && end && !remove && !restructuring) {
+      const caption=name.trim();
+      if (!/^\S{1,10}$/u.test(caption)) { setError('关系名限 1 至 10 个非空白字符。'); return; }
+      change(n=>{
+        if (primary) blockBy(n,end).parentLabel=caption;
+        else n.links.find(l=>l.id===existing)!.label=caption;
+      });
+      close();
+      return;
+    }
+    if (primary && end) { blockBy(next,end).parent=''; delete blockBy(next,end).parentLabel; }
     if (existing) next.links = next.links.filter(l => l.id !== existing);
     try {
-      if (!remove) connect(next, start, target, name.trim());
-      if (primary || ['包含', '递进'].includes(name)) setPreview(next);
+      if (!remove) connect(next, start, target, name.trim(), directed);
+      if (restructuring && !remove) setPreview(next);
       else { change(n => Object.assign(n, next)); close(); }
     } catch (e) { setError((e as Error).message); }
   }
   if (!existing && end) {
-    function quick(name:string) {
+    function quick(directed:boolean) {
       const next = structuredClone(d);
       try {
-        connect(next,start,target,name);
+        connect(next,start,target,directed?'递进':'包含',directed);
         change(n=>Object.assign(n,next));
         close();
       } catch(e) { setError((e as Error).message); }
@@ -36,8 +48,8 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     return <>
       <h2>连接节点</h2>
       <p>{label(d,blockBy(d,start))} → {label(d,blockBy(d,end))}</p>
-      <button className="primary" onClick={()=>quick('递进')}>有向 → 递进</button>
-      <button onClick={()=>quick('包含')}>无向 ─ 下一级</button>
+      <button className="primary" onClick={()=>quick(true)}>有向 → 递进</button>
+      <button onClick={()=>quick(false)}>无向 ─ 下一级</button>
       <small>递进调整同级阅读顺序。下一级将终点放到起点的目录下，线条不带箭头。</small>
       {error && <p role="alert">{error}</p>}
       <button onClick={close}>取消</button>
@@ -52,8 +64,9 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     </select>
     <input aria-label="关系名称" value={name} maxLength={10} onChange={e => { setName(e.target.value); setPreview(undefined); setError(''); }}/>
     <div className="kb-wrap">
-      {['包含','递进'].map(s =>
-        <button key={s} aria-pressed={s === name} onClick={() => { setName(s); setPreview(undefined); setError(''); }}>{s}</button>)}
+      <button aria-pressed={directed} onClick={()=>{setDirected(true);setPreview(undefined);}}>有向 → 递进</button>
+      <button aria-pressed={!directed} onClick={()=>{setDirected(false);setPreview(undefined);}}>无向 ─ 下一级</button>
+      <small>名称仅用于显示，改名不会改变连接方向。</small>
     </div>
     {error && <p role="alert">{error}</p>}
     {preview ? <>
@@ -64,7 +77,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     </> : <div className="kb-wrap">
       {existing && <button onClick={() => prepare(true)}>移除关系</button>}
       <button className="primary" disabled={!target || !name.trim()} onClick={() => prepare(false)}>
-        {primary || ['递进','包含'].includes(name) ? '预览调整' : '保存关系'}
+        {restructuring ? '预览调整' : '保存关系'}
       </button>
     </div>}
   </>;
@@ -107,7 +120,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
 }
 
 export function Selection({ compare }: {compare: () => void}) {
-  const {d,p,selected,select,change,link,menu,remove,detail} = useDesk();
+  const {d,p,selected,select,change,link,menu,remove,detail,edit} = useDesk();
   const items = d.blocks.filter(b => selected.includes(b.id));
   if (!items.length) return null;
   const first = items[0];
@@ -122,6 +135,7 @@ export function Selection({ compare }: {compare: () => void}) {
   return <div className="kb-selection">
     <button onClick={() => select([])}>× 已选 {items.length}</button>
     <button className="kb-alert" onClick={() => remove({ids:selected})}>{items.length === 1 && first.window ? '移除窗口' : items.length === 1 && first.ref ? '移除引用' : '删除所选'}</button>
+    {items.length === 1 && !first.window && !first.ref && <button onClick={()=>edit(first.id)}>直接编辑</button>}
     {items.length === 1 && !first.window && <button onClick={()=>detail(first.id)}>查看详情</button>}
     {items.length === 1 && <button onClick={() => menu(first.id)}>节点设置</button>}
     {items.length <= 2 && <button onClick={() => link(first.id, items[1]?.id)}>连线</button>}

@@ -111,3 +111,17 @@ async def test_formula_and_interactive_demo_blocks(app_client):
     invalid["blocks"][0]["kind"] = "video"
     headers["If-Match"] = '"1"'
     assert (await app_client.put(PATH, json=invalid, headers=headers)).status_code == 422
+
+
+async def test_connection_labels_do_not_determine_hierarchy(app_client):
+    headers = await register(app_client, "labels@example.com")
+    payload = deepcopy(LIBRARY)
+    child = dict(payload["blocks"][0], id="child", parent="item", parentLabel="例子")
+    payload["blocks"].append(child)
+    payload["links"] = [{"id": "edge", "start": "child", "end": "item", "label": "包含"}]
+    headers["If-Match"] = '"0"'
+    assert (await app_client.put(PATH, json=payload, headers=headers)).status_code == 200
+    assert (await app_client.get(PATH)).json()["data"] == payload
+    payload["blocks"][0]["parent"] = "child"
+    headers["If-Match"] = '"1"'
+    assert (await app_client.put(PATH, json=payload, headers=headers)).status_code == 422

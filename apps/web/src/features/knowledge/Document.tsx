@@ -41,7 +41,7 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 }
 
 function Rows({ page, path }: {page: string; path: string[]}) {
-  const { d, change, select, selected, editing, edit, menu, locate, link, detail } = useDesk();
+  const { d, change, select, selected, editing, edit, menu, locate, link, detail, beside } = useDesk();
   const items = ordered(documentBlocks(d, page), true);
   return <>{items.map(b => {
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
@@ -57,6 +57,14 @@ function Rows({ page, path }: {page: string; path: string[]}) {
         }}/>
         <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={16}/></button>
       </div>
+      <div className="kb-row-actions" onMouseDown={e=>e.preventDefault()}>
+        <button aria-label="在上方插入" onClick={()=>beside(b.id,false)}>＋上方</button>
+        {!b.ref && !b.window && <button onClick={()=>{
+          if (b.folded) change(n=>{blockBy(n,b.id).folded=false;});
+          edit(editing===b.id?'':b.id);
+        }}>{editing===b.id?'收起编辑':'编辑'}</button>}
+        <button aria-label="在下方插入" onClick={()=>beside(b.id,true)}>＋下方</button>
+      </div>
       {isTitle && <button className="kb-fold" aria-label={b.folded ? '展开章节' : '折叠章节'}
         onClick={() => change(n => { blockBy(n, b.id).folded = !b.folded; })}>
         {b.folded ? <ChevronRight size={16}/> : <ChevronDown size={16}/>}</button>}
@@ -64,7 +72,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
         ? <button className="kb-entry" onClick={() => locate(b.ref!)}><ArrowUpRight size={16}/>{label(d, b)}</button>
         : editing === b.id && !b.folded ? <Editor b={b}/>
         : <div className="kb-readable" tabIndex={0} title={special || /[$\\]/.test(text) ? '双击或按 Enter 查看详情' : undefined} onClick={e => {
-          if (e.currentTarget.querySelector('.katex,table,pre,img')) return;
+          if (special || (e.target as HTMLElement).closest('.katex,.katex-display,table,pre,img')) return;
           if ((e.target as HTMLElement).closest('a,.kb-formula') || window.getSelection()?.toString()) return;
           if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
           edit(b.id);
@@ -83,7 +91,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
 }
 
 export function Document() {
-  const { d, p, jump, change, add, insert, edit, upload } = useDesk();
+  const { d, p, jump, change, add, beside, insert, edit, upload } = useDesk();
   const scroll = useRef<HTMLDivElement>(null);
   const rows = documentBlocks(d, p.id);
   const empty = rows.length === 1 && !rows[0].text && !rows[0].window && !rows[0].ref
@@ -109,7 +117,7 @@ export function Document() {
       <input className="kb-title" aria-label="页面标题" placeholder="未命名页面" value={p.title}
         onChange={e => change(n => { pageBy(n).title = e.target.value; })}
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-          if (rows[0]) edit(rows[0].id); else add();
+          if (empty) edit(rows[0].id); else if (rows[0]) beside(rows[0].id,false); else add();
         } }}/>
       <Rows page={p.id} path={[p.id]}/>
       <div className="kb-quick">

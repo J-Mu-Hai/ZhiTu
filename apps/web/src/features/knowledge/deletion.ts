@@ -28,7 +28,7 @@ export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
   const current = pageBy(d);
   const root = 'page' in target ? pageBy(d,target.page) : undefined;
   for (const b of lifted) {
-    while (b.parent && ids.has(b.parent)) b.parent = blockBy(d,b.parent).parent;
+    while (b.parent && ids.has(b.parent)) { b.parent = blockBy(d,b.parent).parent; delete b.parentLabel; }
   }
   for (const b of returning) {
     b.place = b.page;

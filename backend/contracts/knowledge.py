@@ -73,6 +73,7 @@ class NoteBlock(Record):
     css: str = ""
     js: str = ""
     parent: str = ""
+    parentLabel: str = Field(default="", max_length=10, pattern=r"^\S*$")
     ref: str = ""
     window: str = ""
     display: Literal["嵌入画布", "子页入口", "展开为章节", "只展开内容", "仅画布显示"] = "子页入口"
@@ -111,7 +112,7 @@ def acyclic(arcs: list[tuple[str, str]]) -> None:
             if not incoming[child]:
                 ready.append(child)
     if any(incoming.values()):
-        raise ValueError("目录、包含或递进关系不能成环。")
+        raise ValueError("目录层级不能成环。")
 
 
 class Library(Record):
@@ -156,7 +157,5 @@ class Library(Record):
         for link in self.links:
             if link.start == link.end or link.start not in blocks or link.end not in blocks:
                 raise ValueError("连线端点错误。")
-            if link.label in ("包含", "递进"):
-                arcs.append((link.start, link.end))
         acyclic(arcs)
         return self

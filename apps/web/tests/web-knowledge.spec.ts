@@ -61,6 +61,8 @@ test('structured Markdown, independent windows and persistent canvas zoom',async
   await page.locator('.kb-card').last().dblclick();
   await button(page,'编辑节点').click();
   await page.getByLabel('节点正文').fill('布局独立保存');
+  await button(page,'完成编辑').click();
+  await button(page,'关闭').click();
   await button(page,'文档').click();
   await expect(page.locator('.kb-readable').last()).toHaveText('布局独立保存');
   await button(page,'自由画布').click();
@@ -133,7 +135,7 @@ test('subcanvas preserves document order and real link endpoints',async ({page},
   await button(page,'删除所选').click();
   await expect(page.getByRole('dialog')).toContainText('2 个内容节点');
   await button(page,'确认删除').click();
-  await expect(page.locator('.kb-readable')).toHaveText(['观察','结论']);
+  await expect(page.locator('.kb-readable')).toHaveText(['结论','观察']); // remaining arrow points from 结论 to 观察
   await button(page,'撤销').click();
   await page.getByLabel('选择 提出假设').check();
   await page.getByLabel('选择 实验').check();
@@ -171,8 +173,8 @@ test('cycle checks, plain split and invalid directives',async () => {
   expect(()=>move(split.pages,split.pages[1].id,split.pages[2].id,true)).toThrow(/后代/);
   const doc = parseImport(sample,'course',false);
   const [a,b] = doc.blocks.slice(1);
-  connect(doc,a.id,b.id,'包含');
-  expect(()=>connect(structuredClone(doc),b.id,a.id,'递进')).toThrow(/成环/);
+  connect(doc,a.id,b.id,'例子',false);
+  expect(()=>connect(structuredClone(doc),b.id,a.id,'递进',false)).toThrow(/成环/);
   connect(doc,b.id,a.id,'反馈');
   expect(doc.blocks).toHaveLength(3);
   expect(()=>parseImport(sample.replace('layout root','layout'),'course',false)).toThrow('第 3 行');
@@ -745,5 +747,115 @@ test.describe('touch arrangement',()=>{
     await button(page,'自动整理').tap();
     await expect(page.locator('.kb-card')).toHaveCount(4);
     for (const card of await page.locator('.kb-card').all()) await expect(card).toBeInViewport({ratio:.98});
+  });
+});
+
+test('document insertion around a rich heading and inside its math, plus large editing',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill('# 试验\n## 定义\n说明\n\n$$\nx^2\n$$\n\n结尾\n## 第二节');
+  await button(page,'确认导入').click();
+  const row=page.locator('.kb-row').filter({hasText:'定义'}).first();
+  await row.getByRole('button',{name:'在上方插入'}).click();
+  const editor=page.getByLabel('Markdown 正文');
+  await editor.fill('引入');
+  await page.getByLabel('页面标题').click();
+  await row.getByRole('button',{name:'在下方插入'}).click();
+  await editor.fill('下一段');
+  await page.getByLabel('页面标题').click();
+  await row.getByRole('button',{name:'编辑',exact:true}).click();
+  await button(page,'＋公式上方').click();
+  await page.keyboard.insertText('公式前');
+  await button(page,'＋公式下方').click();
+  await page.keyboard.insertText('公式后');
+  await button(page,'＋标题下方').click();
+  await page.keyboard.insertText('新导言');
+  await expect(editor).toHaveValue(/定义\s+新导言\s+说明\s+公式前\s+\$\$\s+x\^2\s+\$\$\s+公式后\s+结尾/);
+  await page.getByLabel('页面标题').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['引入',/新导言/,'下一段','第二节']);
+  await row.locator('.katex-display').dblclick();
+  await button(page,'全屏阅读').click();
+  await button(page,'编辑节点').click();
+  await page.getByLabel('节点正文').fill('## 定义\n新内容 $y^2$');
+  await expect(page.locator('.kb-detail[data-full=true] .kb-live-preview .katex')).toHaveCount(1);
+  await button(page,'完成编辑').click();
+  await button(page,'关闭').click();
+  await expect(row).toContainText('新内容');
+});
+
+test('renaming a parent and a directed link preserves direction and reading order',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(`<!-- zt:page p -->
+# 命名
+<!-- zt:block b -->
+其次
+<!-- zt:block a -->
+首先
+<!-- zt:block c -->
+附注
+<!-- zt:link a 推导 b -> -->
+<!-- zt:link a 举例 c -- -->`);
+  await button(page,'确认导入').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['首先','附注','其次']);
+  await button(page,'推导').click();
+  await page.getByLabel('关系名称').fill('包含');
+  await button(page,'保存关系').click();
+  await button(page,'自由画布').click();
+  const line=page.locator('.react-flow__edge').filter({hasText:'举例'}).locator('.react-flow__edge-interaction');
+  const point=await line.evaluate(el=>{
+    const path=el as SVGPathElement;
+    const p=path.getPointAtLength(path.getTotalLength()/2).matrixTransform(path.getScreenCTM()!);
+    return {x:p.x,y:p.y};
+  });
+  await page.mouse.click(point.x,point.y);
+  await page.getByLabel('关系名称').fill('说明');
+  await button(page,'保存关系').click();
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(page.locator('.react-flow__edge').filter({hasText:'说明'})).toHaveCount(1);
+  await button(page,'文档').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['首先','附注','其次']);
+  await button(page,'折叠 首先').click();
+  await expect(button(page,'定位 附注')).toHaveCount(0);
+  await expect(button(page,'定位 其次')).toBeVisible();
+});
+
+test('a single successor aligns with its actual branch',async ()=>{
+  const {parseImport} = await import('../src/features/knowledge/markdown');
+  const d=parseImport(diamond.replace('<!-- zt:link left 进入 end -->',''),'course',false);
+  const [,end,left,right]=d.blocks;
+  expect(end.canvas.x).toBe(right.canvas.x);
+  expect(end.canvas.x).not.toBe(left.canvas.x);
+});
+
+test.describe('touch editing',()=>{
+  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  test('switch from full screen to card editing and insert beside a formula',async ({page})=>{
+    await enter(page);
+    await button(page,'写正文').tap();
+    await page.getByLabel('Markdown 正文').fill('## 量化\n\n$$\nx^2\n$$');
+    await button(page,'自由画布').tap();
+    await page.locator('.kb-card').tap();
+    await button(page,'查看详情').tap();
+    await button(page,'全屏阅读').tap();
+    await button(page,'编辑节点').tap();
+    await page.getByLabel('节点正文').fill('## 量化\n\n$$\ny^2\n$$');
+    await expect(page.locator('.kb-live-preview .katex')).toHaveCount(1);
+    await button(page,'完成编辑').tap();
+    await button(page,'关闭').tap();
+    await button(page,'直接编辑').tap();
+    await expect(page.getByLabel('节点正文')).toHaveValue(/y\^2/);
+    await button(page,'文档').tap();
+    await button(page,'在下方插入').tap();
+    await page.getByLabel('Markdown 正文').fill('/');
+    await page.getByRole('menuitem',{name:'公式',exact:true}).tap();
+    await page.getByLabel('公式 LaTeX').fill('z^2');
+    await button(page,'完成').tap();
+    await page.locator('.kb-row').last().getByRole('button',{name:'在上方插入'}).tap();
+    await page.getByLabel('Markdown 正文').fill('两式之间');
+    await page.getByLabel('页面标题').tap();
+    await expect(page.locator('.kb-readable').nth(1)).toHaveText('两式之间');
+    await expect(page.locator('.kb-readable .katex')).toHaveCount(2);
   });
 });

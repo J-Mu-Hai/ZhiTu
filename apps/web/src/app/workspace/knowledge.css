@@ -287,3 +287,34 @@
   & .kb-formula { min-height:35vh; font-size:1.25em; }
   & .kb-demo iframe { min-height:55dvh; }
 }
+
+.web-workspace .kb {
+  & .kb-row-actions { display:flex; gap:2px; justify-content:flex-end; opacity:.62; }
+  & .kb-row:is(:hover,:focus-within) > .kb-row-actions { opacity:1; }
+  & :is(.kb-row-actions,.kb-insert-line) button { font-size:12px; padding:3px 7px; color:var(--purple); line-height:1.6; }
+  & .kb-insert-line { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+  & .kb-insert-line button { background:var(--wash); }
+  & .kb-live-preview { margin-top:24px; border-top:1px solid var(--line); padding-top:14px; }
+  & .kb-live-preview small { color:var(--muted); }
+  & .kb-detail .kb-editor textarea { min-height:26vh; max-height:53vh; font-size:16px; overflow:auto; }
+  & .kb-detail .kb-formula-editor textarea { min-height:22vh; font-size:16px; }
+  & .kb-detail .kb-demo-editor textarea { min-height:42vh; }
+  & .kb-card[data-mode=原位编辑] { overflow:visible; }
+  & .kb-card[data-mode=原位编辑] > :is(.kb-demo-editor,.kb-formula-editor) { max-height:100%; overflow:auto; }
+}
+@media (pointer:coarse) {
+  .web-workspace .kb .kb-row-actions button { min-height:34px; }
+}
+@media (min-width:1000px) {
+  .kb-detail[data-full=true] article:has(.kb-live-preview) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px;
+    align-items:start; max-width:1580px; padding-top:32px;
+  }
+  .web-workspace .kb .kb-detail[data-full=true] .kb-live-preview {
+    margin:0; padding:0 0 0 28px; border-top:none; border-left:1px solid var(--line);
+    max-height:calc(100dvh - 145px); overflow:auto;
+  }
+  .web-workspace .kb .kb-detail[data-full=true] .kb-editor textarea {
+    max-height:calc(100dvh - 210px); min-height:48vh;
+  }
+}

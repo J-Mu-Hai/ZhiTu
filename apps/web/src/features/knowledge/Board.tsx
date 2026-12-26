@@ -3,10 +3,10 @@ import {
   Background, BaseEdge, getBezierPath, useInternalNode, type EdgeProps, Handle, MarkerType, NodeResizer, Position, ReactFlow, ReactFlowProvider,
   SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
-import { ArrowUpRight, Network, Ellipsis, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Network, Pencil, Ellipsis, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage } from '@/lib/v1-types';
-import { append, blockBy, label, original, pageBy, uid } from './model';
+import { append, blockBy, documentBlocks, label, ordered, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
 import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
@@ -23,12 +23,14 @@ function presentation(b: NoteBlock, editing: string) {
 function cardWidth(b: NoteBlock, editing: string) {
   const mode = presentation(b,editing);
   if (mode === '仅标题') return Math.min(b.canvas.width,212);
+  if (mode==='原位编辑' && !b.autoSize) return Math.max(b.canvas.width,280);
   return b.canvas.width;
 }
 
 function cardHeight(b: NoteBlock, editing: string) {
   const mode = presentation(b,editing);
   if (mode === '仅标题') return Math.min(b.canvas.height,68);
+  if (mode==='原位编辑' && !b.autoSize) return Math.max(b.canvas.height,b.kind==='demo'?370:b.kind==='formula'?250:155);
   return b.canvas.height;
 }
 
@@ -56,6 +58,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
     <NodeResizer isVisible={selected && (writing || mode === '全文')} minWidth={125} minHeight={58} color="var(--workspace-accent)"/>
     <Handle type="target" position={Position.Left}/>
     <div className="kb-card-tools nodrag">
+      {!b.window && !b.ref && <button aria-label={writing?'结束编辑':'原位编辑'} onClick={()=>edit(writing?'':b.id)}><Pencil size={14}/></button>}
       <button aria-label={b.window ? '进入空间' : '打开节点详情'} onClick={enter}><ArrowUpRight size={14}/></button>
       <button className="kb-alert" aria-label={b.window ? '移除窗口' : b.ref ? '移除引用' : '删除节点'} onClick={() => remove({ids:[b.id]})}><Trash2 size={14}/></button>
       <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={14}/></button>
@@ -145,7 +148,7 @@ function Surface({page, windowBlock}: Props) {
   function edge(id: string, a: string, b: string, name: string, main = false) {
     const source = endpoint(a), target = endpoint(b);
     if (!source || !target || source === target) return;
-    if (edges.some(e => e.source === source && e.target === target && e.label === name)) return;
+    if (edges.some(e => e.source === source && e.target === target && e.label === name && e.id.startsWith('parent-')===id.startsWith('parent-'))) return;
     const labeled = logic || ids.includes(source) || ids.includes(target);
     const color = main ? '#8771cb' : '#9992ae';
     edges.push({id, source, target, label: name, type: 'relation', animated: false,
@@ -154,12 +157,14 @@ function Surface({page, windowBlock}: Props) {
       labelBgStyle:{opacity:labeled ? .96 : 0,fill:'#f4f0ff'}});
   }
   for (const b of d.blocks) {
-    if (b.parent) edge('parent-' + b.id, b.parent, b.id, '包含', true);
+    if (b.parent) edge('parent-' + b.id, b.parent, b.id, b.parentLabel || '包含', true);
     if (logic && b.ref && page.filter !== '文档主干') edge('ref-' + b.id, b.id, b.ref, '引用');
   }
+  const spine = logic && page.filter==='文档主干'
+    ? new Map(ordered(documentBlocks(d,page.id)).map((b,i)=>[b.id,i])) : undefined;
   for (const l of d.links) {
-    if (logic && page.filter === '文档主干' && l.label !== '递进') continue;
-    edge(l.id, l.start, l.end, l.label, l.label === '递进');
+    if (spine && (!spine.has(l.start) || !spine.has(l.end) || spine.get(l.start)!>=spine.get(l.end)!)) continue;
+    edge(l.id, l.start, l.end, l.label, true);
   }
   const focus = ids[0] || page.focus;
   const visible = logic && page.filter === '局部关系' && focus && shown.some(i => i.id === focus)
@@ -278,6 +283,11 @@ function Surface({page, windowBlock}: Props) {
         e.preventDefault(); void flow.zoomTo(1); return;
       }
       if (!ids.length) return;
+      if (e.key==='F2' && ids.length===1) {
+        const b=blockBy(d,ids[0]);
+        if (!b.window && !b.ref) { e.preventDefault(); edit(b.id); }
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault(); e.stopPropagation(); remove({ids}); return;
       }
