@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import math from '@vscode/markdown-it-katex';
 import 'katex/dist/katex.min.css';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
 import { append, blockBy, collect, heading, uid } from './model';
@@ -19,14 +19,28 @@ export function Render({ text }: {text: string}) {
 }
 
 export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
-  const { change, edit, insert, upload, add, p, select, link } = useDesk();
+  const { d, change, edit, insert, upload, add, p, select, link } = useDesk();
   const ref = useRef<HTMLTextAreaElement>(null);
   const [slash, setSlash] = useState(-1);
   const [range, setRange] = useState<[number, number]>();
+  // The card inside React Flow receives its block through the node store, which
+  // updates one render behind the library. Keep the editor's own draft so an IME
+  // composition is never reset by that stale value prop between keystrokes.
+  const [draft, setDraft] = useState(() => blockBy(d, b.id)?.text ?? b.text);
+  const composing = useRef(false);
+  const shownId = useRef(b.id);
+  useEffect(() => {
+    if (shownId.current !== b.id) {
+      shownId.current = b.id;
+      setDraft(b.text);
+      return;
+    }
+    if (!composing.current && document.activeElement !== ref.current) setDraft(b.text);
+  }, [b.id, b.text]);
   function extract(action: string) {
     if (!range) return;
     const [start, end] = range;
-    const chosen = b.text.slice(start, end);
+    const chosen = draft.slice(start, end);
     const id = start === 0 ? b.id : uid();
     change(n => {
       const item = blockBy(n,b.id);
@@ -61,9 +75,11 @@ export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean
     });
   }
   function choose(key: string) {
-    const start = slash < 0 ? b.text.length : slash;
+    const start = slash < 0 ? draft.length : slash;
     const value = templates[key] ?? '';
-    update(b.text.slice(0, start) + value + b.text.slice(slash < 0 ? start : start + 1));
+    const next = draft.slice(0, start) + value + draft.slice(slash < 0 ? start : start + 1);
+    setDraft(next);
+    update(next);
     setSlash(-1);
     if (!(key in templates)) insert(key, b.id);
     else requestAnimationFrame(() => {
@@ -73,15 +89,22 @@ export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean
   }
   return <div className="kb-editor nodrag nowheel nopan">
     <textarea ref={ref} aria-label={compact ? '节点正文' : 'Markdown 正文'} autoFocus rows={compact ? 3 : 1}
-      placeholder="开始书写，输入 / 插入内容…" value={b.text}
+      placeholder="开始书写，输入 / 插入内容…" value={draft}
       onChange={e => {
         const { value, selectionStart } = e.target;
         setSlash(value[selectionStart - 1] === '/' && (!value[selectionStart - 2] || /\s/.test(value[selectionStart - 2])) ? selectionStart - 1 : -1);
+        setDraft(value);
         update(value);
       }}
       onSelect={e => {
-        const {selectionStart:a,selectionEnd:z} = e.currentTarget;
-        setRange(!compact && !b.source && b.page === p.id && b.text.slice(a,z).trim() ? [a,z] : undefined);
+        const {selectionStart:a,selectionEnd:z,value} = e.currentTarget;
+        setRange(!compact && !b.source && b.page === p.id && value.slice(a,z).trim() ? [a,z] : undefined);
+      }}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={e => {
+        composing.current = false;
+        setDraft(e.currentTarget.value);
+        update(e.currentTarget.value);
       }}
       onPaste={e => {
         const file = e.clipboardData.files[0];
@@ -97,8 +120,12 @@ export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean
         }
       }}
       onBlur={() => {
+        composing.current = false;
+        const live = blockBy(d, b.id);
+        if (live && live.text !== draft) setDraft(live.text);
         setSlash(-1);
-        if (!b.source?.shared && /^#{1,6}\s/m.test(b.text) && b.text.includes('\n#')) {
+        const text = live?.text ?? draft;
+        if (!b.source?.shared && /^#{1,6}\s/m.test(text) && text.includes('\n#')) {
           change(next => {
             const item = blockBy(next, b.id);
             if (item) splitHeadings(next, item);

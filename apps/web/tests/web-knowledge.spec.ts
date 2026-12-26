@@ -340,3 +340,15 @@ test('deletion handles shared references, nested pages and spatial membership',a
   expect(d.pages).not.toContain(sub);
   expect(pageBy(d).section).toBe(root.section);
 });
+
+test('canvas node keeps Chinese IME composition',async ({page})=>{
+  await enter(page);
+  await button(page,'自由画布').click();
+  await page.locator('.kb-card').first().dblclick();
+  const editor = page.getByLabel('节点正文');
+  await editor.click();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
+  await cdp.send('Input.insertText', { text: '你' });
+  await expect(editor).toHaveValue('你');
+});

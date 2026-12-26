@@ -731,6 +731,8 @@ td:first-child { min-width: 100px; }
 <ul><li>从 codex/zt051-violet 的 7c0ac3d 建立 codex/zt052-knowledge。实现多库分区、页面树、文档、自由画布、逻辑网络、搜索定位、引用与来源、子画布和 Markdown 导入导出。旧记忆未迁移或删除。升级服务前运行 <code>python -m alembic -c backend/alembic.ini upgrade head</code>，前端按锁文件安装依赖。</li><li>修正移动端缺少 randomUUID 时的初始化、解散子画布时的卸载顺序和连线端点重绘。生产构建通过，原有模块仍有 ESLint 警告。隔离验收 20261226-141357-7c0ac3d 共 12 项通过。验证导入两页一窗口一条关系、缺失 ID 报行号和禁用确认、双窗口缩放、公式图片与卡片尺寸恢复、拖动不改文章顺序、收拢解散后原始端点、跨页引用、成长笔记回写、历史记忆与手机触控。</li><li>后端知识库、V1 API、附件、记忆、成长空间、画布连线与布局、迁移一致性共 31 项通过。TypeScript、知识库 ESLint、改动文件 Ruff、V1 类型同步检查通过。使用 SQLite 和 Chromium，移动端为 390×844 触控模拟，未测试 PostgreSQL、Android 真机或大体量并发编辑。</li><li>验收入口为「知识库 → 导入」。粘贴第 05 节示例后确认，在子页的三视图之间切换。成长空间中保存文本节点后可从详情收录。旧记忆在页面目录底部。当前冲突时手动下载草稿，未提供自动合并。</li></ul>
 <h2>2026-12-26 · ZT-053 统一画布和删除操作</h2>
 <ul><li>保留文档和自由画布。自动显示模式在缩放低于 75% 时显示摘要和关系，低于 46% 时只显示标题。恢复原始比例后卡片位置和尺寸不变。调整逆向和纵向连线的端点。</li><li>补全节点、多选、引用、窗口、页面及子画布的删除确认和撤销。删除原件前列出受影响的入口和引用。移除最后一个窗口后，可从目录打开原件。</li><li>生产构建及 Chromium 隔离验收 20261226-150929-f356bd0 共 15 项通过，覆盖桌面与手机触控模拟。类型同步、TypeScript、知识库 ESLint 和相关后端 Ruff 通过。未验 Android 真机。按负责人最终要求只交付从 7c0ac3d 开始的 Git 增量包，未推送远程。</li></ul>
+<h2>2026-12-26 · ZT-053 知识库节点中文输入修复</h2>
+<ul><li>自由画布卡片节点的 React Flow 节点数据比知识库状态晚一帧，受控 textarea 在拼音组合期间被旧值回写，导致候选窗闪烁并只留下拼音。节点编辑器改为本地草稿，仅在未聚焦且未组合时同步外部值；斜杠菜单、选区操作和失焦拆标题行为保持不变。</li><li>使用 Chromium CDP 模拟组合输入，标题、文档正文和画布节点的中文提交均正常；新增回归用例 <code>canvas node keeps Chinese IME composition</code> 通过。类型检查、知识库 ESLint 通过，未改后端。真实 Windows 输入法仍由负责人在本地窗口验收。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>
