@@ -71,9 +71,6 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
       {(child ? ['展开为章节','只展开内容','嵌入画布','子页入口','仅画布显示'] : ['子页入口','仅画布显示']).map(s =>
         <option key={s} value={s}>{!child && s === '子页入口' ? '显示正文' : s}</option>)}
     </select></label>
-    <label>画布展示 <select value={b.detail || '自动'} onChange={e => update({detail:e.target.value as NoteBlock['detail']})}>
-      {['自动','仅标题','摘要','原位编辑'].map(s => <option key={s}>{s}</option>)}
-    </select></label>
     <label>字号 {b.font || 16} px <input type="range" min={12} max={32} value={b.font || 16} onChange={e => update({font:Number(e.target.value)})}/></label>
     {child && <>
       <input aria-label="子画布名称" value={child.title} onChange={e => change(n => { pageBy(n, child.id).title = e.target.value; })}/>

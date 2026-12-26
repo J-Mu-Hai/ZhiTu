@@ -24,7 +24,12 @@ export function Render({ text }: {text: string}) {
 export function BlockBody({ b, text }: { b: NoteBlock; text?: string }) {
   if (b.kind === 'formula') return <Formula latex={b.formula || ''}/>;
   if (b.kind === 'demo') return <Demo title={b.text} html={b.html || ''} css={b.css || ''} js={b.js || ''}/>;
-  return <Render text={text ?? b.text}/>;
+  const body = text ?? b.text;
+  if (b.title !== undefined) return <div className="kb-text-card">
+    {b.title.trim() && <strong className="kb-card-title">{b.title}</strong>}
+    {body && <Render text={body}/>}
+  </div>;
+  return <Render text={body}/>;
 }
 
 export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
@@ -36,22 +41,53 @@ export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean
 function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
   const { d, change, edit, insert, upload, add, p, select, link } = useDesk();
   const ref = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const live = blockBy(d, b.id) ?? b;
+  const titleField = live.title !== undefined;
   const [slash, setSlash] = useState(-1);
   const [range, setRange] = useState<[number, number]>();
   // The card inside React Flow receives its block through the node store, which
   // updates one render behind the library. Keep the editor's own draft so an IME
   // composition is never reset by that stale value prop between keystrokes.
-  const [draft, setDraft] = useState(() => blockBy(d, b.id)?.text ?? b.text);
+  const [draft, setDraft] = useState(() => live.text);
+  const [titleDraft, setTitleDraft] = useState(() => live.title ?? '');
+  const [bodyOpen, setBodyOpen] = useState(() => !!live.text);
   const composing = useRef(false);
   const shownId = useRef(b.id);
   useEffect(() => {
     if (shownId.current !== b.id) {
       shownId.current = b.id;
-      setDraft(b.text);
+      const current = blockBy(d, b.id);
+      setDraft(current?.text ?? b.text);
+      setTitleDraft(current?.title ?? b.title ?? '');
+      setBodyOpen(!!(current?.text ?? b.text));
       return;
     }
     if (!composing.current && document.activeElement !== ref.current) setDraft(b.text);
-  }, [b.id, b.text]);
+    if (titleField && document.activeElement !== titleRef.current) setTitleDraft(b.title ?? '');
+  }, [b.id, b.text, b.title, titleField, d]);
+  function updateTitle(value: string) {
+    setTitleDraft(value);
+    change(next => {
+      const item = blockBy(next, b.id);
+      if (item && item.title !== value) item.title = value;
+    });
+  }
+  function openBody() {
+    setBodyOpen(true);
+    const current = blockBy(d, b.id);
+    if (current && !current.text && current.canvas.height < 120) {
+      change(next => {
+        const item = blockBy(next, b.id);
+        if (!item) return;
+        item.canvas.width = Math.max(item.canvas.width, 320);
+        item.canvas.height = 200;
+        item.graph.width = Math.max(item.graph.width, 220);
+        item.graph.height = 140;
+      });
+    }
+    requestAnimationFrame(() => ref.current?.focus());
+  }
   function extract(action: string) {
     if (!range) return;
     const [start, end] = range;
@@ -103,7 +139,15 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
     });
   }
   return <div className="kb-editor nodrag nowheel nopan">
-    <textarea ref={ref} aria-label={compact ? '节点正文' : 'Markdown 正文'} autoFocus rows={compact ? 3 : 1}
+    {titleField && <input ref={titleRef} className="kb-node-title" aria-label="节点标题" placeholder="标题"
+      autoFocus={!bodyOpen} value={titleDraft} onChange={event => updateTitle(event.target.value)}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Escape') { edit(''); return; }
+        if (event.key === 'Enter') { event.preventDefault(); openBody(); }
+      }}/>}
+    {(!titleField || bodyOpen) && <textarea ref={ref} aria-label={compact ? '节点正文' : 'Markdown 正文'}
+      autoFocus={!titleField || bodyOpen} rows={compact ? 3 : 1}
       placeholder="开始书写，输入 / 插入内容…" value={draft}
       onChange={e => {
         const { value, selectionStart } = e.target;
@@ -134,7 +178,7 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
           else edit('');
         }
       }}
-      onBlur={() => {
+      onBlur={event => {
         composing.current = false;
         const live = blockBy(d, b.id);
         if (live && live.text !== draft) setDraft(live.text);
@@ -146,8 +190,8 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
             if (item) splitHeadings(next, item);
           }, false);
         }
-        if (!compact && p.view === 'doc') edit('');
-      }}/>
+        if (!compact && p.view === 'doc' && event.relatedTarget !== titleRef.current) edit('');
+      }}/>}
     {range && <div className="kb-wrap" onMouseDown={e => e.preventDefault()}>
       {['设为知识节点','关联已有知识','提为子页'].map(action =>
         <button key={action} onClick={() => extract(action)}>{action}</button>)}

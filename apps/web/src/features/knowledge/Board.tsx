@@ -12,35 +12,31 @@ import { demoSeed } from './Demo';
 
 type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number}, 'card'>;
 
-function presentation(b: NoteBlock, zoom: number, editing: string) {
-  if (!b.window && !b.ref && (editing === b.id || b.detail === '原位编辑')) return '原位编辑';
+function presentation(b: NoteBlock, editing: string) {
+  if (!b.window && !b.ref && editing === b.id) return '原位编辑';
   if (b.compact) return '仅标题';
-  if (b.detail && b.detail !== '自动') return b.detail;
-  return zoom < .46 ? '仅标题' : zoom < .75 ? '摘要' : '全文';
+  return '全文';
 }
 
-function cardWidth(b: NoteBlock, zoom: number, editing: string) {
-  const mode = presentation(b,zoom,editing);
+function cardWidth(b: NoteBlock, editing: string) {
+  const mode = presentation(b,editing);
   if (mode === '仅标题') return Math.min(b.canvas.width,212);
-  if (mode === '摘要') return Math.min(b.canvas.width,260);
   return b.canvas.width;
 }
 
-function cardHeight(b: NoteBlock, zoom: number, editing: string) {
-  const mode = presentation(b,zoom,editing);
+function cardHeight(b: NoteBlock, editing: string) {
+  const mode = presentation(b,editing);
   if (mode === '仅标题') return Math.min(b.canvas.height,68);
-  if (mode === '摘要') return Math.min(b.canvas.height,!b.ref && !b.window && !b.text.trim().includes('\n') ? 76 : 116);
   return b.canvas.height;
 }
 
 function Card({data, selected}: NodeProps<CardNode>) {
   const { d, menu, open, editing, edit, locate, select, remove } = useDesk();
-  const {block: b, logic, count} = data;
-  const { zoom } = useViewport();
+  const {block: b, count} = data;
   // React Flow can keep the outgoing card for one render after a subcanvas is dissolved.
   if (!blockBy(d, b.id)) return null;
   const raw = original(d, b);
-  const mode = presentation(b,zoom,editing);
+  const mode = presentation(b,editing);
   const writing = mode === '原位编辑';
   const name = label(d, b);
   const enter = () => {
@@ -48,9 +44,9 @@ function Card({data, selected}: NodeProps<CardNode>) {
     else if (b.ref) locate(b.ref);
     else { select([b.id]); edit(b.id); }
   };
-  return <div className="kb-card" data-simple={!logic && !b.window && !b.ref && !b.heading && (!raw.kind || raw.kind === 'text') && !d.links.some(l => l.start === b.id || l.end === b.id) && mode === '全文'}
+  return <div className="kb-card" data-simple={!b.window && !b.ref && !b.heading && (!raw.kind || raw.kind === 'text') && raw.title === undefined && !d.links.some(l => l.start === b.id || l.end === b.id) && mode === '全文'}
     data-active={selected} data-mode={writing ? '原位编辑' : mode}
-    style={{ fontSize: (b.font || 16) * (logic && !writing ? Math.min(1.85,1/zoom) : 1) }} onDoubleClick={e => {
+    style={{ fontSize: b.font || 16 }} onDoubleClick={e => {
       e.stopPropagation();
       if (!(e.target as HTMLElement).closest('textarea,button,a')) enter();
     }}>
@@ -67,8 +63,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
         <button className="kb-entry nodrag" onClick={enter}>↗ {name}</button>
         {mode !== '仅标题' && <div>{d.blocks.filter(i => i.place === b.window).slice(0, 5).map(i => <p key={i.id}>{label(d, i)}</p>)}</div>}
       </> : mode === '仅标题' ? <strong>{name}</strong>
-        : mode === '摘要' ? <><strong>{name}</strong><p>{raw.text.split('\n').slice(1).join(' ').slice(0, 110)}</p></>
-        : raw.kind === 'formula' || raw.kind === 'demo' || raw.text ? <BlockBody b={raw}/> : <Render text="双击书写…"/>}
+        : raw.kind === 'formula' || raw.kind === 'demo' || raw.title || raw.text ? <BlockBody b={raw}/> : <Render text="双击书写…"/>}
     </div>}
     <Handle type="source" position={Position.Right}/>
   </div>;
@@ -107,6 +102,8 @@ function Surface({page, windowBlock}: Props) {
   const flow = useReactFlow<CardNode>();
   const [local, setLocal] = useState<string[]>([]);
   const [add, setAdd] = useState<{x: number; y: number; flowX: number; flowY: number} | null>(null);
+  const addTimer = useRef(0);
+  useEffect(() => () => clearTimeout(addTimer.current), []);
   const {zoom} = useViewport();
   const logic = zoom < .75;
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
@@ -155,12 +152,12 @@ function Surface({page, windowBlock}: Props) {
     ? shown.filter(i => i.id === focus || edges.some(e => (e.source === focus && e.target === i.id) || (e.target === focus && e.source === i.id))) : shown;
   const nodes: CardNode[] = visible.map(b => ({
     id: b.id, type: 'card', selected: ids.includes(b.id),
-    position: {x: b.canvas.x, y: b.canvas.y}, width: cardWidth(b,zoom,editing), height: cardHeight(b,zoom,editing),
+    position: {x: b.canvas.x, y: b.canvas.y}, width: cardWidth(b,editing), height: cardHeight(b,editing),
     // These cards have explicit dimensions. Keep handle bounds across controlled
     // updates even when an endpoint has just reappeared after ungrouping.
     handles: [
-      {type:'target',position:Position.Left,x:-6,y:(cardHeight(b,zoom,editing))/2-6,width:12,height:12},
-      {type:'source',position:Position.Right,x:cardWidth(b,zoom,editing)-6,y:(cardHeight(b,zoom,editing))/2-6,width:12,height:12},
+      {type:'target',position:Position.Left,x:-6,y:(cardHeight(b,editing))/2-6,width:12,height:12},
+      {type:'source',position:Position.Right,x:cardWidth(b,editing)-6,y:(cardHeight(b,editing))/2-6,width:12,height:12},
     ],
     data: { block: b, logic, embedded: !!windowBlock, count: all.filter(i => i.group === b.group).length },
   }));
@@ -190,7 +187,9 @@ function Surface({page, windowBlock}: Props) {
     change(n => {
       const b = append(n, page.id, '', parent);
       b.id = id;
-      Object.assign(b.canvas, { x, y });
+      b.title = '';
+      Object.assign(b.canvas, { x, y, width: 180, height: 60 });
+      Object.assign(b.graph, { width: 160, height: 54 });
     });
     choose([id]); edit(id);
   }
@@ -234,7 +233,7 @@ function Surface({page, windowBlock}: Props) {
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
     tabIndex={0} onKeyDown={e => {
       if ((e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
-      if (e.key === 'Escape') { setAdd(null); return; }
+      if (e.key === 'Escape') { clearTimeout(addTimer.current); setAdd(null); return; }
       if (e.key === '0') {
         e.preventDefault(); void flow.zoomTo(1); return;
       }
@@ -250,6 +249,7 @@ function Surface({page, windowBlock}: Props) {
       create(b.canvas.x + (child ? b.canvas.width + 58 : 0), b.canvas.y + (child ? 0 : b.canvas.height + 60), child ? b.id : b.parent);
     }}
     onDoubleClick={e => {
+      clearTimeout(addTimer.current);
       setAdd(null);
       if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
         const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY});
@@ -266,23 +266,28 @@ function Surface({page, windowBlock}: Props) {
       nodeDragThreshold={0} zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={['Meta','Control','Shift']}
       selectionOnDrag={false} panOnDrag selectionMode={SelectionMode.Partial}
       defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
+      onMoveStart={() => { clearTimeout(addTimer.current); setAdd(null); }}
       onMoveEnd={(_, v) => change(n => {
         if (windowBlock) { const b = blockBy(n, windowBlock.id); if (b) b.camera = v; }
         else if (pageBy(n, page.id)) pageBy(n, page.id).canvas = v;
       }, false)}
       onPaneClick={e => {
         choose([]); edit('');
+        clearTimeout(addTimer.current);
+        if (e.detail > 1) return;
         const bounds = container.current?.getBoundingClientRect();
         if (!bounds) return;
         const point = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-        setAdd({
+        const next = {
           x: Math.min(Math.max(8, e.clientX - bounds.left), Math.max(8, bounds.width - 250)),
           y: Math.min(Math.max(8, e.clientY - bounds.top), Math.max(8, bounds.height - 250)),
           flowX: point.x, flowY: point.y,
-        });
+        };
+        addTimer.current = window.setTimeout(() => setAdd(next), 260);
       }}
       onNodeContextMenu={(e,node) => { e.preventDefault(); menu(node.id); }}
       onNodeClick={(e, node) => {
+        clearTimeout(addTimer.current);
         setAdd(null);
         if (!(e.target as HTMLElement).closest('button,textarea,input,a,select')) container.current?.focus({preventScroll:true});
         if (node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));

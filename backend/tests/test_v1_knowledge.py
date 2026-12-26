@@ -90,6 +90,10 @@ async def test_formula_and_interactive_demo_blocks(app_client):
         "html": "<button>点我</button>", "css": "button{color:purple}", "js": "// demo",
         "canvas": BOX, "graph": BOX,
     })
+    payload["blocks"].append({
+        "id": "titled", "page": "p", "place": "p", "title": "信息论", "text": "正文",
+        "canvas": BOX, "graph": BOX,
+    })
     headers["If-Match"] = '"0"'
     saved = await app_client.put(PATH, json=payload, headers=headers)
     assert saved.status_code == 200, saved.text
@@ -100,6 +104,8 @@ async def test_formula_and_interactive_demo_blocks(app_client):
     assert blocks[1]["html"] == "<button>点我</button>"
     assert blocks[1]["css"] == "button{color:purple}"
     assert blocks[1]["js"] == "// demo"
+    assert blocks[2]["title"] == "信息论"
+    assert blocks[2]["text"] == "正文"
     invalid = deepcopy(payload)
     invalid["blocks"][0]["kind"] = "video"
     headers["If-Match"] = '"1"'

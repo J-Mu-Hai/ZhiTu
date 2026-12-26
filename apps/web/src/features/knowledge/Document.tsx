@@ -68,7 +68,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
           if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
           edit(b.id);
         }} onKeyDown={e => { if (e.key === 'Enter') edit(b.id); }}>
-          {special || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
+          {special || b.title?.trim() || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
         </div>}
       {b.source && <a className="kb-source" href={'/workspace/spaces/' + b.source.canvas + '?node=' + b.source.node}
         title={b.source.excerpt}>{b.source.shared ? '共享原文' : '来源片段'} · 成长空间 v{b.source.version} ↗</a>}

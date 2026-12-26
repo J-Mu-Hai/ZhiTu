@@ -464,6 +464,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-054　知识库公式与交互演示节点</h3>
 <ul><li>状态：REVIEW。依赖 ZT-053。导入 Markdown 自动识别 <code>$</code>、<code>$$</code>、<code>\(...\)</code>、<code>\[...\]</code> 与常见 LaTeX 环境并显示公式；新增可实时预览、带符号面板的公式节点，以及 HTML/CSS/JS 沙盒交互演示节点，在文档与自由画布中显示；移除自由画布底部重复工具栏，改为单击空白显示添加菜单（双击仍直接写文本），保留键盘 <code>0</code> 恢复 100%。检查导入公式、节点创建编辑、保存恢复及桌面与手机触控。</li></ul>
 </article>
+<article id="ZT-055" class="record">
+<h3>ZT-055　画布文本节点标题与正文</h3>
+<ul><li>状态：REVIEW。依赖 ZT-054。双击自由画布空白创建小尺寸文本节点，先编辑标题，按 Enter 进入正文并扩展节点；标题与正文分别保存，兼容原有只含正文的节点。移除随缩放自动切换标题、摘要、全文的做法，节点内容与尺寸不随缩放改变，节点菜单不再提供画布展示设置；缩放只控制视野和逻辑关系。检查创建、标题中文输入、Enter 进入正文、缩放稳定、刷新恢复及桌面与手机触控。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -588,6 +592,10 @@ td:first-child { min-width: 100px; }
 <article id="ADR-023" class="record">
 <h3>ADR-023 知识库教学节点</h3>
 <ul><li>2026-12-26 负责人要求数学公式自动识别、可视觉编辑，以及 HTML/CSS/JS 交互演示节点。公式沿用 KaTeX；导入时识别常见定界符与 LaTeX 环境。公式节点保存 LaTeX，提供实时预览和符号插入。演示节点保存 HTML/CSS/JS，在无同源权限的 sandbox iframe 中运行，避免访问个人页面与接口。</li><li>自由画布移除底部悬浮工具栏，缩放继续使用滚轮或手势，键盘 <code>0</code> 恢复 100%；页面删除保留在页面操作中。</li><li>2026-12-26 负责人反馈移除底部工具栏后找不到添加入口。自由画布单击空白处显示添加菜单，双击空白处仍直接写文本；其余操作保留在菜单和页面操作中。</li></ul>
+</article>
+<article id="ADR-024" class="record">
+<h3>ADR-024 画布文本节点标题与正文</h3>
+<ul><li>2026-12-26 负责人希望双击空白创建小节点，输入标题，按 Enter 进入正文；不同缩放自动切换标题、摘要、全文难以控制。新节点增加可选的 <code>title</code> 字段，正文仍存 <code>text</code>；旧节点继续只使用 <code>text</code>。新节点先编辑标题，按 Enter 进入正文并自动扩展到常用正文尺寸。</li><li>自由画布卡片不再按缩放切换内容显示或字号，节点尺寸与内容保持稳定；节点菜单移除画布展示设置，缩放只控制视野和逻辑关系。</li></ul>
 </article>
 </section>
 <section id="log" class="document">
@@ -743,6 +751,8 @@ td:first-child { min-width: 100px; }
 <ul><li>自由画布卡片节点的 React Flow 节点数据比知识库状态晚一帧，受控 textarea 在拼音组合期间被旧值回写，导致候选窗闪烁并只留下拼音。节点编辑器改为本地草稿，仅在未聚焦且未组合时同步外部值；斜杠菜单、选区操作和失焦拆标题行为保持不变。</li><li>使用 Chromium CDP 模拟组合输入，标题、文档正文和画布节点的中文提交均正常；新增回归用例 <code>canvas node keeps Chinese IME composition</code> 通过。类型检查、知识库 ESLint 通过，未改后端。真实 Windows 输入法仍由负责人在本地窗口验收。</li></ul>
 <h2>2026-12-26 · ZT-054 公式与交互演示节点</h2>
 <ul><li>导入 Markdown 支持 <code>$</code>/<code>$$</code>、<code>\(...\)</code>、<code>\[...\]</code> 和 equation、align 等 LaTeX 环境，公式在文档与自由画布中直接显示。新增公式节点（LaTeX 草稿、实时 KaTeX 预览、符号面板）和交互演示节点（HTML/CSS/JS 分栏、沙盒 iframe 实时运行），两类节点写入知识库，支持撤销与刷新恢复。</li><li>移除自由画布底部重复工具栏，缩放继续使用滚轮或手势，键盘 <code>0</code> 恢复 100%；页面删除保留在页面操作中。隔离环境知识库 6 项用例和手机触控用例通过；TypeScript、ESLint、相关后端测试与 Ruff 通过。</li><li>负责人反馈移除底部工具栏后找不到添加入口。自由画布改为单击空白处弹出添加菜单，提供文本、公式、交互演示、子页面、局部画布、引用知识、嵌入已有画布、图片和文件；双击空白处仍直接写文本。新增空白画布菜单用例通过。</li></ul>
+<h2>2026-12-26 · ZT-055 画布文本节点标题与正文</h2>
+<ul><li>自由画布双击空白改为创建小尺寸文本节点，先编辑标题（支持中文组合输入），按 Enter 进入正文并扩展到常用正文尺寸；新增可选 <code>title</code> 字段，旧节点继续使用原 <code>text</code>。单击添加菜单中的「文本节点」使用相同行为。</li><li>移除随缩放切换标题、摘要、全文和放大字号的逻辑，节点内容与尺寸不再随缩放变化；节点菜单移除「画布展示」设置。自由画布仍保留缩放、逻辑连线与键盘 <code>0</code> 恢复 100%。</li><li>隔离环境知识库 12 项浏览器用例与手机触控用例通过；TypeScript、ESLint、知识库后端测试与 Ruff 通过。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>

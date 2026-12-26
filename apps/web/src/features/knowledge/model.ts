@@ -15,6 +15,7 @@ export function label(d: Library, item: NoteBlock) {
     ? '公式 · ' + b.formula.replace(/\s+/g, ' ').slice(0, 36)
     : '公式';
   if (b.kind === 'demo') return b.text.trim() || '交互演示';
+  if (b.title?.trim()) return b.title.trim();
   return b.text.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!?\[(.*?)\]\(.*?\)/g, '$1').slice(0, 60) || '未命名节点';
 }
 
@@ -198,6 +199,7 @@ export function exportText(d: Library, p: NotePage) {
     else if (b.kind === 'demo') body = [
       '```html', b.html || '', '```', '', '```css', b.css || '', '```', '', '```js', b.js || '', '```',
     ].join('\n');
+    else if (b.title !== undefined) body = (b.title.trim() ? prefix + b.title.trim() + '\n\n' : '') + b.text;
     else body = b.heading || heading(b.text) ? prefix + b.text.replace(/^#+\s+/, '') : b.text;
     const links = d.links.filter(l => l.start === b.id).map(l => l.label + ' → [' + label(d, blockBy(d, l.end)) + '](#' + l.end + ')');
     return ['<a id="' + b.id + '"></a>', body, ...links].join('\n\n');

@@ -447,6 +447,7 @@ export type NoteBlock = {
   "page": string;
   "place": string;
   "text": string;
+  "title"?: string;
   "kind"?: "text" | "formula" | "demo";
   "formula"?: string;
   "html"?: string;
