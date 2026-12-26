@@ -1,4 +1,4 @@
-import {getBezierPath,Position} from '@xyflow/react';
+
 
 export type Center={x:number;y:number;w:number;h:number};
 type Point={x:number;y:number};
@@ -43,14 +43,14 @@ export function route(start:Center,end:Center,boxes:Center[],logical:boolean):[s
   if (points && (logical || others.some(c=>
     Math.abs(c.x-(start.x+end.x)/2)<Math.abs(dx)/2+c.w &&
     Math.abs(c.y-(start.y+end.y)/2)<Math.abs(dy)/2+c.h))) return rounded(points);
-  const direction=(vertical?dy:dx)>0?1:-1;
-  const [path,x,y]=getBezierPath({
-    sourceX:start.x+(vertical?0:direction*start.w),
-    targetX:end.x-(vertical?0:direction*end.w),
-    sourceY:start.y+(vertical?direction*start.h:0),
-    targetY:end.y-(vertical?direction*end.h:0),
-    sourcePosition:vertical ? dy>0?Position.Bottom:Position.Top : dx>0?Position.Right:Position.Left,
-    targetPosition:vertical ? dy>0?Position.Top:Position.Bottom : dx>0?Position.Left:Position.Right,
-  });
-  return [path,x,y];
+  // Intersect the center ray with each rectangle. Exit positions vary continuously with the bearing.
+  function rim(a:Center,b:Center) {
+    const x=b.x-a.x,y=b.y-a.y;
+    const scale=1/(Math.max(Math.abs(x)/a.w,Math.abs(y)/a.h)||1);
+    return {x:a.x+x*scale,y:a.y+y*scale};
+  }
+  const a=rim(start,end),b=rim(end,start);
+  const bend=Math.min(1,Math.abs(gy-gx)/100)*.42;
+  const x=vertical?0:(b.x-a.x)*bend, y=vertical?(b.y-a.y)*bend:0;
+  return [`M${a.x},${a.y} C${a.x+x},${a.y+y} ${b.x-x},${b.y-y} ${b.x},${b.y}`,(a.x+b.x)/2,(a.y+b.y)/2];
 }

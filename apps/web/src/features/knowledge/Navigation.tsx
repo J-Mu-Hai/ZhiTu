@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { BookOpen, ChevronDown, ChevronRight, Minus, FileText, ListTree, Plus, Search, X } from 'lucide-react';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, readingOrder, ordered, pageBy, tabName, title, uid, append } from './model';
+import {RegionTree,RegionTabs} from './RegionTools';
 import { useDesk } from './desk';
 
 export function Navigation({show, rename}: {
@@ -72,12 +73,12 @@ export function Navigation({show, rename}: {
     </select>
     <div className="kb-strip" ref={strip}>{roots.map(i=>{
       const name = tabName(d,i);
-      return <div key={i.id} className="kb-tab" data-open={i.id===root.id}>
-        <button aria-pressed={i.id===root.id} title={name} onDoubleClick={()=>rename(i.id)} onClick={()=>open(i.id)}>{name}</button>
+      return <div key={i.id} className="kb-tab" data-open={i.id===root.id&&!p.activeRegion}>
+        <button aria-pressed={i.id===root.id&&!p.activeRegion} title={name} onDoubleClick={()=>rename(i.id)} onClick={()=>open(i.id)}>{name}</button>
         <button className="kb-tab-close" aria-label={'删除画布 '+name} title={'删除画布 '+name}
           onClick={()=>remove({page:i.id})}><X/></button>
       </div>;
-    })}</div>
+    })}<RegionTabs/></div>
     <button aria-label="新建画布" title="新建画布" onClick={create}><Plus size={16}/></button>
   </div>;
   return <>
@@ -93,6 +94,7 @@ export function Navigation({show, rename}: {
         {p.parent && <button onClick={()=>open(p.parent!)}>← 返回上一级</button>}
         <div className="kb-caption kb-tree-title">{foldButton(rootKey,'当前目录')}{!p.id?'目录为空':p.parent ? title(p) : tabName(d,p)}</div>
         {!closed && <div className="kb-tree" style={{fontSize:font}}>
+          <RegionTree/>
           {nodes.filter(b=>!ancestors(visible,b).some(a=>collapsed.has(keyFor(a.id)))).map(b=><div className="kb-tree-row" key={b.id} data-current={selected.includes(b.id)}
             style={{paddingLeft:Math.min(60,ancestors(visible,b).length*14)}}>
             {parents.has(b.id) ? foldButton(keyFor(b.id),label(d,b)) : <span className="kb-leaf"/>}

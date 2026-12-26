@@ -1,3 +1,6 @@
+import {RegionFrames,colors} from './RegionTools';
+import {path,bounds as regionBounds,inside,regionAt} from './regions';
+import {useCamera} from './useCamera';
 import { route, type Center } from './routes';
 import { Resize, type Preview } from './Resize';
 import { arrange } from './arrange';
@@ -7,14 +10,14 @@ import {
 } from '@xyflow/react';
 import { ArrowUpRight, Network, Pencil, Ellipsis, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { NoteBlock, NotePage } from '@/lib/v1-types';
-import { append, blockBy, documentBlocks, label, ordered, original, pageBy, uid } from './model';
+import type { NoteBlock, NotePage, Region } from '@/lib/v1-types';
+import { append, blockBy, connect, documentBlocks, label, ordered, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
 import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
 import { demoSeed } from './Demo';
 
-type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
+type CardNode = Node<{block: NoteBlock; summary?:Region;scale:number;snap?:boolean; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
 
 function presentation(b: NoteBlock, editing: string) {
   if (!b.window && !b.ref && editing === b.id) return '原位编辑';
@@ -35,12 +38,19 @@ function cardHeight(b: NoteBlock, editing: string) {
 }
 
 function Card({data, selected}: NodeProps<CardNode>) {
-  const { d, menu, open, editing, edit, detail, select, remove } = useDesk();
+  const { region,change,d, menu, open, editing, edit, detail, select, remove } = useDesk();
   const {block: b, count} = data;
+
+  const summary=data.summary;
+  if(summary) return <div className="zr-summary" style={{color:colors[summary.color||'紫'],fontSize:b.font}}
+    onDoubleClick={()=>region(summary.id)}>
+    <button onClick={()=>region(summary.id)}>{summary.title} · {count}</button>
+    {summary.folded && <button onClick={()=>change(n=>{pageBy(n).regions!.find(i=>i.id===summary.id)!.folded=false;})}>展开区域</button>}
+  </div>;
   // React Flow can keep the outgoing card for one render after a subcanvas is dissolved.
   if (!blockBy(d, b.id)) return null;
   const raw = original(d, b);
-  const mode = presentation(b,editing);
+  const mode = data.logic && editing!==b.id?'仅标题':presentation(b,editing);
   const writing = mode === '原位编辑';
   const name = label(d, b);
   const enter = () => {
@@ -50,8 +60,8 @@ function Card({data, selected}: NodeProps<CardNode>) {
   };
   return <div className="kb-card"
     title={!writing && !b.window ? '双击查看详情 · 右键或 Alt + 左键拖动连线' : undefined}
-    data-active={selected} data-mode={writing ? '原位编辑' : mode}
-    style={{ fontSize: b.font || 16 }} onDoubleClick={e => {
+    data-snap={data.snap} data-active={selected} data-mode={writing ? '原位编辑' : mode}
+    style={{ fontSize: data.logic ? Math.max(b.font||16,Math.min(42,13/data.scale)) : b.font || 16 }} onDoubleClick={e => {
       e.stopPropagation();
       if (!writing && !(e.target as HTMLElement).closest('textarea,input,button,a')) enter();
     }}>
@@ -101,7 +111,7 @@ function Surface({page, windowBlock}: Props) {
   const [add, setAdd] = useState<{x: number; y: number; flowX: number; flowY: number} | null>(null);
   const addTimer = useRef(0);
   useEffect(() => () => clearTimeout(addTimer.current), []);
-  const {zoom} = useViewport();
+  const {zoom,x:vx,y:vy} = useViewport();
   const logic = zoom < .75;
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
   const choose = windowBlock ? setLocal : select;
@@ -118,10 +128,30 @@ function Surface({page, windowBlock}: Props) {
   const {drag,down,ignoreClick} = useBoardMouse(choose,link,menu,saveViewport,dismiss);
   const camera = windowBlock ? windowBlock.camera : page.canvas;
   const indexed = new Map(d.blocks.map(b=>[b.id,b]));
-  const all = d.blocks.filter(b => b.place === page.id);
-  const shown = all.filter(b => !b.compact || all.find(i => i.group === b.group) === b);
+  const all = d.blocks.filter(b => b.place === page.id && (windowBlock || inside(page,b)));
+  const hidden=new Set<string>();
+  const summaries=new Map<string,{r:Region;count:number}>();
+  const redirects=new Map<string,string>();
+  if(!windowBlock) for(const b of all) {
+    const chain=path(page,b.region);
+    const inner=chain.slice(page.activeRegion?chain.findIndex(i=>i.id===page.activeRegion)+1:0);
+    const index=inner.findIndex((r,i)=>r.folded||zoom<(i===0 ? .19 : .32));
+    if(index<0) continue;
+    for(const item of inner.slice(index))hidden.add(item.id);
+    const r=inner[index],id='region:'+r.id;
+    redirects.set(b.id,id);
+    summaries.set(id,{r,count:(summaries.get(id)?.count||0)+1});
+  }
+  const shown = all.filter(b => !redirects.has(b.id) && (!b.compact || all.find(i => i.group === b.group) === b));
+  for(const [id,{r}] of summaries){
+    const box=regionBounds(page,r,all)!;
+    const scale=Math.min(12,Math.max(1,.55/zoom));
+    const width=248*scale,height=98*scale;
+    shown.push({...box.members[0],id,compact:false,font:17*scale,canvas:{x:box.x+(box.width-width)/2,y:box.y+(box.height-height)/2,width,height}});
+  }
   // Map endpoints for painting only. Saved links always identify the real blocks.
   function endpoint(id: string): string | undefined {
+    if(redirects.has(id))return redirects.get(id);
     const b = indexed.get(id);
     if (!b) return;
     if (b.place === page.id) return b.compact ? shown.find(i => i.group === b.group)?.id : id;
@@ -153,19 +183,25 @@ function Surface({page, windowBlock}: Props) {
   const centers=Array.from(boxes.values(),b=>b.center);
   const groups = new Map<string,number>();
   for (const b of all) if (b.group) groups.set(b.group,(groups.get(b.group)||0)+1);
+  const [hovered,hover]=useState('');
   const edges: Relation[] = [];
   function edge(id: string, a: string, b: string, name: string, main = false) {
     const source = endpoint(a), target = endpoint(b);
     if (!source || !target || source === target) return;
     const start=boxes.get(source)?.center, end=boxes.get(target)?.center;
     if (!start || !end) return;
+    if(summaries.has(source)||summaries.has(target)){
+      const current=edges.find(e=>e.source===source&&e.target===target&&e.data?.logical===!main);
+      if(current){current.label=String(Number(current.label)+1);return;}
+      name='1';
+    }
     if (edges.some(e => e.source === source && e.target === target && e.label === name && Boolean(e.style?.strokeDasharray)===!main && e.id.startsWith('parent-')===id.startsWith('parent-'))) return;
-    const related = ids.includes(source) || ids.includes(target);
+    const related = ids.includes(source) || ids.includes(target) || hovered===source || hovered===target;
     const showName = !main || !['包含','递进'].includes(name);
-    const labeled = related && showName && ids.length===1 && !positions.size && !resize;
-    const faded = ids.length>0 && !related;
+    const labeled = summaries.has(source)||summaries.has(target)||related && showName && (ids.length===1||!!hovered) && !positions.size && !resize;
+    const faded = (!!hovered||ids.length>0) && !related;
     const color = main ? '#8163cc' : '#497d9b';
-    edges.push({id, source, target, data:{start,end,boxes:centers,logical:!main}, label: name, type: 'relation', animated: false,
+    edges.push({id, source, target, reconnectable:source===a&&target===b&&!id.startsWith('ref-'), data:{start,end,boxes:centers,logical:!main}, label: name, type: 'relation', animated: false,
       markerEnd: !main || id.startsWith('parent-') ? undefined : {type: MarkerType.ArrowClosed, color}, className:main?'kb-trunk':'kb-association',
       style: {stroke:color, strokeDasharray:main?undefined:(6/zoom)+' '+(5/zoom), strokeWidth:(related?2.2:1.5)/zoom, opacity:faded ? .14 : related ? 1 : main ? .8 : .6},
       labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(2,1/zoom), fill: '#665789'},
@@ -190,24 +226,64 @@ function Surface({page, windowBlock}: Props) {
   const nodes: CardNode[] = visible.map(b => {
     const {position,width,height}=boxes.get(b.id)!;
     return {
-      id:b.id, type:'card', selected:ids.includes(b.id), position,width,height,
+      id:b.id, draggable:!summaries.has(b.id),selectable:!summaries.has(b.id),connectable:!summaries.has(b.id), type:'card', selected:ids.includes(b.id), position,width,height,
       handles:[
         {type:'target',position:Position.Left,x:-6,y:height/2-6,width:12,height:12},
         {type:'source',position:Position.Right,x:width-6,y:height/2-6,width:12,height:12},
       ],
-      data:{block:b,logic,preview,embedded:!!windowBlock,count:b.group ? groups.get(b.group)||1 : 1},
+      data:{block:b,scale:zoom,logic:!windowBlock&&zoom<.68,snap:drag?.target===b.id,summary:summaries.get(b.id)?.r,preview,embedded:!!windowBlock,count:summaries.get(b.id)?.count || (b.group ? groups.get(b.group)||1 : 1)},
     };
   });
   const container = useRef<HTMLDivElement>(null);
+  const {travel,remember}=useCamera(container);
+  const jumpTarget = useRef('');
+  useEffect(()=>{
+    if(windowBlock||!flow.viewportInitialized)return;
+    if(jump.id.startsWith('region:')){
+      const r=page.regions?.find(i=>i.id===jump.id.slice(7));
+      const rect=r&&regionBounds(page,r,all);
+      if(rect && jumpTarget.current!==jump.id+jump.seq){
+        jumpTarget.current=jump.id+jump.seq;
+        const area=container.current?.getBoundingClientRect();
+        if(area){
+          remember();
+          const zoom=Math.max(.01,Math.min(1.2,(area.width-48)/rect.width,(area.height-140)/rect.height));
+          void flow.setCenter(rect.x+rect.width/2,rect.y+rect.height/2,{zoom,duration:200});
+        }
+      }
+    }
+
+  },[jump,page,all,flow,windowBlock,remember]);
+  const start=drag?.source?boxes.get(drag.source)?.center:undefined;
+  const end=drag?.target?boxes.get(drag.target)?.center:undefined;
+  function fitAll(){
+    const area=container.current?.getBoundingClientRect();
+    if(!area||!all.length)return;
+    dismiss();
+    remember();
+    // Include nested headings, not just React Flow nodes. Reserve both toolbars.
+    const rects=all.map(b=>b.canvas);
+    for(const r of page.regions||[]){
+      if((r.parent||'')!==(page.activeRegion||''))continue;
+      const frame=regionBounds(page,r,all);
+      if(frame)rects.push(frame);
+    }
+    const left=Math.min(...rects.map(b=>b.x)), top=Math.min(...rects.map(b=>b.y));
+    const width=Math.max(...rects.map(b=>b.x+b.width))-left;
+    const height=Math.max(...rects.map(b=>b.y+b.height))-top;
+    const zoom=Math.max(.01,Math.min(1,(area.width-36)/width,(area.height-132)/height));
+    void flow.setViewport({zoom,x:area.width/2-(left+width/2)*zoom,y:area.height/2-(top+height/2)*zoom});
+  }
   function tidy() {
     const bounds = container.current?.getBoundingClientRect();
     if (!bounds) return;
     dismiss();
     edit('');
     change(next=>{
-      const box = arrange(next,page.id,ids);
+      remember();
+      const box = arrange(next,page.id,page.activeRegion&&ids.length<2?all.map(b=>b.id):ids,!!page.activeRegion);
       if (!box) return;
-      const zoom = Math.max(.15,Math.min(1,(bounds.width-40)/box.width,(bounds.height-88)/box.height));
+      const zoom = Math.max(.01,Math.min(1,(bounds.width-40)/box.width,(bounds.height-88)/box.height));
       const viewport = {
         x:(bounds.width-box.width*zoom)/2-box.x*zoom,
         y:60+Math.max(0,(bounds.height-88-box.height*zoom)/2)-box.y*zoom,
@@ -218,7 +294,6 @@ function Surface({page, windowBlock}: Props) {
     });
   }
   const jumpId = jump.id && endpoint(jump.id);
-  const jumpTarget = useRef('');
   useEffect(() => {
     if (!jumpId || windowBlock || jumpTarget.current === jump.id + jump.seq) return;
     jumpTarget.current = jump.id + jump.seq;
@@ -231,7 +306,7 @@ function Surface({page, windowBlock}: Props) {
       const bounds = container.current?.getBoundingClientRect();
       const px = x * viewport.zoom + viewport.x, py = y * viewport.zoom + viewport.y;
       if (jump.center || !bounds || px < 0 || px > bounds.width || py < 0 || py > bounds.height) {
-        void flow.setCenter(x,y,{zoom:viewport.zoom});
+        void flow.setCenter(x,y,{zoom:jump.center?Math.max(.9,viewport.zoom):viewport.zoom});
       }
     });
     return () => { cancelAnimationFrame(timer); jumpTarget.current = ''; };
@@ -242,6 +317,7 @@ function Surface({page, windowBlock}: Props) {
     change(n => {
       const b = append(n, page.id, '', parent);
       b.id = id;
+      if(!windowBlock)b.region=regionAt(page,all,x,y);
       b.title = ''; b.autoSize = true;
       Object.assign(b.canvas, { x, y, width: 134, height: 60 });
       Object.assign(b.graph, { width: 160, height: 54 });
@@ -253,6 +329,7 @@ function Surface({page, windowBlock}: Props) {
     change(n => {
       const b = append(n, page.id, kind === 'formula' ? '公式' : '交互演示');
       b.id = id;
+      if(!windowBlock)b.region=regionAt(page,all,x,y);
       if (kind === 'formula') {
         b.kind = 'formula';
         b.formula = 'x^2';
@@ -286,7 +363,10 @@ function Surface({page, windowBlock}: Props) {
     ] as [string, () => void][] : []),
   ];
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
-    onMouseDownCapture={down}
+    onMouseDownCapture={e=>{
+      if(e.button===0&&(e.target as HTMLElement).classList.contains('react-flow__pane'))remember();
+      down(e);
+    }}
     onContextMenuCapture={e => {
       if (!(e.target as HTMLElement).closest('textarea,input,[contenteditable]')) {
         e.preventDefault(); e.stopPropagation();
@@ -330,7 +410,8 @@ function Surface({page, windowBlock}: Props) {
       const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY});
       Array.from(e.dataTransfer.files).forEach((file, i) => upload(file, windowBlock?.id, { x: point.x + i * 36, y: point.y + i * 36 }));
     }}>
-    <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edgeTypes={edgeTypes} edges={displayed} minZoom={.15} maxZoom={3}
+    <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edgeTypes={edgeTypes} edges={displayed} minZoom={.01} maxZoom={8} zoomOnScroll={false}
+      fitView={!!page.activeRegion&&!camera&&!windowBlock&&!!nodes.length} fitViewOptions={{padding:.2,maxZoom:1}}
       nodeDragThreshold={0} zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={['Meta','Control','Shift']}
       selectionOnDrag={false} panOnDrag selectionMode={SelectionMode.Partial}
       defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
@@ -352,11 +433,13 @@ function Surface({page, windowBlock}: Props) {
         addTimer.current = window.setTimeout(() => setAdd(next), 260);
       }}
 
+      onNodeMouseEnter={(_,node)=>hover(node.id)}
+      onNodeMouseLeave={()=>hover('')}
       onNodeClick={(e, node) => {
         clearTimeout(addTimer.current);
         setAdd(null);
         if (!(e.target as HTMLElement).closest('button,textarea,input,a,select')) container.current?.focus({preventScroll:true});
-        if (node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));
+        if (!node.data.summary && node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));
       }}
       onNodesChange={changes => {
         const picks = changes.filter(c => c.type === 'select');
@@ -384,12 +467,30 @@ function Surface({page, windowBlock}: Props) {
                 other.canvas.y+=position.y-b.canvas.y;
               }
             }
+            if(!windowBlock && !page.activeRegion && page.regions?.length && moves.size===1 && !b.compact)
+              b.region=regionAt(page,all,position.x+b.canvas.width/2,position.y+b.canvas.height/2);
             Object.assign(b.canvas,position);
           }
-        },false);
+        });
       }}
       onConnect={c => link(c.source, c.target)}
+      onReconnect={(edge,c)=>{
+        if(!c.source||!c.target||c.source===c.target)return;
+        change(n=>{
+          const old=n.links.find(i=>i.id===edge.id);
+          if(old){
+            n.links=n.links.filter(i=>i.id!==old.id);
+            connect(n,c.source,c.target,old.label,true,!!old.logical);
+          } else if(edge.id.startsWith('parent-')){
+            const child=blockBy(n,edge.id.slice(7));
+            const label=child.parentLabel||'包含';
+            child.parent='';delete child.parentLabel;
+            connect(n,c.source,c.target,label,false);
+          }
+        });
+      }}
       onEdgeClick={(_, e) => {
+        if(summaries.has(e.source)||summaries.has(e.target))return;
         const l = d.links.find(i => i.id === e.id);
         if (l) link(l.start, l.end, l.id);
         else if (e.id.startsWith('parent-')) {
@@ -397,10 +498,18 @@ function Surface({page, windowBlock}: Props) {
           if (child?.parent) link(child.parent,child.id,e.id);
         } else if (e.id.startsWith('ref-')) menu(e.id.slice(4));
       }}>
-      <Background gap={21} size={1.1} color="#d9d7e1"/>
+      {!windowBlock&&!!page.regions?.length&&<RegionFrames page={page} blocks={all} positions={positions} move={setPositions} zoom={zoom} hidden={hidden}/>}
+      <Background gap={24*2**Math.ceil(Math.log2(.75/zoom))} size={1.1/zoom} color="#d9d7e1"/>
     </ReactFlow>
-    {!windowBlock && all.length>1 && <button className="kb-fit" title="适应全部可见节点"
-      onClick={()=>{dismiss();void flow.fitView({padding:.14,maxZoom:1});}}>适应全部</button>}
+    {!windowBlock&&<div className="zr-meter">
+      <button aria-label="上一个视野" title="上一个视野" onClick={()=>travel(true)}>←</button>
+      <button aria-label="下一个视野" title="下一个视野" onClick={()=>travel(false)}>→</button>
+      <button aria-label="缩小画布"  onClick={()=>{remember();void flow.zoomOut({duration:160});}}>−</button>
+      <button title="恢复 100%" onClick={()=>{remember();void flow.zoomTo(1,{duration:180});}}>{Math.round(zoom*100)}%</button>
+      <button aria-label="放大画布" onClick={()=>{remember();void flow.zoomIn({duration:160});}}>＋</button>
+    </div>}
+    {!windowBlock && all.length>0 && <button className="kb-fit" title="适应全部可见节点"
+      onClick={fitAll}>适应全部</button>}
     {!windowBlock && all.length>1 && <button className="kb-arrange" type="button"
       title={ids.length>1 ? '只整理选中的节点及同组成员' : '整理当前画布，可撤销'}
       onClick={tidy}><Network size={16}/>{ids.length>1 ? '整理选中' : '自动整理'}</button>}
@@ -408,6 +517,7 @@ function Surface({page, windowBlock}: Props) {
       {drag.kind === 'box'
         ? <rect x={Math.min(drag.x,drag.x+drag.dx)} y={Math.min(drag.y,drag.y+drag.dy)}
             width={Math.max(8,Math.abs(drag.dx))} height={Math.max(8,Math.abs(drag.dy))} rx="3"/>
+        : start && end ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${vx} ${vy}) scale(${zoom})`} d={route(start,end,centers,false)[0]}/>
         : <line x1={drag.x} y1={drag.y} x2={drag.x+drag.dx} y2={drag.y+drag.dy}/>}
     </svg>}
     {add && <div className="kb-add-menu" style={{left: add.x, top: add.y}}

@@ -335,3 +335,23 @@
 @media(max-width:530px) {
   .web-workspace .kb .kb-fit { top:auto; right:12px; bottom:24px; }
 }
+
+/* Shared regions use board coordinates. Only the header receives input. */
+.kb .kb-row:not(:hover):not(:focus-within) > .kb-fold {opacity:0;}
+.kb .kb-row:has(.kb-fold[aria-label="展开章节"]) > .kb-fold {opacity:1;}
+.kb .zr-frame {position:absolute;pointer-events:none;border:1.5px solid;border-radius:18px;background:color-mix(in srgb,currentColor 4%,transparent);}
+.kb .zr-head {display:flex;align-items:center;pointer-events:auto;position:absolute;top:5px;left:9px;right:9px;font-weight:600;gap:3px;}
+.kb .zr-head button,.kb .zr-head summary {padding:5px;color:inherit;cursor:pointer;list-style:none;}
+.kb .zr-head>button:first-child {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;cursor:move;touch-action:none;}
+.kb .zr-head details>div {position:absolute;right:0;background:white;box-shadow:0 4px 20px #40345025;border-radius:10px;padding:6px;width:155px;display:grid;z-index:30;}
+.kb .zr-tree {max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--purple);vertical-align:middle;}
+.kb .zr-trail {display:flex;align-items:center;overflow-x:auto;flex:none;white-space:nowrap;padding:4px 10px;background:#f7f5ff;color:var(--purple);}
+.kb .zr-summary {width:100%;height:100%;border:2px solid;border-radius:16px;background:#faf9ff;font-weight:650;display:grid;place-content:center;overflow:hidden;}
+.kb .kb-card[data-snap=true] {outline:3px solid #875ee3;box-shadow:0 0 0 7px #986fed30;}
+.kb .zr-meter {position:absolute;bottom:12px;left:12px;background:white;border:1px solid #e7e1f5;border-radius:8px;display:flex;align-items:center;font-size:12px;z-index:6;}
+.web-workspace .kb .zr-summary button {font-size:inherit;color:inherit;font-weight:650;}
+.web-workspace .kb .zr-head>button:first-child {font-weight:650;min-width:0;justify-content:flex-start;}
+.web-workspace .kb .zr-head details[open] {z-index:40;}
+.web-workspace .kb .zr-meter button {min-width:27px;padding:5px 7px;color:#655984;}
+.web-workspace .kb .zr-tree {justify-content:flex-start;color:var(--purple);}
+.web-workspace .kb .kb-card[data-snap=true] {outline:3px solid #875ee3;box-shadow:0 0 0 7px #986fed30;}

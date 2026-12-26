@@ -105,7 +105,7 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
       const parent = item.heading && start ? item.id : item.parent;
       function afterBlock(previous: NoteBlock, text: string) {
         const next = append(n,item.page,text,parent);
-        next.place = item.place;
+        next.place = item.place; next.region=item.region;
         n.blocks.pop();
         n.blocks.splice(n.blocks.indexOf(previous)+1,0,next);
         return next;

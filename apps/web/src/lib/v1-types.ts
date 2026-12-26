@@ -444,6 +444,7 @@ export type NodePosition = {
 };
 
 export type NoteBlock = {
+  "region"?: string;
   "autoSize"?: boolean;
   "id": string;
   "page": string;
@@ -485,6 +486,11 @@ export type NoteLink = {
 export type NotePage = {
   "id": string;
   "title": string;
+  "regions"?: Array<Region>;
+  "activeRegion"?: string;
+  "home"?: Camera | null;
+  "homeScroll"?: number;
+  "homeView"?: "doc" | "canvas" | "graph";
   "section": string;
   "parent"?: string;
   "hidden"?: boolean;
@@ -639,6 +645,19 @@ export type PlanTreeItem = {
 
 export type ProfilePatch = {
   "display_name": string;
+};
+
+export type Region = {
+  "id": string;
+  "title": string;
+  "parent"?: string;
+  "folded"?: boolean;
+  "opened"?: boolean;
+  "color"?: "\u7d2b" | "\u84dd" | "\u7eff" | "\u6a59";
+  "padding"?: number;
+  "canvas"?: Camera | null;
+  "scroll"?: number;
+  "view"?: "doc" | "canvas" | "graph";
 };
 
 export type Section = {

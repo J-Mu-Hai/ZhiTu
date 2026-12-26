@@ -130,15 +130,15 @@ test('subcanvas preserves document order and real link endpoints',async ({page},
 <!-- zt:link c 递进 d -->
 <!-- zt:link d 反馈 a -->`);
   await button(page,'确认导入').click();
-  await page.getByLabel('选择 提出假设').check();
-  await page.getByLabel('选择 实验').check();
+  await page.locator('.kb-readable').filter({hasText:'提出假设'}).click({modifiers:['Control']});
+  await page.locator('.kb-readable').filter({hasText:'实验'}).click({modifiers:['Control']});
   await button(page,'删除所选').click();
   await expect(page.getByRole('dialog')).toContainText('2 个内容节点');
   await button(page,'确认删除').click();
   await expect(page.locator('.kb-readable')).toHaveText(['结论','观察']); // remaining arrow points from 结论 to 观察
   await button(page,'撤销').click();
-  await page.getByLabel('选择 提出假设').check();
-  await page.getByLabel('选择 实验').check();
+  await page.locator('.kb-readable').filter({hasText:'提出假设'}).click({modifiers:['Control']});
+  await page.locator('.kb-readable').filter({hasText:'实验'}).click({modifiers:['Control']});
   await button(page,'创建子画布').click();
   await expect(page.locator('.kb-card')).toHaveCount(3);
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
@@ -302,7 +302,7 @@ test('zoom reveals structure in place, Delete confirms and undo restores',async 
   expect(await geometry()).toEqual(before);
   await page.screenshot({path:info.outputPath('zoom.png')});
   await page.mouse.wheel(0, 600);
-  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','全文');
+  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','仅标题');
   expect(await geometry()).toEqual(before);
   await board.focus();
   await page.keyboard.press('0');
@@ -477,9 +477,9 @@ test('double-click creates a compact title node and Enter opens body writing',as
   await expect(card).toHaveAttribute('data-mode','全文');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 600);
-  await expect(card).toHaveAttribute('data-mode','全文');
-  await expect(card).toContainText('离散信息度量');
-  await expect(page.locator('.kb-card[data-mode="摘要"], .kb-card[data-mode="仅标题"]')).toHaveCount(0);
+  await expect(card).toHaveAttribute('data-mode','仅标题');
+  await expect(card).not.toContainText('离散信息度量');
+  await expect(page.locator('.kb-card[data-mode="摘要"], .kb-card[data-mode="仅标题"]')).toHaveCount(2);
 });
 
 test('held rectangle, menu dismissal, panning and right drag work together',async ({page})=>{
@@ -520,7 +520,9 @@ test('held rectangle, menu dismissal, panning and right drag work together',asyn
   async function wire() {
     await mouse.move(await left(0)+50,firstBox.y+80);
     await mouse.down({button:'right'});
-    await mouse.move(await left(1)+50,firstBox.y+80,{steps:6});
+    await mouse.move(await left(1)-6,firstBox.y+80,{steps:6});
+    await expect(cards.nth(1)).toHaveAttribute('data-snap','true');
+    await expect(board.locator('.kb-drag path')).toHaveCount(1);
     await mouse.up({button:'right'});
   }
   await wire();
@@ -994,4 +996,55 @@ test('dashed associations do not become article structure or change arrangement'
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
   await page.reload();
   await expect(dashed).toHaveCount(1);
+});
+
+test('shared region focuses the original notes, closes without deleting and persists',async({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(`<!-- zt:page p -->
+# 数学
+<!-- zt:block a -->
+自信息
+<!-- zt:block b -->
+信息熵
+<!-- zt:block c -->
+概率
+<!-- zt:link a 推导 b -> -->`);
+  await button(page,'确认导入').click();
+  await expect(page.locator('.kb-row input[type=checkbox]')).toHaveCount(0);
+  await button(page,'自由画布').click();
+  const cards=page.locator('.kb-card');
+  await cards.first().click();
+  await cards.nth(1).click({modifiers:['Control']});
+  page.once('dialog',d=>d.accept('信息论'));
+  await button(page,'创建区域').click();
+  await expect(page.locator('.zr-frame')).toHaveCount(1);
+  await page.locator('.zr-head>button').first().dblclick();
+  await expect(cards).toHaveCount(2);
+  await button(page,'文档').click();
+  await expect(page.locator('.kb-row')).toHaveCount(2);
+  await page.locator('.kb-readable').first().click();
+  await page.getByLabel('Markdown 正文').fill('自信息的定义');
+  await page.getByLabel('页面标题').click();
+  await button(page,'← 返回全局').click();
+  await expect(cards).toHaveCount(3);
+  await expect(cards.first()).toContainText('自信息的定义');
+  await button(page,'关闭视野 信息论').click();
+  await button(page,'自动整理').click();
+  const frame=(await page.locator('.zr-frame').boundingBox())!;
+  const outside=(await cards.last().boundingBox())!;
+  expect(outside.x>=frame.x+frame.width || outside.y>=frame.y+frame.height ||
+    outside.x+outside.width<=frame.x || outside.y+outside.height<=frame.y).toBeTruthy();
+  await page.screenshot({path:test.info().outputPath('regions.png')});
+  await page.locator('[title=折叠区域]').click();
+  await expect(page.locator('.zr-summary')).toHaveCount(1);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await button(page,'展开区域').click();
+  await expect(cards).toHaveCount(3);
+  await page.setViewportSize({width:390,height:844});
+  await button(page,'适应全部').click();
+  await expect(page.locator('.zr-head')).toBeInViewport({ratio:.98});
+  await page.locator('.zr-head [title="聚焦"]').click();
+  await expect(page.getByLabel('页面标题')).toHaveValue('信息论');
 });

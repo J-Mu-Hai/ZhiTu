@@ -142,3 +142,17 @@ async def test_empty_book_and_logical_connections(app_client):
     data.update(pages=[], blocks=[], links=[])
     assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 200
     assert (await app_client.get(PATH)).json()["data"] == data
+
+
+async def test_nested_regions_share_notes_and_reject_cycles(app_client):
+    headers = await register(app_client, "regions@example.com")
+    headers["If-Match"] = '"0"'
+    data = deepcopy(LIBRARY)
+    regions = [{"id": "outer", "title": "数学"}, {"id": "inner", "title": "熵", "parent": "outer"}]
+    data["pages"][0].update(regions=regions, activeRegion="inner", canvas={"x": 10, "y": 20, "zoom": 0.01})
+    data["blocks"][0]["region"] = "inner"
+    response = await app_client.put(PATH, json=data, headers=headers)
+    assert (await app_client.get(PATH)).json()["data"] == data
+    headers["If-Match"] = response.headers["etag"]
+    regions[0]["parent"] = "inner"
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 422

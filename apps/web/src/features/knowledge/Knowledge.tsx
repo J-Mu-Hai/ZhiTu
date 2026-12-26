@@ -17,6 +17,7 @@ import { Document } from './Document';
 import { Inspector, Naming, Navigation } from './Navigation';
 import { ImportNotes } from './ImportNotes';
 import { Compare, NodeMenu, Picker, Relation, Selection } from './Actions';
+import {inside,switchRegion,path} from './regions';
 import { demoSeed } from './Demo';
 
 const views = [['doc','文档',FileText],['canvas','自由画布',Shapes]] as const;
@@ -65,15 +66,19 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const section = d.sections.find(s => s.id === p.section)!;
   const book = d.books.find(b => b.id === section.book)!;
   const view = p.view || 'doc';
+  const localTitle=p.regions?.find(r=>r.id===p.activeRegion)?.title||title(p);
   const active = selected.filter(i => {
     const b = blockBy(d,i);
-    return b && (b.place === p.id || (view === 'doc' && b.page === p.id));
+    return b && inside(p,b) && (b.place === p.id || (view === 'doc' && b.page === p.id));
   });
   function open(page:string, target = '') {
     change(n => {
       n.current = page;
+      const dest=pageBy(n);
+      if (!target || !inside(dest,blockBy(n,target))) switchRegion(dest,'');
       ancestors(n.pages,pageBy(n)).forEach(a => {a.folded = false;});
       if (target) {
+        for(const r of path(dest,blockBy(n,target).region))r.folded=false;
         if (pageBy(n).filter === '局部关系') pageBy(n).focus = target;
         ancestors(n.blocks,blockBy(n,target)).forEach(a => {a.folded = false;});
         if (blockBy(n,target).display === '仅画布显示') pageBy(n).view = 'canvas';
@@ -190,7 +195,24 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     });
     edit(''); select([]); close();
   }
-  const desk: Desk = {d,p,change,open,locate,select,selected:active,editing,insert,beside,add,upload,jump,error:setMessage,
+  function region(id:string,action?:'locate'|'close') {
+    change(n=>{
+      const page=pageBy(n);
+      const r=page.regions?.find(i=>i.id===id);
+      if(action==='close'){
+        if(page.activeRegion===id) switchRegion(page,'');
+        if(r) r.opened=false;
+      } else if(action==='locate'){
+        switchRegion(page,'');
+        page.view='canvas';
+        for(const item of path(page,id))item.folded=false;
+      } else switchRegion(page,id);
+    },false);
+    edit('');select([]);
+    setJump(j=>({id:action==='locate'?'region:'+id:'',seq:j.seq+1}));
+    if(action!=='locate')sidebar?.dismiss();
+  }
+  const desk: Desk = {region,d,p,change,open,locate,select,selected:active,editing,insert,beside,add,upload,jump,error:setMessage,
     edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
     remove: target => { setRemoval(target); show('删除'); },
     detail: i => { edit(''); setId(i); show('节点详情'); },
@@ -220,6 +242,8 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
           <button disabled={!p.id} aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
         </div>
       </header>
+      {p.activeRegion && <div className="zr-trail"><button onClick={()=>region('')}>← 返回全局</button>
+        {path(p,p.activeRegion).map(r=><button key={r.id} onClick={()=>region(r.id)}> / {r.title}</button>)}</div>}
       {!!active.length && <Selection compare={() => show('比较')}/>}
       {message && <div role="alert" className="kb-error">{message}
         {status === '未保存' && <><button onClick={() => download('知识库草稿.json',JSON.stringify(d))}>备份草稿</button>
@@ -237,7 +261,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
             })}>创建第一张画布</button>
             <button onClick={()=>show('导入')}>导入 Markdown</button>
           </div>
-        </div> : view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view+undoVersion}/>}
+        </div> : view === 'doc' ? <Document key={p.id+p.activeRegion}/> : <Board page={p} key={p.id+view+undoVersion+p.activeRegion}/>}
         {p.id && panel && <Inspector close={() => setPanel(false)}/>}
       </div>
       {dialog && <dialog aria-label={dialog} key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
@@ -249,8 +273,8 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
           : dialog === '关系' ? <Relation {...relation} close={close}/> : dialog === '比较' ? <Compare/>
           : ['引用知识','嵌入已有画布'].includes(dialog) ? <Picker type={dialog} close={close}/>
           : dialog === '导出' ? <>
-            <h2>导出「{title(p)}」</h2>
-            <button className="primary" onClick={() => download(title(p)+'.md',exportText(d,p))}>当前页 Markdown</button>
+            <h2>导出「{localTitle}」</h2>
+            <button className="primary" onClick={() => download(localTitle+'.md',exportText(d,p,localTitle,b=>inside(p,b)))}>{p.activeRegion?'当前区域':'当前页'} Markdown</button>
             <button onClick={() => download(book.title+'.json', JSON.stringify(d,null,2))}>完整知识库与布局 JSON</button>
             <small>Markdown 保留标题、正文和引用。附件链接仍需原账号访问。</small>
           </> : dialog === '收录' && source ? <>

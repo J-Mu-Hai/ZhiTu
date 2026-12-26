@@ -35,7 +35,35 @@ class Box(Record):
     height: float = Field(gt=0)
 
 
+class Region(Book):
+    parent: str = ""
+    folded: bool = False
+    opened: bool = True
+    color: Literal["紫", "蓝", "绿", "橙"] = "紫"
+    padding: float = Field(default=32, ge=16, le=2000)
+    canvas: Camera | None = None
+    scroll: float = 0
+    view: Literal["doc", "canvas", "graph"] = "canvas"
+
+
 class NotePage(Book):
+    regions: list[Region] = []
+    activeRegion: str = ""
+    home: Camera | None = None
+    homeScroll: float = 0
+    homeView: Literal["doc", "canvas", "graph"] = "canvas"
+
+    @model_validator(mode="after")
+    def validate_regions(self):
+        ids = {r.id for r in self.regions}
+        if len(ids) != len(self.regions) or (self.activeRegion and self.activeRegion not in ids):
+            raise ValueError("区域标识无效")
+        if any(r.parent and r.parent not in ids for r in self.regions):
+            raise ValueError("找不到上级区域")
+        acyclic([(r.parent, r.id) for r in self.regions if r.parent])
+        return self
+
+
     section: Key
     parent: str = ""
     hidden: bool = False
@@ -59,6 +87,7 @@ class NoteSource(Record):
 
 
 class NoteBlock(Record):
+    region: str = ""
     autoSize: bool = False
     id: Key
     page: Key
