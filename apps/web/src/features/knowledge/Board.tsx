@@ -44,7 +44,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
     else if (b.ref) locate(b.ref);
     else { select([b.id]); edit(b.id); }
   };
-  return <div className="kb-card" data-simple={!b.window && !b.ref && !b.heading && (!raw.kind || raw.kind === 'text') && raw.title === undefined && !d.links.some(l => l.start === b.id || l.end === b.id) && mode === '全文'}
+  return <div className="kb-card"
     data-active={selected} data-mode={writing ? '原位编辑' : mode}
     style={{ fontSize: b.font || 16 }} onDoubleClick={e => {
       e.stopPropagation();

@@ -177,9 +177,8 @@
 .web-workspace .kb {
   & .kb-scope { position: absolute; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 3px 12px #2318400d; font-size: 13px; }
   & .kb-scope { left: 12px; top: 12px; padding: 7px; }
-  & .kb-card { width: 100%; height: 100%; border-radius: 10px; border: 1px solid #dad6e4; position: relative; padding: 14px; background: white; box-shadow: var(--lift); }
-  & .kb-card[data-simple=true]:not(:hover,[data-active=true]) { box-shadow: none; border-color: transparent; background: transparent; }
-  & .kb-card[data-active=true] { border-color: var(--purple); }
+  & .kb-card { width: 100%; height: 100%; border-radius: 10px; border: 1px solid #928ba5; position: relative; padding: 14px; background: white; box-shadow: var(--lift); }
+  & .kb-card[data-active=true] { border-color: var(--purple); outline: 1px solid var(--purple); }
   & .kb-card-content, & .kb-card .kb-editor { overflow: auto; height: 100%; overflow-wrap: anywhere; scrollbar-width: thin; user-select: text; }
   & .kb-card-content > p { margin: 6px 0; font-size: .86em; color: var(--quiet); }
   & .kb-card[data-mode=仅标题] .kb-card-content { display: grid; align-content: center; }

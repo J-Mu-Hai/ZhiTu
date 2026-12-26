@@ -366,7 +366,12 @@ test('deletion handles shared references, nested pages and spatial membership',a
 test('canvas node keeps Chinese IME composition',async ({page})=>{
   await enter(page);
   await button(page,'自由画布').click();
-  await page.locator('.kb-card').first().dblclick();
+  const card = page.locator('.kb-card').first();
+  await page.mouse.move(0, 0);
+  await expect(card).toHaveAttribute('data-active','false');
+  await expect(card).toHaveCSS('border-top-style','solid');
+  await expect(card).not.toHaveCSS('border-top-color','rgba(0, 0, 0, 0)');
+  await card.dblclick();
   const editor = page.getByLabel('节点正文');
   await editor.click();
   const cdp = await page.context().newCDPSession(page);

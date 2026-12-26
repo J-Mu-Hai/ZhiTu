@@ -97,12 +97,15 @@ test('mobile navigation, writing and touch canvas', async ({page}, info) => {
   await page.getByLabel('Markdown 正文').fill('## 实践\n记下今天的观察');
   await button('自由画布').tap();
   await expect(page.locator('.kb-card')).toContainText('记下今天的观察');
+  await expect(page.locator('.kb-card')).toHaveCSS('border-top-style','solid');
+  await expect(page.locator('.kb-card')).not.toHaveCSS('border-top-color','rgba(0, 0, 0, 0)');
   const knowledgeBoard = page.locator('.kb-board');
   const knowledgeBox = (await knowledgeBoard.boundingBox())!;
   await page.mouse.move(knowledgeBox.x + knowledgeBox.width / 2, knowledgeBox.y + knowledgeBox.height / 2);
   await page.mouse.wheel(0, 320);
   await expect(page.getByLabel('关系范围')).toBeVisible();
   await page.locator('.kb-card').tap();
+  await expect(page.locator('.kb-card')).toHaveCSS('outline-style','solid');
   await button('删除所选').tap();
   await button('取消').tap();
   await expect(page.locator('.kb-card')).toHaveCount(1);
