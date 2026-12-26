@@ -8,6 +8,7 @@ import type { NoteBlock, NotePage } from '@/lib/v1-types';
 import { append, blockBy, label, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
 import { BlockBody, Editor, Render } from './Editor';
+import { demoSeed } from './Demo';
 
 type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number}, 'card'>;
 
@@ -102,9 +103,10 @@ const types = {card: Card};
 type Props = {page: NotePage; windowBlock?: NoteBlock};
 
 function Surface({page, windowBlock}: Props) {
-  const {d, change, select, selected, edit, editing, link, jump, upload, menu, remove} = useDesk();
+  const {d, change, select, selected, edit, editing, link, jump, upload, menu, remove, insert} = useDesk();
   const flow = useReactFlow<CardNode>();
   const [local, setLocal] = useState<string[]>([]);
+  const [add, setAdd] = useState<{x: number; y: number; flowX: number; flowY: number} | null>(null);
   const {zoom} = useViewport();
   const logic = zoom < .75;
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
@@ -192,9 +194,47 @@ function Surface({page, windowBlock}: Props) {
     });
     choose([id]); edit(id);
   }
+  function createSpecial(kind: 'formula' | 'demo', x: number, y: number) {
+    const id = uid();
+    change(n => {
+      const b = append(n, page.id, kind === 'formula' ? '公式' : '交互演示');
+      b.id = id;
+      if (kind === 'formula') {
+        b.kind = 'formula';
+        b.formula = 'x^2';
+        b.canvas.height = 128;
+        b.graph.height = 84;
+      } else {
+        b.kind = 'demo';
+        b.html = demoSeed.html;
+        b.css = demoSeed.css;
+        b.js = demoSeed.js;
+        b.canvas.width = 360;
+        b.canvas.height = 260;
+        b.graph.width = 240;
+        b.graph.height = 156;
+      }
+      Object.assign(b.canvas, { x, y });
+    });
+    choose([id]); edit(id);
+  }
+  const addOptions: [string, () => void][] = [
+    ['文本节点', () => add && create(add.flowX, add.flowY)],
+    ['公式节点', () => add && createSpecial('formula', add.flowX, add.flowY)],
+    ['交互演示', () => add && createSpecial('demo', add.flowX, add.flowY)],
+    ...(!windowBlock ? [
+      ['子页面', () => insert('子页面')],
+      ['局部画布', () => insert('局部画布')],
+      ['引用知识', () => insert('引用知识')],
+      ['嵌入已有画布', () => insert('嵌入已有画布')],
+      ['图片', () => insert('图片')],
+      ['文件', () => insert('文件')],
+    ] as [string, () => void][] : []),
+  ];
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
     tabIndex={0} onKeyDown={e => {
       if ((e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
+      if (e.key === 'Escape') { setAdd(null); return; }
       if (e.key === '0') {
         e.preventDefault(); void flow.zoomTo(1); return;
       }
@@ -210,6 +250,7 @@ function Surface({page, windowBlock}: Props) {
       create(b.canvas.x + (child ? b.canvas.width + 58 : 0), b.canvas.y + (child ? 0 : b.canvas.height + 60), child ? b.id : b.parent);
     }}
     onDoubleClick={e => {
+      setAdd(null);
       if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
         const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY});
         const current = ids[0] && blockBy(d, ids[0]);
@@ -229,9 +270,20 @@ function Surface({page, windowBlock}: Props) {
         if (windowBlock) { const b = blockBy(n, windowBlock.id); if (b) b.camera = v; }
         else if (pageBy(n, page.id)) pageBy(n, page.id).canvas = v;
       }, false)}
-      onPaneClick={() => { choose([]); edit(''); }}
+      onPaneClick={e => {
+        choose([]); edit('');
+        const bounds = container.current?.getBoundingClientRect();
+        if (!bounds) return;
+        const point = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        setAdd({
+          x: Math.min(Math.max(8, e.clientX - bounds.left), Math.max(8, bounds.width - 250)),
+          y: Math.min(Math.max(8, e.clientY - bounds.top), Math.max(8, bounds.height - 250)),
+          flowX: point.x, flowY: point.y,
+        });
+      }}
       onNodeContextMenu={(e,node) => { e.preventDefault(); menu(node.id); }}
       onNodeClick={(e, node) => {
+        setAdd(null);
         if (!(e.target as HTMLElement).closest('button,textarea,input,a,select')) container.current?.focus({preventScroll:true});
         if (node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));
       }}
@@ -273,6 +325,16 @@ function Surface({page, windowBlock}: Props) {
       }}>
       <Background gap={21} size={1.1} color="#d9d7e1"/>
     </ReactFlow>
+    {add && <div className="kb-add-menu" style={{left: add.x, top: add.y}}
+      onPointerDown={e => e.stopPropagation()}>
+      <strong>添加到画布</strong>
+      <div className="kb-add-grid">
+        {addOptions.map(([name, run]) => <button key={name} type="button" onClick={() => {
+          setAdd(null); run();
+        }}>{name}</button>)}
+      </div>
+      <small>双击空白处可直接写文本</small>
+    </div>}
     {!all.length && <div className="kb-empty">双击空白处书写，或拖入图片和文件</div>}
     {logic && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}
       onChange={e => change(n => { pageBy(n,page.id).filter = e.target.value as NotePage['filter']; })}>

@@ -415,3 +415,19 @@ test('imported LaTeX renders, formula and interactive demo nodes work',async ({p
   await expect(page.frameLocator('.kb-card .kb-demo-frame').locator('#demo')).toHaveText('你好，交互演示');
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
 });
+
+test('clicking blank canvas offers the available node types',async ({page})=>{
+  await enter(page);
+  await button(page,'自由画布').click();
+  const board = page.locator('.kb-board');
+  const box = (await board.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 120, box.y + box.height - 120);
+  const menu = page.locator('.kb-add-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('文本节点');
+  await expect(menu).toContainText('公式节点');
+  await expect(menu).toContainText('交互演示');
+  await menu.getByRole('button',{name:'交互演示',exact:true}).click();
+  await expect(page.getByRole('button',{name:'HTML',exact:true})).toBeVisible();
+  await expect(page.locator('.kb-demo-frame')).toHaveCount(1);
+});
