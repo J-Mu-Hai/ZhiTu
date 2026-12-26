@@ -2,6 +2,7 @@ import { ArrowUpRight, Ellipsis, FilePlus2, GitFork, ImagePlus, Plus, Shapes } f
 import { useLayoutEffect, useRef } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { ancestors, blockBy, documentBlocks, heading, label, ordered, pageBy, title } from './model';
+import {inside} from './regions';
 import { BlockBody, Editor } from './Editor';
 import { useDesk } from './desk';
 import { PaperText } from './PaperText';
@@ -43,18 +44,26 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 
 function Rows({ page, path }: {page: string; path: string[]}) {
   const { d, select, selected, editing, edit, menu, locate, link } = useDesk();
-  const items = ordered(documentBlocks(d, page));
+  const items = ordered(documentBlocks(d, page).filter(b => page !== d.current || inside(pageBy(d), b)));
   return <>{items.map(b => {
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
     const isTitle = b.heading || !!heading(b.text);
     const special = b.kind === 'formula' || b.kind === 'demo';
     const links = d.links.filter(l => !l.logical && l.start === b.id);
     const chosen = selected.includes(b.id);
-    return <section className="kb-row" key={b.id} data-block={b.id} data-chosen={chosen} data-heading={isTitle}>
+    return <section className="kb-row" key={b.id} data-block={b.id} data-chosen={chosen} data-heading={isTitle}
+      onMouseDownCapture={e=>{
+        if ((e.ctrlKey || e.metaKey) && (e.target as HTMLElement).closest('.kb-readable') && !(e.target as HTMLElement).closest('a,button,input,textarea,iframe')) e.preventDefault();
+      }}
+      onClickCapture={e=>{
+        const target=e.target as HTMLElement;
+        if (!(e.ctrlKey || e.metaKey) || target.closest('.kb-row') !== e.currentTarget ||
+            !target.closest('.kb-readable') || target.closest('a,button,input,textarea,iframe')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        select(chosen ? selected.filter(id=>id!==b.id) : [...selected,b.id]);
+      }}>
       <div className="kb-handles">
-        <input type="checkbox" checked={chosen} aria-label={'选择 ' + label(d, b)} onChange={() => {
-          select(chosen ? selected.filter(k => k !== b.id) : [...selected, b.id]);
-        }}/>
         <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={16}/></button>
       </div>
       {b.window ? <Window b={b} path={path}/> : b.ref
@@ -80,7 +89,8 @@ function Rows({ page, path }: {page: string; path: string[]}) {
 export function Document() {
   const { d, p, jump, change, add, insert, edit, upload } = useDesk();
   const scroll = useRef<HTMLDivElement>(null);
-  const rows = documentBlocks(d, p.id);
+  const rows = documentBlocks(d, p.id).filter(b=>inside(p,b));
+  const region=p.regions?.find(r=>r.id===p.activeRegion);
   const empty = rows.length === 1 && !rows[0].text && !rows[0].window && !rows[0].ref
     && (!rows[0].kind || rows[0].kind === 'text');
   const scrollTimer = useRef(0);
@@ -101,8 +111,8 @@ export function Document() {
     for (const file of e.dataTransfer.files) upload(file);
   }}>
     <article className="kb-paper">
-      <input className="kb-title" aria-label="页面标题" placeholder="未命名页面" value={p.title}
-        onChange={e => change(n => { pageBy(n).title = e.target.value; })}
+      <input className="kb-title" aria-label="页面标题" placeholder="未命名页面" value={region?.title??p.title}
+        onChange={e => change(n => { (pageBy(n).regions?.find(r=>r.id===p.activeRegion)??pageBy(n)).title = e.target.value; })}
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
           const first = ordered(rows).find(b=>!b.window && !b.ref && (!b.kind || b.kind === "text"));
           if (first) edit(first.id); else add();

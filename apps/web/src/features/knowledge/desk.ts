@@ -5,6 +5,7 @@ import type { Change } from './model';
 import type { Removal } from './deletion';
 
 export type Desk = {
+  region:(id:string,action?:'locate'|'close')=>void;
   remove: (target: Removal) => void;
   d: Library; p: NotePage; change: Change;
   open: (page: string, target?: string) => void;

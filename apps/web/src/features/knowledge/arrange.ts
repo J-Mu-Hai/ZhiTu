@@ -1,4 +1,4 @@
-import type { Library, NoteBlock } from '@/lib/v1-types';
+import type { Library, NoteBlock,Region } from '@/lib/v1-types';
 
 type Tile = {width:number; height:number; move:(x:number,y:number)=>void};
 type Vertex = Tile & {next:Set<Vertex>; near:Set<Vertex>; incoming:number; rank:number};
@@ -89,16 +89,30 @@ function component(nodes:Vertex[]) {
   return layered(lines);
 }
 
-function layout(blocks:NoteBlock[],links:Library['links']) {
+function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],parent=''):Tile {
+  // Each immediate child occupies one tile, even when collapsed. Hide only on screen.
+  const owners=new Map<string,Region>();
+  const byRegion=new Map(regions.map(r=>[r.id,r]));
+  for(const b of blocks){
+    let r=byRegion.get(b.region||'');
+    while(r && (r.parent||'')!==parent)r=byRegion.get(r.parent||'');
+    if(r)owners.set(b.id,r);
+  }
   const groups = new Map<string,NoteBlock[]>();
   for (const b of blocks) {
-    const key = b.group ? 'group:'+b.group : b.id;
+    const key = owners.has(b.id)?'region:'+owners.get(b.id)!.id:b.group ? 'group:'+b.group : b.id;
     if (!groups.has(key)) groups.set(key,[]);
     groups.get(key)!.push(b);
   }
   const byId = new Map<string,Vertex>();
   for (const members of groups.values()) {
-    const tile = grid(members.map(({canvas})=>({
+    const region=owners.get(members[0].id);
+    const sub=region && layout(members,links,regions,region.id);
+    const pad=region?.padding||32;
+    const tile:Tile = sub ? {
+      width:Math.max(285,sub.width+2*pad),height:sub.height+2*pad+40,
+      move(x,y){sub.move(x+pad,y+pad+40);}
+    } : grid(members.map(({canvas})=>({
       width:canvas.width,height:canvas.height,
       move(x:number,y:number) { Object.assign(canvas,{x,y}); },
     })),16);
@@ -137,14 +151,15 @@ function layout(blocks:NoteBlock[],links:Library['links']) {
   return rows(lines,64,64);
 }
 
-export function arrange(d:Library,page:string,selection:string[] = []) {
+export function arrange(d:Library,page:string,selection:string[] = [], scoped=false) {
   const all = d.blocks.filter(b=>b.place===page);
   const chosen = new Set(selection);
   const groups = new Set(all.filter(b=>b.group && chosen.has(b.id)).map(b=>b.group));
-  const local = chosen.size>1;
-  const moving = all.filter(b=>!local || chosen.has(b.id) || (b.group && groups.has(b.group)));
+  const local = scoped || chosen.size>1;
+  const moving = all.filter(b=>!local || chosen.has(b.id) || (!scoped && b.group && groups.has(b.group)));
   if (!moving.length) return;
-  const tile = layout(moving,d.links);
+  const owner=d.pages.find(p=>p.id===page);
+  const tile = layout(moving,d.links,owner?.regions,scoped?owner?.activeRegion:'');
   let x = 48, y = 64;
   if (local) {
     x = Math.min(...moving.map(b=>b.canvas.x));

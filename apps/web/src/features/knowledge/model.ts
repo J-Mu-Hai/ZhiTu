@@ -36,7 +36,7 @@ export function addPage(d: Library, section: string, name = '', parent = '') {
 export function append(d: Library, page: string, text = '', parent = '') {
   const i = d.blocks.filter(b => b.place === page).length;
   const b: NoteBlock = {
-    id: uid(), page, place: page, text, parent, heading: !!heading(text),
+    region:pageBy(d,page)?.activeRegion || undefined, id: uid(), page, place: page, text, parent, heading: !!heading(text),
     canvas: { x: 48 + (i % 2) * 360, y: 48 + Math.floor(i / 2) * 246, width: 302, height: 186 },
     graph: { x: 55 + (i % 3) * 284, y: 60 + Math.floor(i / 3) * 170, width: 224, height: 106 },
   };
@@ -135,7 +135,7 @@ export function insertBeside(d:Library,id:string,below:boolean) {
   const inside = below && d.blocks.some(b=>b.parent===id);
   if (inside) anchor.folded=false;
   const b = append(d,anchor.page,'',inside?id:anchor.parent);
-  b.place = anchor.place;
+  b.place = anchor.place; b.region=anchor.region;
   d.blocks.pop();
   const index = inside ? d.blocks.findIndex(i=>i.parent===id) : d.blocks.indexOf(anchor)+Number(below);
   d.blocks.splice(index,0,b);
@@ -247,8 +247,8 @@ export function removeBlock(d: Library, id: string) {
   d.links = d.links.filter(l => l.start !== id && l.end !== id);
 }
 
-export function exportText(d: Library, p: NotePage) {
-  return ['# ' + title(p), ...ordered(documentBlocks(d, p.id)).map(b => {
+export function exportText(d: Library, p: NotePage, name=title(p), include:(b:NoteBlock)=>boolean=()=>true) {
+  return ['# ' + name, ...ordered(documentBlocks(d, p.id).filter(include)).map(b => {
     const prefix = '#'.repeat(Math.min(6, ancestors(d.blocks, b).length + 2)) + ' ';
     let body: string;
     if (b.ref || b.window) body = '[' + label(d, b) + '](#' + (b.ref || b.window) + ')';

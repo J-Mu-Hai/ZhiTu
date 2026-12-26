@@ -1,3 +1,4 @@
+import {CreateRegion} from './RegionTools';
 import { useState } from 'react';
 import type { Library, NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
@@ -7,7 +8,9 @@ import { Render } from './Editor';
 type Close = {close: () => void};
 
 export function Relation({ start, end, existing, close }: Close & {start: string; end?: string; existing?: string}) {
-  const { d, change, p } = useDesk();
+  const { d, change, p,selected } = useDesk();
+  const batch=selected.includes(start)&&selected.length>1&&!selected.includes(end||'');
+  const [multiple,setMultiple]=useState(false);
   const [target, setTarget] = useState(end || '');
   const before = d.links.find(l => l.id === existing);
   const primary = existing?.startsWith('parent-');
@@ -41,7 +44,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     function quick(mode:'next'|'child'|'logic') {
       const next = structuredClone(d);
       try {
-        connect(next,start,target,mode==='logic'?'关联':mode==='next'?'递进':'包含',mode!=='child',mode==='logic');
+        for(const from of multiple&&batch?selected:[start])connect(next,from,target,mode==='logic'?'关联':mode==='next'?'递进':'包含',mode!=='child',mode==='logic');
         change(n=>Object.assign(n,next));
         close();
       } catch(e) { setError((e as Error).message); }
@@ -49,9 +52,10 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     return <>
       <h2>连接节点</h2>
       <p>{label(d,blockBy(d,start))} → {label(d,blockBy(d,end))}</p>
+      {batch&&<label><input type="checkbox" checked={multiple} onChange={e=>setMultiple(e.target.checked)}/>将所选 {selected.length} 个节点连向此目标</label>}
       <small>实线主干 · 参与文章排列</small>
       <button className="primary" onClick={()=>quick('next')}>有向 → 递进</button>
-      <button onClick={()=>quick('child')}>无向 ─ 下一级</button>
+      <button disabled={multiple} title={multiple?'每个子节点只有一个主父级':undefined} onClick={()=>quick('child')}>无向 ─ 下一级</button>
       <button onClick={()=>quick('logic')}>虚线 · 逻辑关联</button>
       <small>虚线只在画布中表示关联，不改变目录和阅读顺序。</small>
       {error && <p role="alert">{error}</p>}
@@ -138,6 +142,7 @@ export function Selection({ compare }: {compare: () => void}) {
   }
   return <div className="kb-selection">
     <button onClick={() => select([])}>× 已选 {items.length}</button>
+    <CreateRegion/>
     <button className="kb-alert" onClick={() => remove({ids:selected})}>{items.length === 1 && first.window ? '移除窗口' : items.length === 1 && first.ref ? '移除引用' : '删除所选'}</button>
     {items.length === 1 && !first.window && !first.ref && <button onClick={()=>edit(first.id)}>直接编辑</button>}
     {p.view !== 'doc' && items.length === 1 && !first.window && <button onClick={()=>detail(first.id)}>查看详情</button>}
