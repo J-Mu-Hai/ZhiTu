@@ -1,8 +1,9 @@
+import {MiniWindow} from './SpaceUI';
 import { ArrowUpRight, Ellipsis, FilePlus2, GitFork, ImagePlus, Plus, Shapes } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
-import { ancestors, blockBy, documentBlocks, heading, label, ordered, pageBy, title } from './model';
-import {inside} from './regions';
+import { ancestors, blockBy, documentBlocks, regionRows, heading, label, ordered, pageBy, title } from './model';
+import {inside,switchRegion} from './regions';
 import { BlockBody, Editor } from './Editor';
 import { useDesk } from './desk';
 import { PaperText } from './PaperText';
@@ -20,7 +21,7 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
     {expand && <Rows page={page.id} path={[...path, page.id]}/>}
     {!cycle && b.display === '嵌入画布' && <div className="kb-embed"
       style={{height: b.windowHeight || 310, width: b.windowWidth || 650}}>
-      <Board key={b.id} page={page} windowBlock={b}/>
+      {page.independent?<MiniWindow id={page.id}/>:<Board key={b.id} page={page} windowBlock={b}/>}
       <button aria-label="调整窗口大小" className="kb-size" onPointerDown={e => {
         const handle = e.currentTarget;
         const rect = handle.parentElement!.getBoundingClientRect();
@@ -43,9 +44,13 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 }
 
 function Rows({ page, path }: {page: string; path: string[]}) {
-  const { d, select, selected, editing, edit, menu, locate, link } = useDesk();
-  const items = ordered(documentBlocks(d, page).filter(b => page !== d.current || inside(pageBy(d), b)));
-  return <>{items.map(b => {
+  const { d, select, selected, editing, edit, menu, locate, link, change } = useDesk();
+  const items=regionRows(d,pageBy(d,page),b=>page!==d.current||inside(pageBy(d),b));
+  return <>{items.map(({b,headers:sections,hidden}) => {
+    const headers=sections.map(r=><button className="kb-entry" key={r.id} onClick={()=>{
+      change(n=>{n.current=page;switchRegion(pageBy(n),r.id);pageBy(n).view='doc';},false);
+    }}>{r.display==='子页入口'?'↗ ':''}{r.title}</button>);
+    if(hidden)return headers.length?<div key={b.id}>{headers}</div>:null;
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
     const isTitle = b.heading || !!heading(b.text);
     const special = b.kind === 'formula' || b.kind === 'demo';
@@ -63,7 +68,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
         e.stopPropagation();
         select(chosen ? selected.filter(id=>id!==b.id) : [...selected,b.id]);
       }}>
-      <div className="kb-handles">
+      {headers}<div className="kb-handles">
         <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={16}/></button>
       </div>
       {b.window ? <Window b={b} path={path}/> : b.ref

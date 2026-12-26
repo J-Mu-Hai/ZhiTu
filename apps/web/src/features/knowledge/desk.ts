@@ -5,6 +5,7 @@ import type { Change } from './model';
 import type { Removal } from './deletion';
 
 export type Desk = {
+  space:(q:import('./spaces').SpaceRequest)=>void;
   region:(id:string,action?:'locate'|'close')=>void;
   remove: (target: Removal) => void;
   d: Library; p: NotePage; change: Change;

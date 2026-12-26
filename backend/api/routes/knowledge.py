@@ -67,6 +67,14 @@ async def save_library(
     expected: Annotated[int, Depends(expected_revision)],
 ) -> Data[dict[str, int]]:
     owner = context.user.user_id
+    try:
+        payload.validate_spaces()
+    except ValueError:
+        existing = await db.get(KnowledgeLibrary, owner)
+        try:
+            payload.validate_spaces(Library.model_validate(existing.state) if existing else None)
+        except ValueError as error:
+            raise InvalidInput(str(error)) from error
     await sync_sources(db, owner, payload, writing=True)
     state = payload.model_dump(mode="json", exclude_unset=True)
     if expected == 0:

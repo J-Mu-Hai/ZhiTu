@@ -156,3 +156,34 @@ async def test_nested_regions_share_notes_and_reject_cycles(app_client):
     headers["If-Match"] = response.headers["etag"]
     regions[0]["parent"] = "inner"
     assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 422
+
+
+async def test_space_ownership_cycles_and_foreign_source(app_client):
+    headers = await register(app_client, "space-validation@example.com")
+    _, canvas = await create_space(app_client, headers, "原文")
+    response = await app_client.post(
+        f"/api/v1/canvases/{canvas}/nodes", json={"title": "私有", "markdown": "原文"},
+        headers={**headers, "Idempotency-Key": "foreign", "If-Match": '"1"'},
+    )
+    node = response.json()["data"]["nodes"][0]
+    app_client.cookies.clear()
+    headers = await register(app_client, "other-space@example.com")
+    headers["If-Match"] = '"0"'
+    data = deepcopy(LIBRARY)
+    item = data["blocks"][0]
+    item["source"] = {"content": node["content_id"], "canvas": canvas, "node": node["id"],
+                      "version": node["content_revision"], "shared": True}
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code in (400, 422)
+    del item["source"]
+    data["pages"].append({"id": "w", "title": "W", "section": "s", "parent": "p",
+                          "regions": [{"id": "r", "title": "内部"}]})
+    item["region"] = "r"
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 400
+    item.update(place="w", spatial=True)
+    data["blocks"].append(dict(item, id="win", place="p", region="", window="w"))
+    item["window"] = "p"
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 400
+    del item["window"]
+    saved = await app_client.put(PATH, json=data, headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert (await app_client.get(PATH)).json()["data"] == data

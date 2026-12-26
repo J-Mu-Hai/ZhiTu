@@ -13,7 +13,7 @@ export function planRemoval(d: Library, target: Removal, cascade: boolean) {
     }
   }
   for (const b of d.blocks) {
-    if (pages.has(b.page) || (b.window && pages.has(b.window))) ids.add(b.id);
+    if (pages.has(b.spatial?b.place:b.page) || (b.window && pages.has(b.window))) ids.add(b.id);
   }
   for (const b of d.blocks) if (b.ref && ids.has(b.ref)) ids.add(b.id);
   const removed = d.blocks.filter(b => ids.has(b.id));
@@ -31,13 +31,20 @@ export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
     while (b.parent && ids.has(b.parent)) { b.parent = blockBy(d,b.parent).parent; delete b.parentLabel; }
   }
   for (const b of returning) {
-    b.place = b.page;
+    b.place = b.page; b.region='';
     b.group = '';
     b.compact = false;
   }
   d.links = d.links.filter(l => !ids.has(l.start) && !ids.has(l.end));
   d.blocks = d.blocks.filter(b => !ids.has(b.id));
   d.pages = d.pages.filter(p => !pages.has(p.id));
+  // Keep surviving article families on a common owner even when their windows differ.
+  const rehome=new Map<string,string>();
+  for(const b of d.blocks)if(pages.has(b.page)){
+    const root=ancestors(d.blocks,b)[0]||b;
+    if(!rehome.has(root.id))rehome.set(root.id,root.place);
+    b.page=rehome.get(root.id)!;
+  }
   const entrances = new Set(d.blocks.map(b => b.window));
   const lost = new Set(removed.map(b => b.window));
   for (const p of d.pages) {

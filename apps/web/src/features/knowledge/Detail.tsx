@@ -14,7 +14,7 @@ export function Detail({id,close}:{id:string;close:()=>void}) {
   const item = original(d,b);
   return <section className="kb-detail" data-full={full}>
     <header>
-      <span>{title(pageBy(d,item.page))} · 节点详情</span>
+      <span>{title(pageBy(d,item.place))} · 节点详情</span>
       <button onClick={()=>setFull(!full)} aria-label={full?'退出全屏':'全屏阅读'}>
         {full?<Minimize2/>:<Maximize2/>}
       </button>

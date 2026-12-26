@@ -1,28 +1,19 @@
 import type {Region,NoteBlock,NotePage} from '@/lib/v1-types';
 import {useDesk} from './desk';
-import {pageBy,uid} from './model';
+import {pageBy} from './model';
 import {bounds,path,switchRegion} from './regions';
 import {useReactFlow,ViewportPortal} from '@xyflow/react';
 
 export function CreateRegion() {
-  const {p,selected,change,select,d,region}=useDesk();
+  const {p,selected,change,select,d,space}=useDesk();
   const members=d.blocks.filter(b=>selected.includes(b.id));
   if (!members.length||members.some(b=>b.place!==p.id)) return null;
   const parent=members[0].region||'';
   return <>
-    <button onClick={()=>{
-      const title=prompt('区域名称','新区域')?.trim();
-      if (!title) return;
-      const id=uid();
-      change(n=>{
-        const page=pageBy(n);
-        const common=members.every(b=>b.region===members[0].region)?parent:p.activeRegion||'';
-        (page.regions??=[]).push({id,title,parent:common});
-        for (const b of n.blocks) if(selected.includes(b.id)) b.region=id;
-      });
-      select([]);
-      if(!p.activeRegion&&p.view==='canvas')region(id,'locate');
-    }}>创建区域</button>
+    <button onClick={()=>space({kind:'region',ids:selected})}>创建区域</button>
+    <button onClick={()=>space({kind:'canvas',ids:selected})}>创建画布</button>
+    <button onClick={()=>space({kind:'existing',ids:selected})}>移入已有…</button>
+    <button onClick={()=>space({kind:'existing',ids:selected,copy:true})}>复制到已有…</button>
     {parent && <button onClick={()=>{change(n=>{
       for(const b of n.blocks) if(selected.includes(b.id)) b.region=path(p,b.region).at(-1)?.parent||'';
     });select([]);}}>移出区域</button>}
@@ -52,7 +43,7 @@ export function RegionFrames({page,blocks,positions,move,zoom,hidden}:{
   page:NotePage;blocks:NoteBlock[];positions:Map<string,{x:number;y:number}>;
   move:(v:Map<string,{x:number;y:number}>)=>void;zoom:number;hidden:Set<string>
 }) {
-  const {change,region,select}=useDesk();
+  const {space,change,region,select}=useDesk();
   const flow=useReactFlow();
   return <ViewportPortal>{page.regions?.map(r=>{
     if(hidden.has(r.id)||r.id===page.activeRegion||(page.activeRegion&&!path(page,r.id).some(i=>i.id===page.activeRegion))) return null;
@@ -84,6 +75,10 @@ export function RegionFrames({page,blocks,positions,move,zoom,hidden}:{
         <button title="聚焦" onClick={()=>region(r.id)}>↗</button>
         <button title="折叠区域" onClick={()=>update(i=>{i.folded=true;})}>−</button>
         <details><summary>•••</summary><div>
+          <button onClick={()=>space({kind:'convert',region:r.id,ids:[]})}>转为独立画布</button>
+          <select aria-label="父文档展示" value={r.display||'原位显示'} onChange={e=>update(i=>{i.display=e.target.value as Region['display'];})}>
+            {['原位显示','展开为章节','只展开内容','子页入口','仅画布显示'].map(t=><option key={t}>{t}</option>)}
+          </select>
           <button onClick={()=>{const name=prompt('区域名称',r.title)?.trim();if(name)update(i=>{i.title=name;});}}>重命名</button>
           <button onClick={()=>{select(box.members.map(b=>b.id));void flow.fitBounds(box,{padding:.15});}}>选中全部</button>
           <button onClick={()=>update(i=>{i.padding=Math.min(2000,(i.padding||32)+24);})}>扩大范围</button>

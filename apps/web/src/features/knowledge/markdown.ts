@@ -32,7 +32,7 @@ export function splitHeadings(d: Library, block: NoteBlock) {
   for (const part of parts) {
     while (stack.length && heading(stack.at(-1)!.text) >= heading(part)) stack.pop();
     const b = append(d, block.page, part, stack.at(-1)?.id || block.parent);
-    b.place = block.place;
+    b.place = block.place; b.spatial=block.spatial;
     b.region = block.region;
     b.display = block.display;
     d.blocks.pop();

@@ -444,6 +444,7 @@ export type NodePosition = {
 };
 
 export type NoteBlock = {
+  "spatial"?: boolean;
   "region"?: string;
   "autoSize"?: boolean;
   "id": string;
@@ -486,6 +487,8 @@ export type NoteLink = {
 export type NotePage = {
   "id": string;
   "title": string;
+  "frame"?: Region | null;
+  "independent"?: boolean;
   "regions"?: Array<Region>;
   "activeRegion"?: string;
   "home"?: Camera | null;
@@ -650,6 +653,7 @@ export type ProfilePatch = {
 export type Region = {
   "id": string;
   "title": string;
+  "display"?: "\u539f\u4f4d\u663e\u793a" | "\u5c55\u5f00\u4e3a\u7ae0\u8282" | "\u53ea\u5c55\u5f00\u5185\u5bb9" | "\u5b50\u9875\u5165\u53e3" | "\u4ec5\u753b\u5e03\u663e\u793a";
   "parent"?: string;
   "folded"?: boolean;
   "opened"?: boolean;

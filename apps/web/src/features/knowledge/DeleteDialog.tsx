@@ -26,7 +26,7 @@ export function DeleteDialog({target,close}:{target:Removal;close:()=>void}) {
     <p>将移除 {count} 个内容节点、{windows} 个窗口或入口、{refs} 个引用和 {links.length} 条连线。</p>
     {(removed.length > 1 || page) && <div className="kb-list">
       {[...pages].map(id => <div key={id}>页面 · {title(pageBy(d,id))}</div>)}
-      {removed.map(b => <div key={b.id}>{title(pageBy(d,b.page))} / {b.window ? '窗口' : b.ref ? '引用' : '节点'} · {label(d,b)}</div>)}
+      {removed.map(b => <div key={b.id}>{title(pageBy(d,b.place))} / {b.window ? '窗口' : b.ref ? '引用' : '节点'} · {label(d,b)}</div>)}
     </div>}
     {onlyEntrance && <p>保留原件。移除最后一个窗口后，可从目录打开原画布。</p>}
     {!!returning.length && <p>{returning.length} 个来自其他页面的节点将回到所属画布。</p>}

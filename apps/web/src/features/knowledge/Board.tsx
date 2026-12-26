@@ -1,5 +1,6 @@
+import {MiniWindow} from './SpaceUI';
 import {RegionFrames,colors} from './RegionTools';
-import {path,bounds as regionBounds,inside,regionAt} from './regions';
+import {path,bounds as regionBounds,inside} from './regions';
 import {useCamera} from './useCamera';
 import { route, type Center } from './routes';
 import { Resize, type Preview } from './Resize';
@@ -50,7 +51,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
   // React Flow can keep the outgoing card for one render after a subcanvas is dissolved.
   if (!blockBy(d, b.id)) return null;
   const raw = original(d, b);
-  const mode = data.logic && editing!==b.id?'仅标题':presentation(b,editing);
+  const mode = data.logic && !b.window && editing!==b.id?'仅标题':presentation(b,editing);
   const writing = mode === '原位编辑';
   const name = label(d, b);
   const enter = () => {
@@ -77,7 +78,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
       {b.compact && <small>组合 · {count} 项</small>}
       {b.window ? <>
         <button className="kb-entry nodrag" onClick={enter}>↗ {name}</button>
-        {mode !== '仅标题' && <div>{d.blocks.filter(i => i.place === b.window).slice(0, 5).map(i => <p key={i.id}>{label(d, i)}</p>)}</div>}
+        {mode !== '仅标题' && <MiniWindow id={b.window}/>}
       </> : mode === '仅标题' ? <strong>{name}</strong>
         : raw.kind === 'formula' || raw.kind === 'demo' || raw.title || raw.text ? <BlockBody b={raw}/> : <Render text="双击书写…"/>}
     </div>}
@@ -107,6 +108,7 @@ type Props = {page: NotePage; windowBlock?: NoteBlock};
 function Surface({page, windowBlock}: Props) {
   const {d, change, select, selected, edit, editing, link, jump, upload, menu, remove, insert} = useDesk();
   const flow = useReactFlow<CardNode>();
+  const [multi,toggle]=useState(false);
   const [local, setLocal] = useState<string[]>([]);
   const [add, setAdd] = useState<{x: number; y: number; flowX: number; flowY: number} | null>(null);
   const addTimer = useRef(0);
@@ -155,14 +157,11 @@ function Surface({page, windowBlock}: Props) {
     const b = indexed.get(id);
     if (!b) return;
     if (b.place === page.id) return b.compact ? shown.find(i => i.group === b.group)?.id : id;
-    const visited = new Set<string>();
-    let target = pageBy(d, b.place);
-    while (target && !visited.has(target.id)) {
-      visited.add(target.id);
-      const wrapper = shown.find(i => i.window === target.id);
-      if (wrapper) return wrapper.id;
-      if (!target.parent) break;
-      target = pageBy(d, target.parent);
+    const visited=new Set([b.place]);
+    for(const place of visited){
+      const wrapper=all.find(i=>i.window===place);
+      if(wrapper)return redirects.get(wrapper.id)||wrapper.id;
+      for(const w of d.blocks)if(w.window===place&&w.place!==page.id)visited.add(w.place);
     }
     return shown.find(i => i.ref === id)?.id;
   }
@@ -190,15 +189,17 @@ function Surface({page, windowBlock}: Props) {
     if (!source || !target || source === target) return;
     const start=boxes.get(source)?.center, end=boxes.get(target)?.center;
     if (!start || !end) return;
-    if(summaries.has(source)||summaries.has(target)){
-      const current=edges.find(e=>e.source===source&&e.target===target&&e.data?.logical===!main);
+    const aggregate=source!==a||target!==b;
+    if(aggregate){
+      id='aggregate:'+id;
+      const current=edges.find(e=>e.id.startsWith('aggregate:')&&e.source===source&&e.target===target&&e.data?.logical===!main);
       if(current){current.label=String(Number(current.label)+1);return;}
       name='1';
     }
     if (edges.some(e => e.source === source && e.target === target && e.label === name && Boolean(e.style?.strokeDasharray)===!main && e.id.startsWith('parent-')===id.startsWith('parent-'))) return;
     const related = ids.includes(source) || ids.includes(target) || hovered===source || hovered===target;
     const showName = !main || !['包含','递进'].includes(name);
-    const labeled = summaries.has(source)||summaries.has(target)||related && showName && (ids.length===1||!!hovered) && !positions.size && !resize;
+    const labeled = aggregate||related && showName && (ids.length===1||!!hovered) && !positions.size && !resize;
     const faded = (!!hovered||ids.length>0) && !related;
     const color = main ? '#8163cc' : '#497d9b';
     edges.push({id, source, target, reconnectable:source===a&&target===b&&!id.startsWith('ref-'), data:{start,end,boxes:centers,logical:!main}, label: name, type: 'relation', animated: false,
@@ -214,7 +215,10 @@ function Surface({page, windowBlock}: Props) {
   const spine = page.filter==='文档主干'
     ? new Map(ordered(documentBlocks(d,page.id)).map((b,i)=>[b.id,i])) : undefined;
   for (const l of d.links) {
-    if (spine && (l.logical || !spine.has(l.start) || !spine.has(l.end) || spine.get(l.start)!>=spine.get(l.end)!)) continue;
+    if(spine){
+      const start=endpoint(l.start),end=endpoint(l.end);
+      if(l.logical||!start||!end||!spine.has(start)||!spine.has(end)||spine.get(start)!>=spine.get(end)!)continue;
+    }
     edge(l.id, l.start, l.end, l.label, !l.logical);
   }
   const focus = ids[0] || page.focus;
@@ -315,9 +319,12 @@ function Surface({page, windowBlock}: Props) {
   function create(x: number, y: number, parent = '') {
     const id = uid();
     change(n => {
-      const b = append(n, page.id, '', parent);
+      const source=parent?blockBy(n,parent):undefined;
+      const b = append(n, source?.page||page.id, '', parent);
+      b.place=page.id;
+      b.spatial=source?.spatial||b.place!==b.page;
       b.id = id;
-      if(!windowBlock)b.region=regionAt(page,all,x,y);
+      if(!windowBlock)b.region=page.activeRegion;
       b.title = ''; b.autoSize = true;
       Object.assign(b.canvas, { x, y, width: 134, height: 60 });
       Object.assign(b.graph, { width: 160, height: 54 });
@@ -329,7 +336,7 @@ function Surface({page, windowBlock}: Props) {
     change(n => {
       const b = append(n, page.id, kind === 'formula' ? '公式' : '交互演示');
       b.id = id;
-      if(!windowBlock)b.region=regionAt(page,all,x,y);
+      if(!windowBlock)b.region=page.activeRegion;
       if (kind === 'formula') {
         b.kind = 'formula';
         b.formula = 'x^2';
@@ -391,7 +398,7 @@ function Surface({page, windowBlock}: Props) {
       }
       if (!['Tab','Enter'].includes(e.key) || e.shiftKey) return;
       const b = blockBy(d, ids[0]);
-      if (!b || b.page !== page.id) return;
+      if (!b || b.place !== page.id) return;
       e.preventDefault();
       const child = e.key === 'Tab';
       create(b.canvas.x + (child ? b.canvas.width + 58 : 0), b.canvas.y + (child ? 0 : b.canvas.height + 60), child ? b.id : b.parent);
@@ -402,7 +409,7 @@ function Surface({page, windowBlock}: Props) {
       if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
         const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY});
         const current = ids[0] && blockBy(d, ids[0]);
-        create(point.x, point.y, current && current.page === page.id ? current.heading ? current.id : current.parent : '');
+        create(point.x, point.y, current && current.place === page.id ? current.heading ? current.id : current.parent : '');
       }
     }}
     onDragOver={e => e.preventDefault()} onDrop={e => {
@@ -439,11 +446,12 @@ function Surface({page, windowBlock}: Props) {
         clearTimeout(addTimer.current);
         setAdd(null);
         if (!(e.target as HTMLElement).closest('button,textarea,input,a,select')) container.current?.focus({preventScroll:true});
+        if(multi&&!node.data.summary){choose(ids.includes(node.id)?ids.filter(i=>i!==node.id):[...ids,node.id]);return;}
         if (!node.data.summary && node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));
       }}
       onNodesChange={changes => {
         const picks = changes.filter(c => c.type === 'select');
-        if (picks.length) {
+        if (!multi&&picks.length) {
           const next = new Set(ids);
           for (const c of picks) { if (c.selected) next.add(c.id); else next.delete(c.id); }
           choose([...next]);
@@ -467,8 +475,7 @@ function Surface({page, windowBlock}: Props) {
                 other.canvas.y+=position.y-b.canvas.y;
               }
             }
-            if(!windowBlock && !page.activeRegion && page.regions?.length && moves.size===1 && !b.compact)
-              b.region=regionAt(page,all,position.x+b.canvas.width/2,position.y+b.canvas.height/2);
+
             Object.assign(b.canvas,position);
           }
         });
@@ -490,7 +497,7 @@ function Surface({page, windowBlock}: Props) {
         });
       }}
       onEdgeClick={(_, e) => {
-        if(summaries.has(e.source)||summaries.has(e.target))return;
+        if(e.id.startsWith('aggregate:')||summaries.has(e.source)||summaries.has(e.target))return;
         const l = d.links.find(i => i.id === e.id);
         if (l) link(l.start, l.end, l.id);
         else if (e.id.startsWith('parent-')) {
@@ -502,6 +509,7 @@ function Surface({page, windowBlock}: Props) {
       <Background gap={24*2**Math.ceil(Math.log2(.75/zoom))} size={1.1/zoom} color="#d9d7e1"/>
     </ReactFlow>
     {!windowBlock&&<div className="zr-meter">
+      <button aria-pressed={multi} onClick={()=>toggle(!multi)}>多选</button>
       <button aria-label="上一个视野" title="上一个视野" onClick={()=>travel(true)}>←</button>
       <button aria-label="下一个视野" title="下一个视野" onClick={()=>travel(false)}>→</button>
       <button aria-label="缩小画布"  onClick={()=>{remember();void flow.zoomOut({duration:160});}}>−</button>

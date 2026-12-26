@@ -1,6 +1,7 @@
+import {inside} from './regions';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, ChevronDown, ChevronRight, Minus, FileText, ListTree, Plus, Search, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Minus, FileText, ListTree, Plus, Search, Trash2, X } from 'lucide-react';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, readingOrder, ordered, pageBy, tabName, title, uid, append } from './model';
 import {RegionTree,RegionTabs} from './RegionTools';
@@ -16,9 +17,9 @@ export function Navigation({show, rename}: {
   const root = ancestors(d.pages,p)[0] || p;
   const sections = d.sections.filter(s=>s.book === section.book);
   const roots = d.pages.filter(i=>!i.parent && sections.some(s=>s.id === i.section));
-  const visible = p.view === 'canvas' ? d.blocks.filter(b=>b.place === p.id) : documentBlocks(d,p.id);
-  const nodes = ordered(readingOrder(d,visible)).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
-  const children = d.pages.filter(i=>i.parent === p.id && !i.hidden);
+  const visible = (p.view === 'canvas' ? d.blocks.filter(b=>b.place === p.id) : documentBlocks(d,p.id)).filter(b=>inside(p,b));
+  const nodes = ordered(p.view==='canvas'?readingOrder(d,visible):visible).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
+  const children = d.pages.filter(i=>i.parent === p.id && !i.hidden && (!p.activeRegion||visible.some(b=>b.window===i.id)));
   const entries = visible.filter(b=>b.window && !children.some(c=>c.id===b.window));
   const [collapsed,setCollapsed] = useState(new Set<string>());
   const [font,setFont] = useState(14);
@@ -76,7 +77,7 @@ export function Navigation({show, rename}: {
       return <div key={i.id} className="kb-tab" data-open={i.id===root.id&&!p.activeRegion}>
         <button aria-pressed={i.id===root.id&&!p.activeRegion} title={name} onDoubleClick={()=>rename(i.id)} onClick={()=>open(i.id)}>{name}</button>
         <button className="kb-tab-close" aria-label={'删除画布 '+name} title={'删除画布 '+name}
-          onClick={()=>remove({page:i.id})}><X/></button>
+          onClick={()=>remove({page:i.id})}><Trash2 size={13}/></button>
       </div>;
     })}<RegionTabs/></div>
     <button aria-label="新建画布" title="新建画布" onClick={create}><Plus size={16}/></button>
@@ -165,8 +166,8 @@ export function Inspector({close}:{close:()=>void}) {
   const {d,p,change,locate,open,link} = useDesk();
   const [query,setQuery] = useState('');
   const mobile = useContext(MobileWorkspace);
-  const items = ordered(documentBlocks(d,p.id));
-  const canvasOnly = d.blocks.filter(b => b.place === p.id && b.display === '仅画布显示');
+  const items = ordered(documentBlocks(d,p.id).filter(b=>inside(p,b)));
+  const canvasOnly = d.blocks.filter(b => b.place === p.id && inside(p,b) && b.display === '仅画布显示');
   const keyword = query.trim().toLowerCase();
   const related = d.links.filter(l => items.some(b => l.start === b.id || l.end === b.id));
   const go = (id:string) => {locate(id); if (mobile) close();};
@@ -176,7 +177,7 @@ export function Inspector({close}:{close:()=>void}) {
     {keyword ? <>
       {d.pages.filter(i => title(i).toLowerCase().includes(keyword)).map(i => <button key={i.id} onClick={() => { open(i.id); if(mobile)close(); }}>{title(i)}</button>)}
       {d.blocks.filter(b => ((b.title || '') + ' ' + b.text + ' ' + (b.formula || '')).toLowerCase().includes(keyword)).map(b =>
-        <button key={b.id} onClick={() => go(b.id)}>{title(pageBy(d,b.page))} / {label(d,b)}</button>)}
+        <button key={b.id} onClick={() => go(b.id)}>{title(pageBy(d,b.place))} / {label(d,b)}</button>)}
     </> : <>
       <small>当前页面</small>
       {items.filter(b => b.heading || b.window || heading(b.text) || b.parent).map(b =>
@@ -206,7 +207,7 @@ export function Inspector({close}:{close:()=>void}) {
         <button onClick={() => go(l.end)}>{label(d,blockBy(d,l.end))}</button>
       </div>)}
       {d.blocks.filter(b => items.some(i => i.id === b.ref)).map(b =>
-        <button key={b.id} onClick={() => go(b.id)}>引用自 · {title(pageBy(d,b.page))}</button>)}
+        <button key={b.id} onClick={() => go(b.id)}>引用自 · {title(pageBy(d,b.place))}</button>)}
     </>}
   </aside>;
 }

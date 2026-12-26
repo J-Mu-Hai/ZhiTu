@@ -139,16 +139,22 @@ test('subcanvas preserves document order and real link endpoints',async ({page},
   await button(page,'撤销').click();
   await page.locator('.kb-readable').filter({hasText:'提出假设'}).click({modifiers:['Control']});
   await page.locator('.kb-readable').filter({hasText:'实验'}).click({modifiers:['Control']});
-  await button(page,'创建子画布').click();
+  await button(page,'创建画布').click();
+  await page.getByLabel('空间名称').fill('假设与实验');
+  await button(page,'确认创建画布').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['观察','结论']);
+  await button(page,'自由画布').click();
   await expect(page.locator('.kb-card')).toHaveCount(3);
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
+
+  const wrapper = page.locator('.kb-card').filter({hasText:'假设与实验'});
+  await wrapper.hover();
+  await wrapper.getByLabel('节点操作').click();
+  await button(page,'展开为区域').click();
+  await button(page,'确认展开为区域').click();
   await button(page,'文档').click();
   await expect(page.locator('.kb-readable')).toHaveText(['观察','提出假设','实验','结论']);
   await button(page,'自由画布').click();
-  const wrapper = page.locator('.kb-card').filter({hasText:'未命名子画布'});
-  await wrapper.hover();
-  await wrapper.getByLabel('节点操作').click();
-  await button(page,'解散子画布').click();
   await expect(page.locator('.kb-card')).toHaveCount(4);
   await expect(page.locator('.react-flow__edge')).toHaveCount(4);
   await button(page,'自由画布').click();
@@ -1049,8 +1055,9 @@ test('shared region focuses the original notes, closes without deleting and pers
   const cards=page.locator('.kb-card');
   await cards.first().click();
   await cards.nth(1).click({modifiers:['Control']});
-  page.once('dialog',d=>d.accept('信息论'));
   await button(page,'创建区域').click();
+  await page.getByLabel('空间名称').fill('信息论');
+  await button(page,'确认创建区域').click();
   await expect(page.locator('.zr-frame')).toHaveCount(1);
   await page.locator('.zr-head>button').first().dblclick();
   await expect(cards).toHaveCount(2);
@@ -1080,4 +1087,242 @@ test('shared region focuses the original notes, closes without deleting and pers
   await expect(page.locator('.zr-head')).toBeInViewport({ratio:.98});
   await page.locator('.zr-head [title="聚焦"]').click();
   await expect(page.getByLabel('页面标题')).toHaveValue('信息论');
+});
+
+test('ZT066 fusion, isolated copies, existing targets and stable endpoints',async()=>{
+  const {fresh,append,connect,pageBy,blockBy,documentBlocks}=await import('../src/features/knowledge/model');
+  const {planSpace}=await import('../src/features/knowledge/spaces');
+  const {applyRemoval}=await import('../src/features/knowledge/deletion');
+  const d=fresh(),root=pageBy(d);
+  d.blocks=[];
+  const [a,b,c,e]=['A','B','C','D'].map(t=>append(d,root.id,t));
+  connect(d,a.id,b.id,'递进'); connect(d,b.id,c.id,'递进'); connect(d,c.id,e.id,'递进');
+  connect(d,b.id,e.id,'对比',true,true);
+  const ids=[b.id,c.id,b.id], before=structuredClone(d);
+  const {next,stats}=planSpace(d,{kind:'canvas',ids,name:'W'});
+  expect(stats).toEqual({nodes:2,internal:1,cross:3});
+  expect(d).toEqual(before);
+  const w=next.blocks.find(i=>i.window)!;
+  expect(next.links).toEqual(d.links);
+  expect(blockBy(next,b.id).page).toBe(root.id);
+  expect(documentBlocks(next,w.window!).map(i=>i.text)).toEqual(['B','C']);
+  expect(documentBlocks(next,root.id).map(i=>i.window?'W':i.text)).toEqual(['A','W','D']);
+  expect(blockBy(next,c.id).canvas.x-blockBy(next,b.id).canvas.x).toBe(c.canvas.x-b.canvas.x);
+  const dimensions=structuredClone(w.canvas);
+  for(let i=2;i<100;i++)append(next,w.window!,String(i));
+  expect(w.canvas).toEqual(dimensions);
+  expect(blockBy(next,e.id)).toEqual(e);
+  for(const kind of ['region','canvas'] as const){
+    const copy=planSpace(d,{kind,ids,copy:true,name:'副本'}).next;
+    expect(copy.blocks.slice(0,4)).toEqual(d.blocks);
+    const twins=copy.blocks.slice(4).filter(i=>!i.window);
+    expect(copy.links.slice(4)).toMatchObject([{start:twins[0].id,end:twins[1].id}]);
+    twins[0].text='修改'; twins[0].canvas.x=0;
+    applyRemoval(copy,{ids:[twins[0].id]},false);
+    expect(copy.blocks.slice(0,4)).toEqual(d.blocks);
+  }
+  const grouped=planSpace(d,{kind:'region',ids,name:'小节'}).next;
+  const target=pageBy(grouped).regions![0].id;
+  for(const copy of [true,false]){
+    const moved=planSpace(grouped,{kind:'existing',ids:[a.id],copy,page:root.id,region:target}).next;
+    expect(moved.blocks.filter(i=>i.region===target)).toHaveLength(3);
+    expect(moved.blocks).toHaveLength(copy?5:4);
+  }
+});
+
+test('ZT066 nested region round trip, shared entrances, cycles and copied sources',async()=>{
+  const {fresh,append,connect,pageBy,blockBy,addPage}=await import('../src/features/knowledge/model');
+  const {planSpace}=await import('../src/features/knowledge/spaces');
+  const d=fresh(),p=pageBy(d);
+  p.regions=[{id:'r',title:'信息论'},{id:'s',title:'熵',parent:'r'}];
+  const a=d.blocks[0],b=append(d,p.id,'公式'),c=append(d,p.id,'演示');
+  b.region='s'; b.kind='formula'; b.formula='x^2'; c.region='r'; c.kind='demo';c.js='run()';
+  connect(d,a.id,b.id,'说明',false); connect(d,b.id,c.id,'推导'); connect(d,c.id,a.id,'反馈',true,true);
+  const child=addPage(d,p.section,'嵌套',p.id), win=append(d,p.id);
+  win.window=child.id;win.region='s';
+  const original=append(d,child.id,'来源');
+  original.source={shared:true,content:'content',canvas:'canvas',node:'node',version:1};
+  const ref=append(d,child.id);ref.ref=original.id;
+  const ids=[b.id,c.id,win.id];
+  const folded=planSpace(d,{kind:'convert',ids:[],region:'r'}).next;
+  const wrapper=folded.blocks.find(i=>i.place===p.id&&i.window)!;
+  const restored=planSpace(folded,{kind:'expand',ids:[wrapper.id]}).next;
+  expect(restored.blocks.map(i=>i.id)).toEqual(d.blocks.map(i=>i.id));
+  expect(restored.links).toEqual(d.links);
+  expect(blockBy(restored,b.id)).toMatchObject({parent:a.id,parentLabel:'说明',formula:'x^2',region:'s'});
+  expect(blockBy(restored,c.id).canvas.y-blockBy(restored,b.id).canvas.y).toBe(c.canvas.y-b.canvas.y);
+  expect(pageBy(restored).regions?.map(r=>r.title)).toEqual(['信息论','熵']);
+  expect(()=>planSpace(d,{kind:'existing',ids,page:p.id,region:'s'})).toThrow(/自身|后代/);
+  expect(()=>planSpace(d,{kind:'existing',ids,page:child.id})).toThrow(/自身|后代|循环/);
+  append(folded,p.id).window=wrapper.window;
+  expect(()=>planSpace(folded,{kind:'expand',ids:[wrapper.id]})).toThrow(/其他入口/);
+  const clone=planSpace(d,{kind:'canvas',ids,copy:true,name:'独立'}).next;
+  const twin=clone.blocks.find(i=>i.text==='来源'&&i.id!==original.id)!;
+  expect(twin.source?.shared).toBeFalsy();
+  expect(clone.blocks.some(i=>i.ref===twin.id)).toBeTruthy();
+  expect(clone.blocks.find(i=>i.id!==b.id&&i.kind==='formula')?.parent).toBeFalsy();
+});
+
+test('ZT066 region conversion, external navigation, recovery and document',async({page},info)=>{
+  test.slow();
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(`<!-- zt:page theory -->
+# 通信原理
+<!-- zt:block a -->
+信源与信道
+<!-- zt:block b -->
+自信息 · 小概率事件带来更多信息
+<!-- zt:block c -->
+信息熵 · 自信息的期望
+<!-- zt:block d -->
+编码效率
+<!-- zt:link a 递进 b -->
+<!-- zt:link b 递进 c -->
+<!-- zt:link c 递进 d -->
+<!-- zt:link b 对比 d .. -->`);
+  await button(page,'确认导入').click();
+  await button(page,'自由画布').click();
+  const cards=page.locator('.kb-card');
+  await cards.nth(1).click();
+  await cards.nth(2).click({modifiers:['Control']});
+  await button(page,'创建区域').click();
+  await page.getByLabel('空间名称').fill('信息论');
+  await button(page,'确认创建区域').click();
+  await button(page,'自动整理').click();
+  const shot=async(name:string)=>{
+    await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+    await page.mouse.move(1,1);
+    await page.waitForTimeout(450);
+    await page.screenshot({path:process.env.ZT066_SHOTS?process.env.ZT066_SHOTS+'/'+name+'.png':info.outputPath(name+'.png')});
+  };
+  await shot('region');
+  await page.locator('.zr-head summary').click();
+  await button(page,'转为独立画布').click();
+  await page.keyboard.press('Escape');
+  await expect(cards).toHaveCount(4);
+  if(!await button(page,'转为独立画布').isVisible()) await page.locator('.zr-head summary').click();
+  await button(page,'转为独立画布').click();
+  await button(page,'确认转为独立画布').click();
+  await expect(cards).toHaveCount(3);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(3);
+  await button(page,'适应全部').click();
+  await expect(page.locator('.zs-mini')).toContainText('2 个节点');
+  await shot('canvas');
+  await page.reload();
+  await cards.filter({hasText:'信息论'}).dblclick({position:{x:15,y:85}});
+  await expect(cards).toHaveCount(2);
+  await page.getByLabel('外部关联').selectOption({index:2});
+  await expect(cards).toHaveCount(3);
+  await button(page,'← 返回原视野').click();
+  await expect(cards).toHaveCount(2);
+  await button(page,'文档').click();
+  await expect(page.locator('.kb-readable')).toHaveCount(2);
+  await shot('document');
+  await button(page,'关闭画布视野 信息论').click();
+  await expect(cards).toHaveCount(3);
+  await expect(page.locator('.zs-mini')).toContainText('2 个节点');
+});
+
+test.describe('ZT066 simulated touch',()=>{
+  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  test('selection, copy and undo',async({page})=>{
+    await enter(page);
+    await button(page,'自由画布').tap();
+    await button(page,'多选').tap();
+    await page.locator('.kb-card').first().tap();
+    await button(page,'创建画布').tap();
+    await button(page,'独立复制').tap();
+    await button(page,'确认创建画布').tap();
+    await expect(page.locator('.zs-mini')).toHaveCount(1);
+    await button(page,'撤销').tap();
+    await expect(page.locator('.zs-mini')).toHaveCount(0);
+  });
+});
+
+test('ZT066 scoped insertion, export, snapshots and surviving a source deletion',async()=>{
+  const {fresh,pageBy,append,insertBeside,documentBlocks,exportText,regionRows,blockBy,addPage}=await import('../src/features/knowledge/model');
+  const {planSpace}=await import('../src/features/knowledge/spaces');
+  const {applyRemoval}=await import('../src/features/knowledge/deletion');
+  const {inside,switchRegion}=await import('../src/features/knowledge/regions');
+  const {splitHeadings}=await import('../src/features/knowledge/markdown');
+  const d=fresh(),p=pageBy(d);
+  const outside=d.blocks[0];outside.text='外部';
+  const first=append(d,p.id,'熵'),gap=append(d,p.id,'间隔'),last=append(d,p.id,'信道');
+  const {next,region}=planSpace(d,{kind:'region',name:'信息论',ids:[first.id,last.id]});
+  const home=pageBy(next);
+  home.regions![0].display='展开为章节';
+  expect(regionRows(next,home,()=>true).map(row=>row.b.id)).toEqual([outside.id,first.id,last.id,gap.id]);
+  switchRegion(home,region);
+  const f=insertBeside(next,first.id,true);
+  f.kind='formula';f.formula='H(X)';
+  const demo=append(next,home.id);demo.kind='demo';demo.js='run()';demo.html='<i>示例</i>';demo.css='i{}';
+  expect(f.region).toBe(region);expect(demo.region).toBe(region);
+  const md=exportText(next,home,'信息论',b=>inside(home,b));
+  expect(md).toContain('H(X)');expect(md).toContain('run()');expect(md).not.toContain('间隔');
+  switchRegion(home,'');
+  const ref=append(next,p.id);ref.ref=outside.id;
+  const target=addPage(next,p.section,'终点');
+  const copy=planSpace(next,{kind:'existing',ids:[ref.id],page:target.id,copy:true}).next;
+  const snapshot=documentBlocks(copy,target.id)[0];
+  expect(snapshot.text).toBe('外部');expect(snapshot.ref).toBeFalsy();
+  const moved=planSpace(copy,{kind:'existing',page:target.id,ids:[first.id]}).next;
+  const item=blockBy(moved,first.id);item.text='正文\n## 推导';splitHeadings(moved,item);
+  expect(documentBlocks(moved,p.id).some(b=>b.text.includes('推导'))).toBeFalsy();
+  applyRemoval(moved,{page:p.id},false);
+  expect(documentBlocks(moved,target.id).map(b=>b.text)).toContain('## 推导');
+  expect(moved.blocks.every(b=>b.page===target.id)).toBeTruthy();
+});
+
+test('ZT066 selecting a whole region keeps nested frames, selecting one sibling does not',async()=>{
+  const {fresh,pageBy,append,blockBy}=await import('../src/features/knowledge/model');
+  const {planSpace}=await import('../src/features/knowledge/spaces');
+  const d=fresh(),p=pageBy(d);
+  p.regions=[{id:'outer',title:'信息论'},{id:'inner',title:'编码',parent:'outer'}];
+  const a=append(d,p.id,'A'),b=append(d,p.id,'B'),c=append(d,p.id,'C');
+  a.region='outer';b.region=c.region='inner';
+  const partial=planSpace(d,{kind:'canvas',ids:[b.id],name:'局部'});
+  expect(blockBy(partial.next,c.id)).toEqual(c);
+  expect(pageBy(partial.next,partial.target).regions||[]).toHaveLength(0);
+  for(const copy of [true,false]){
+    const {next,target}=planSpace(d,{kind:'canvas',ids:[a.id,b.id,c.id],name:'全集',copy});
+    const frames=pageBy(next,target).regions!;
+    expect(frames.map(r=>r.title)).toEqual(['信息论','编码']);
+    expect(frames[1].parent).toBe(frames[0].id);
+    expect(next.blocks.filter(i=>i.region===frames[1].id&&i.place===target)).toHaveLength(2);
+    if(copy){
+      expect(frames[0].id).not.toBe('outer');
+      expect(pageBy(next).regions).toEqual(p.regions);
+    }
+  }
+});
+
+test('ZT066 independent copy remains separate after refresh, delete and undo',async({page})=>{
+  test.slow();
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill('<!-- zt:page course -->\n# 信源\n<!-- zt:block a -->\n原始信息\n<!-- zt:block b -->\n编码效率');
+  await button(page,'确认导入').click();
+  const rows=page.locator('.kb-readable');
+  await rows.first().click({modifiers:['Control']});
+  await button(page,'创建画布').click();
+  await page.getByLabel('空间名称').fill('练习');
+  await button(page,'独立复制').click();
+  await button(page,'确认创建画布').click();
+  await page.locator('.kb-window .kb-entry').click();
+  await button(page,'文档').click();
+  await rows.first().click();
+  await page.getByLabel('Markdown 正文').fill('副本内容');
+  await page.getByLabel('页面标题').click();
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(rows).toHaveText(['副本内容']);
+  await rows.first().click({modifiers:['Control']});
+  await button(page,'删除所选').click();
+  await button(page,'确认删除').click();
+  await expect(rows).toHaveCount(0);
+  await button(page,'撤销').click();
+  await expect(rows).toHaveText(['副本内容']);
+  await button(page,'关闭画布视野 练习').click();
+  await expect(rows).toHaveText(['原始信息','编码效率']);
 });

@@ -40,10 +40,3 @@ export function bounds(p:NotePage,r:Region,blocks:NoteBlock[],positions=new Map<
   const width=Math.max(285,Math.max(...boxes.map(b=>b.right))-x);
   return {x,y,width,height:Math.max(...boxes.map(b=>b.bottom))-y,members};
 }
-export function regionAt(p:NotePage,blocks:NoteBlock[],x:number,y:number) {
-  return (p.regions||[]).filter(r=>{
-    if (r.folded || (p.activeRegion && !path(p,r.id).some(i=>i.id===p.activeRegion))) return false;
-    const box=bounds(p,r,blocks);
-    return box && x>=box.x && x<=box.x+box.width && y>=box.y && y<=box.y+box.height;
-  }).sort((a,b)=>path(p,b.id).length-path(p,a.id).length)[0]?.id || p.activeRegion || '';
-}

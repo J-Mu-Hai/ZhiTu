@@ -1,4 +1,4 @@
-import { requestId } from '@/lib/request-id';
+import { requestId } from '../../lib/request-id';
 import type { Library, NoteBlock, NotePage } from '@/lib/v1-types';
 
 export type Change = (run: (draft: Library) => void, remember?: boolean) => void;
@@ -135,7 +135,7 @@ export function insertBeside(d:Library,id:string,below:boolean) {
   const inside = below && d.blocks.some(b=>b.parent===id);
   if (inside) anchor.folded=false;
   const b = append(d,anchor.page,'',inside?id:anchor.parent);
-  b.place = anchor.place; b.region=anchor.region;
+  b.place = anchor.place; b.spatial=anchor.spatial; b.region=anchor.region;
   d.blocks.pop();
   const index = inside ? d.blocks.findIndex(i=>i.parent===id) : d.blocks.indexOf(anchor)+Number(below);
   d.blocks.splice(index,0,b);
@@ -151,11 +151,61 @@ export function insertBeside(d:Library,id:string,below:boolean) {
 }
 
 export function documentBlocks(d: Library, page: string) {
-  const items = d.blocks.filter(b => (b.page === page || b.place === page) && b.display !== '仅画布显示');
+  const items = d.blocks.filter(b => (!b.spatial && b.page === page || b.place === page) && b.display !== '仅画布显示');
   // Grouping itself is spatial. Only an explicit expansion replaces the in-place reading order.
   const expanded = new Set(items.filter(b => b.window && b.window !== page &&
     (b.display === '展开为章节' || b.display === '只展开内容')).map(b => b.window));
-  return readingOrder(d,items.filter(b => !expanded.has(b.place)));
+  // Resolve the complete article before projecting it into physical spaces.
+  // Removing the middle of a cycle first would reverse the surviving endpoints.
+  const visible=new Set(items.filter(b=>!expanded.has(b.place)));
+  const owners=new Set(items.map(b=>b.page));
+  const article=d.blocks.filter(b=>visible.has(b)||b.spatial&&owners.has(b.page)&&b.display!=='仅画布显示');
+  return readingOrder(d,article).filter(b=>visible.has(b));
+}
+
+// Only explicit chapter/content displays gather disjoint members at the first
+// occurrence. Default regions leave the article in place.
+export function regionRows(d:Library,p:NotePage,include:(b:NoteBlock)=>boolean) {
+  const rows=ordered(documentBlocks(d,p.id).filter(include));
+  const active=d.current===p.id?p.activeRegion:'';
+  const groups=new Map<string,NoteBlock[]>();
+  const chains=new Map(rows.map(b=>{
+    const region=p.regions?.find(r=>r.id===b.region);
+    const path=region?[...ancestors(p.regions!,region),region]:[];
+    const chain=path.slice(path.findIndex(r=>r.id===active)+1);
+    for(const r of chain)if(r.display==='展开为章节'||r.display==='只展开内容'){
+      if(!groups.has(r.id))groups.set(r.id,[]);
+      groups.get(r.id)!.push(b);
+    }
+    return [b,chain] as const;
+  }));
+  const emitted=new Set<string>();
+  const result:typeof rows=[];
+  function emit(b:NoteBlock){
+    if(emitted.has(b.id))return;
+    for(const r of chains.get(b)!){
+      const group=groups.get(r.id);
+      if(!group)continue;
+      groups.delete(r.id);
+      group.forEach(emit);
+      return;
+    }
+    emitted.add(b.id);
+    result.push(b);
+  }
+  rows.forEach(emit);
+  const seen=new Set<string>();
+  return result.map(b=>{
+    const headers=[];
+    let hidden=false;
+    for(const r of chains.get(b)!){
+      if(!seen.has(r.id)&&(r.display==='子页入口'||r.display==='展开为章节')){
+        headers.push(r);seen.add(r.id);
+      }
+      if(r.display==='仅画布显示'||r.display==='子页入口'){hidden=true;break;}
+    }
+    return {b,headers,hidden};
+  });
 }
 
 export function checkOrder(d: Library) {
@@ -199,7 +249,7 @@ export function collect(d: Library, ids: string[], promote: boolean) {
   const page = pageBy(d);
   const chosen = d.blocks.filter(b => ids.includes(b.id));
   if (!chosen.length || chosen.some(b => b.place !== page.id)) throw Error('请在同一画布内选择。');
-  if (promote && chosen.some(b => b.page !== page.id)) throw Error('请在正文所属页面提为子页。');
+  if (promote && chosen.some(b => !b.spatial && b.page !== page.id)) throw Error('请在正文所属页面提为子页。');
   const sub = addPage(d, page.section, '未命名子画布', page.id);
   sub.hidden = !promote;
   sub.view = promote ? 'doc' : 'canvas';
@@ -211,6 +261,7 @@ export function collect(d: Library, ids: string[], promote: boolean) {
   if (promote) {
     win.parent = chosen[0].parent;
     while (win.parent && ids.includes(win.parent)) win.parent = blockBy(d,win.parent).parent;
+    if(win.parent&&blockBy(d,win.parent).page!==page.id)win.parent='';
     d.blocks.pop();
     d.blocks.splice(d.blocks.indexOf(chosen[0]), 0, win);
     for (const b of d.blocks) {
@@ -218,7 +269,7 @@ export function collect(d: Library, ids: string[], promote: boolean) {
       if (b.parent && blockBy(d, b.parent).page !== b.page) { b.parent=''; delete b.parentLabel; }
     }
   }
-  for (const b of chosen) { b.place = sub.id; b.group = ''; b.compact = false; }
+  for (const b of chosen) { b.place = sub.id; b.region=''; b.group = ''; b.compact = false; }
   return win;
 }
 
@@ -229,7 +280,7 @@ export function release(d: Library, win: NoteBlock) {
     throw Error('此画布存在其他入口，请先移除多余窗口。');
   }
   for (const b of d.blocks) {
-    if (b.place === sub.id) b.place = win.place;
+    if (b.place === sub.id) {b.place = win.place; b.region=win.region;}
     if (b.page === sub.id) b.page = win.page;
     if (b.parent === win.id) { b.parent = win.parent; delete b.parentLabel; }
   }
@@ -248,7 +299,9 @@ export function removeBlock(d: Library, id: string) {
 }
 
 export function exportText(d: Library, p: NotePage, name=title(p), include:(b:NoteBlock)=>boolean=()=>true) {
-  return ['# ' + name, ...ordered(documentBlocks(d, p.id).filter(include)).map(b => {
+  return ['# ' + name, ...regionRows(d,p,include).map(({b,headers,hidden}) => {
+    const sections=headers.map(r=>r.display==='子页入口'?'['+r.title+'](#'+r.id+')':'## '+r.title);
+    if(hidden)return sections.join('\n\n');
     const prefix = '#'.repeat(Math.min(6, ancestors(d.blocks, b).length + 2)) + ' ';
     let body: string;
     if (b.ref || b.window) body = '[' + label(d, b) + '](#' + (b.ref || b.window) + ')';
@@ -259,7 +312,7 @@ export function exportText(d: Library, p: NotePage, name=title(p), include:(b:No
     else if (b.title !== undefined) body = (b.title.trim() ? prefix + b.title.trim() + '\n\n' : '') + b.text;
     else body = b.heading || heading(b.text) ? prefix + b.text.replace(/^#+\s+/, '') : b.text;
     const links = d.links.filter(l => !l.logical && l.start === b.id).map(l => l.label + ' → [' + label(d, blockBy(d, l.end)) + '](#' + l.end + ')');
-    return ['<a id="' + b.id + '"></a>', body, ...links].join('\n\n');
+    return [...sections,'<a id="' + b.id + '"></a>', body, ...links].join('\n\n');
   })].join('\n\n');
 }
 

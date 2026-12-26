@@ -1,14 +1,16 @@
+import {checkEntrance,spacePath} from './spaces';
 import {CreateRegion} from './RegionTools';
 import { useState } from 'react';
 import type { Library, NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
-import { ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, title, uid } from './model';
+import { ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, uid } from './model';
 import { Render } from './Editor';
 
 type Close = {close: () => void};
 
 export function Relation({ start, end, existing, close }: Close & {start: string; end?: string; existing?: string}) {
   const { d, change, p,selected } = useDesk();
+  const [search,setSearch]=useState('');
   const batch=selected.includes(start)&&selected.length>1&&!selected.includes(end||'');
   const [multiple,setMultiple]=useState(false);
   const [target, setTarget] = useState(end || '');
@@ -65,9 +67,10 @@ export function Relation({ start, end, existing, close }: Close & {start: string
   return <>
     <h2>{existing ? '编辑关系' : '建立关系'}</h2>
     <span>从「{label(d, blockBy(d, start))}」指向</span>
+    <input placeholder="搜索路径或节点" value={search} onChange={e=>setSearch(e.target.value)}/>
     <select aria-label="关系目标" value={target} onChange={e => { setTarget(e.target.value); setPreview(undefined); }}>
       <option value="">请选择节点</option>
-      {d.blocks.filter(b => b.id !== start).map(b => <option key={b.id} value={b.id}>{title(pageBy(d,b.page))} / {label(d,b)}</option>)}
+      {d.blocks.filter(b => b.id !== start && (b.id===target||(spacePath(d,pageBy(d,b.place),b.region)+label(d,b)).includes(search))).map(b => <option key={b.id} value={b.id}>{spacePath(d,pageBy(d,b.place),b.region)} / {label(d,b)}</option>)}
     </select>
     <input aria-label="关系名称" value={name} maxLength={10} onChange={e => { setName(e.target.value); setPreview(undefined); setError(''); }}/>
     <div className="kb-wrap">
@@ -92,7 +95,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
 }
 
 export function NodeMenu({ id, close }: Close & {id: string}) {
-  const {d, p, change, edit, open, select, link, locate, remove, detail} = useDesk();
+  const {d, p, change, edit, open, select, link, locate, remove, space, detail} = useDesk();
   const b = blockBy(d, id);
   if (!b) return null;
   const child = b.window && pageBy(d, b.window);
@@ -117,13 +120,15 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
       <input aria-label="子画布名称" value={child.title} onChange={e => change(n => { pageBy(n, child.id).title = e.target.value; })}/>
       <div className="kb-wrap">
         <button onClick={() => change(n => { pageBy(n,child.id).hidden = !child.hidden; })}>{child.hidden ? '加入目录' : '从目录移除'}</button>
-        <button onClick={() => { change(n => release(n, blockBy(n,id))); select([]); close(); }}>解散子画布</button>
+        <button onClick={()=>space({kind:'expand',ids:[id]})}>展开为区域</button>
+        <button className="kb-alert" onClick={()=>remove({page:child.id})}>删除画布及内容</button>
+        {!child.independent && <button onClick={() => { change(n => release(n, blockBy(n,id))); select([]); close(); }}>解散子画布</button>}
       </div>
     </>}
     {b.parent && <button onClick={() => link(b.parent!, id, 'parent-' + id)}>修改主父级关系</button>}
     {b.source?.shared && <button onClick={() => update({source:{...b.source!,shared:false}})}>改为独立副本</button>}
     <button className="kb-alert" onClick={() => remove({ids:[id]})}>{b.window ? '移除窗口' : b.ref ? '移除引用' : '删除节点'}</button>
-    {child && <button className="kb-alert" onClick={() => remove({page:child.id})}>删除画布原件</button>}
+
   </>;
 }
 
@@ -154,9 +159,7 @@ export function Selection({ compare }: {compare: () => void}) {
       <button onClick={() => setGroup(first.group!, !first.compact)}>{first.compact ? '展开组合' : '折叠组合'}</button>
       <button onClick={() => setGroup('',false)}>解组</button>
     </>}
-    {items.length > 1 && <button onClick={() => {
-      change(n => { collect(n, selected, false); pageBy(n).view = 'canvas'; }); select([]);
-    }}>创建子画布</button>}
+
     {p.view === 'doc' && <button onClick={() => { change(n => collect(n,selected,true)); select([]); }}>提为子页</button>}
   </div>;
 }
@@ -170,14 +173,16 @@ export function Compare() {
 export function Picker({ type, close }: Close & { type: string }) {
   const {d,p,change} = useDesk();
   const [query,setQuery] = useState('');
+  const [warning,warn]=useState('');
   const windows = type === '嵌入已有画布';
   return <>
-    <h2>{type}</h2>
+    <h2>{type}</h2>{warning&&<p role="alert">{warning}</p>}{!windows&&<small>引用共享原文，独立复制不共享编辑。</small>}
     <input placeholder="搜索全部页面" value={query} onChange={e => setQuery(e.target.value)}/>
     <div className="kb-list">{(windows ? d.pages : d.blocks.filter(b => !b.ref && !b.window)).map(item => {
-      const text = 'text' in item ? title(pageBy(d,item.page)) + ' / ' + label(d,item) : title(item);
+      const text = 'text' in item ? spacePath(d,pageBy(d,item.place),item.region) + ' / ' + label(d,item) : spacePath(d,item);
       if (!text.includes(query)) return null;
       return <button key={item.id} onClick={() => {
+        if(windows)try{checkEntrance(d,p.id,item.id);}catch(e){warn((e as Error).message);return;}
         change(n => {
           const b = append(n,p.id);
           if (windows) { b.window = item.id; b.display = '嵌入画布'; }

@@ -36,6 +36,7 @@ class Box(Record):
 
 
 class Region(Book):
+    display: Literal["原位显示", "展开为章节", "只展开内容", "子页入口", "仅画布显示"] = "原位显示"
     parent: str = ""
     folded: bool = False
     opened: bool = True
@@ -47,6 +48,8 @@ class Region(Book):
 
 
 class NotePage(Book):
+    frame: Region | None = None
+    independent: bool = False
     regions: list[Region] = []
     activeRegion: str = ""
     home: Camera | None = None
@@ -87,6 +90,7 @@ class NoteSource(Record):
 
 
 class NoteBlock(Record):
+    spatial: bool = False
     region: str = ""
     autoSize: bool = False
     id: Key
@@ -153,6 +157,34 @@ class Library(Record):
     links: list[NoteLink]
     current: str = Field(max_length=80)
     emptySection: Key | None = None
+
+    def validate_spaces(self, previous: "Library | None" = None):
+        # Old clients allowed embedding cycles and stale region ids. Allow reading
+        # and unrelated edits, but never introduce a new invalid assignment or arc.
+        regions = {p.id: {r.id for r in p.regions} for p in self.pages}
+        old = {b.id: b for b in previous.blocks} if previous else {}
+        windows = defaultdict(set)
+        added = set()
+        for b in self.blocks:
+            prior = old.get(b.id)
+            if b.region and b.region not in regions[b.place] and (
+                not prior or (prior.place, prior.region) != (b.place, b.region)
+                or any(p.id == b.place and any(r.id == b.region for r in p.regions) for p in previous.pages)
+            ):
+                raise ValueError("区域必须属于节点所在画布。")
+            if b.window:
+                windows[b.place].add(b.window)
+                if not prior or (prior.place, prior.window) != (b.place, b.window):
+                    added.add((b.place, b.window))
+        for start, end in added:
+            seen, pending = set(), [end]
+            while pending:
+                page = pending.pop()
+                if page == start:
+                    raise ValueError("画布不能嵌入自身或形成循环。")
+                if page not in seen:
+                    seen.add(page)
+                    pending.extend(windows[page])
 
     @model_validator(mode="after")
     def structure(self):

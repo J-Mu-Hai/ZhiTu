@@ -20,6 +20,9 @@ import { Compare, NodeMenu, Picker, Relation, Selection } from './Actions';
 import {inside,switchRegion,path} from './regions';
 import { demoSeed } from './Demo';
 
+import {SpaceBar,SpaceDialog} from './SpaceUI';
+import type {SpaceRequest} from './spaces';
+
 const views = [['doc','文档',FileText],['canvas','自由画布',Shapes]] as const;
 
 export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
@@ -28,6 +31,9 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const [undoVersion,setUndoVersion] = useState(0);
   const [panel,setPanel] = useState(false);
   const [legacy,setLegacy] = useState(false);
+  const [request,prepare]=useState<SpaceRequest>();
+  const [tabs,setTabs]=useState<string[]>([]);
+  const [trail,setTrail]=useState<NotePage[]>([]);
   const [dialog,show] = useState('');
   const [removal,setRemoval] = useState<Removal>();
   const [id,setId] = useState('');
@@ -71,11 +77,18 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     const b = blockBy(d,i);
     return b && inside(p,b) && (b.place === p.id || (view === 'doc' && b.page === p.id));
   });
-  function open(page:string, target = '') {
+  function open(page:string, target = '',restore?:NotePage) {
+    if(!restore&&p.id&&(page!==p.id||target))setTrail(t=>[...t.slice(-29),p]);
+    if(pageBy(d!,page)?.independent)setTabs(t=>[...new Set([...t,page])]);
     change(n => {
       n.current = page;
       const dest=pageBy(n);
-      if (!target || !inside(dest,blockBy(n,target))) switchRegion(dest,'');
+      if(restore){
+        switchRegion(dest,dest.regions?.some(r=>r.id===restore.activeRegion)?restore.activeRegion!:'');
+        Object.assign(dest,{view:restore.view,canvas:restore.canvas,scroll:restore.scroll});
+      }else if(target&&(!inside(dest,blockBy(n,target))||dest.view==='doc'&&path(dest,blockBy(n,target).region).some(r=>['子页入口','仅画布显示'].includes(r.display||''))))
+        switchRegion(dest,blockBy(n,target).region||'');
+      else if(!target&&dest===pageBy(n,p.id))switchRegion(dest,'');
       ancestors(n.pages,pageBy(n)).forEach(a => {a.folded = false;});
       if (target) {
         for(const r of path(dest,blockBy(n,target).region))r.folded=false;
@@ -90,8 +103,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   function locate(id:string) {
     const b = blockBy(d!,id);
     if (!b) return;
-    const owner = b.page === p.id || b.place === p.id ? p.id : b.page;
-    open(b.display === '仅画布显示' || (view !== 'doc' && owner === p.id) ? b.place : owner, id);
+    open(b.place,id);
   }
   function switchView(next:NotePage['view']) {
     const previous = lastEdited.current;
@@ -212,7 +224,10 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     setJump(j=>({id:action==='locate'?'region:'+id:'',seq:j.seq+1}));
     if(action!=='locate')sidebar?.dismiss();
   }
-  const desk: Desk = {region,d,p,change,open,locate,select,selected:active,editing,insert,beside,add,upload,jump,error:setMessage,
+  const history=trail.filter(t=>pageBy(d,t.id));
+  const last=history.at(-1);
+  const back=last?()=>{setTrail(history.slice(0,-1));open(last.id,'',last);}:undefined;
+  const desk: Desk = {space:q=>{prepare(q);show('空间操作');},region,d,p,change,open,locate,select,selected:active,editing,insert,beside,add,upload,jump,error:setMessage,
     edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
     remove: target => { setRemoval(target); show('删除'); },
     detail: i => { edit(''); setId(i); show('节点详情'); },
@@ -242,6 +257,14 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
           <button disabled={!p.id} aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
         </div>
       </header>
+      {p.id&&<SpaceBar tabs={tabs} back={back} drop={id=>{
+        if(id===p.id){
+          const fallback=pageBy(d,p.parent||'')||d.pages.find(i=>i.id!==id);
+          if(!fallback)return;
+          open(fallback.id,'',fallback);
+        }
+        setTabs(t=>t.filter(i=>i!==id));
+      }}/>}
       {p.activeRegion && <div className="zr-trail"><button onClick={()=>region('')}>← 返回全局</button>
         {path(p,p.activeRegion).map(r=><button key={r.id} onClick={()=>region(r.id)}> / {r.title}</button>)}</div>}
       {!!active.length && <Selection compare={() => show('比较')}/>}
@@ -267,7 +290,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
       {dialog && <dialog aria-label={dialog} key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
         <div className="kb-dialog-inner">
           <button className="kb-close" aria-label="关闭" onClick={close}><X/></button>
-          {dialog === '导入' ? <ImportNotes close={close}/> : dialog === '节点' ? <NodeMenu id={id} close={close}/>
+          {dialog==='空间操作'&&request?<SpaceDialog request={request} close={close}/>: dialog === '导入' ? <ImportNotes close={close}/> : dialog === '节点' ? <NodeMenu id={id} close={close}/>
           : dialog === '节点详情' ? <Detail id={id} close={close}/>
           : dialog === '删除' && removal ? <DeleteDialog target={removal} close={close}/>
           : dialog === '关系' ? <Relation {...relation} close={close}/> : dialog === '比较' ? <Compare/>

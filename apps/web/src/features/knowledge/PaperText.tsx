@@ -118,7 +118,7 @@ export function PaperText({ b, level }: { b: NoteBlock; level: number }) {
       const parent = item.heading && start ? item.id : item.parent;
       function afterBlock(previous: NoteBlock, text: string) {
         const next = append(n,item.page,text,parent);
-        next.place = item.place;
+        next.place = item.place; next.spatial=item.spatial;
         next.region = item.region;
         n.blocks.pop();
         n.blocks.splice(n.blocks.indexOf(previous)+1,0,next);
@@ -140,7 +140,7 @@ export function PaperText({ b, level }: { b: NoteBlock; level: number }) {
     setRange(undefined);
     const sel = window.getSelection();
     const root = ref.current!;
-    if (!sel?.rangeCount || sel.isCollapsed || b.source || b.page !== p.id) return;
+    if (!sel?.rangeCount || sel.isCollapsed || b.source || (b.spatial?b.place:b.page) !== p.id) return;
     const selected = sel.getRangeAt(0);
     if (!root.contains(selected.commonAncestorContainer)) return;
     const before = document.createRange();
