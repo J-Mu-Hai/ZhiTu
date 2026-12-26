@@ -118,7 +118,7 @@ function parsePages(text:string,section:string,split:boolean,filename:string) {
     }
     if (!page) fail(line, '请先声明页面。');
     if (kind === 'link') {
-      if (![3,4].includes(args.length) || (args.length===4 && !['->','--'].includes(args[3])) || !valid(args[2]) || !/^\S{1,10}$/u.test(parent)) fail(line, '关系或目标 ID 格式错误。');
+      if (![3,4].includes(args.length) || (args.length===4 && !['->','--','..'].includes(args[3])) || !valid(args[2]) || !/^\S{1,10}$/u.test(parent)) fail(line, '关系或目标 ID 格式错误。');
       links.push({ page: page.id, args, line });
     } else {
       if (args.length !== 1) fail(line, '只允许一个 ID。');
@@ -144,7 +144,7 @@ function parsePages(text:string,section:string,split:boolean,filename:string) {
     if (!a || !b) fail(line, '本页找不到块 ' + (!a ? start : end));
     try {
       // Only legacy three-field imports used 包含 as the direction flag.
-      connect(d, a.id, b.id, name, direction ? direction==='->' : name!=='包含');
+      connect(d, a.id, b.id, name, direction ? direction==='->' : name!=='包含', direction==='..');
     }
     catch (error) { fail(line, (error as Error).message); }
   }

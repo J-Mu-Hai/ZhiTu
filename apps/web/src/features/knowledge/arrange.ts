@@ -69,22 +69,8 @@ function layered(lines:Vertex[][]):Tile {
 }
 
 function component(nodes:Vertex[]) {
-  // Undirected neighbors stay near the first ranked node they touch.
-  const directed = nodes.filter(t=>t.next.size || t.incoming);
-  if (!directed.length) {
-    if (nodes.length<3) return grid(nodes);
-    // Start the undirected cluster at its most connected node, not the first imported leaf.
-    const hub = nodes.reduce((best,v)=>v.near.size>best.near.size?v:best);
-    const layers:Vertex[][] = [[hub]];
-    const seen = new Set([hub]);
-    for (const layer of layers) for (const v of layer) for (const w of v.near) {
-      if (seen.has(w)) continue;
-      seen.add(w);
-      w.rank=v.rank+1;
-      (layers[w.rank] ??= []).push(w);
-    }
-    return layered(layers);
-  }
+  // Both article hierarchies and reading sequences constrain the layers.
+  const directed = nodes;
   const queue = directed.filter(t=>!t.incoming);
   const pending = new Set(directed);
   for (let i=0;pending.size;i++) {
@@ -98,17 +84,8 @@ function component(nodes:Vertex[]) {
       if (!--w.incoming) queue.push(w);
     }
   }
-  const known = new Set(queue);
   const lines:Vertex[][] = [];
-  for (const v of queue) {
-    (lines[v.rank] ??= []).push(v);
-    for (const w of v.near) {
-      if (known.has(w)) continue;
-      known.add(w);
-      w.rank = v.rank;
-      queue.push(w);
-    }
-  }
+  for (const v of queue) (lines[v.rank] ??= []).push(v);
   return layered(lines);
 }
 
@@ -128,15 +105,15 @@ function layout(blocks:NoteBlock[],links:Library['links']) {
     const node:Vertex = {...tile,next:new Set(),near:new Set(),incoming:0,rank:0};
     for (const b of members) byId.set(b.id,node);
   }
-  function join(from:string,to:string,arrow:boolean) {
+  function join(from:string,to:string) {
     const a = byId.get(from), b = byId.get(to);
     if (!a || !b || a===b) return;
     a.near.add(b);
     b.near.add(a);
-    if (arrow && !a.next.has(b)) { a.next.add(b); b.incoming++; }
+    if (!a.next.has(b)) { a.next.add(b); b.incoming++; }
   }
-  for (const b of blocks) if (b.parent) join(b.parent,b.id,false);
-  for (const l of links) join(l.start,l.end,true);
+  for (const b of blocks) if (b.parent) join(b.parent,b.id);
+  for (const l of links) if (!l.logical) join(l.start,l.end);
 
   const unseen = new Set(byId.values());
   const parts:Tile[] = [], loose:Tile[] = [];

@@ -318,3 +318,20 @@
     max-height:calc(100dvh - 210px); min-height:48vh;
   }
 }
+
+.kb-no-pages { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; color:var(--muted); }
+.kb-no-pages > svg { color:var(--purple); }
+.kb-no-pages h2 { color:var(--text); }
+.kb-board .react-flow__resize-control { touch-action:none; user-select:none; --xy-resize-background-color:var(--purple); }
+.kb-board .react-flow__resize-control.handle { z-index:4; width:9px; height:9px; border-radius:3px; border:1px solid white; }
+.kb-board .react-flow__resize-control::before { content:''; position:absolute; inset:-4px; }
+.kb-board .react-flow__edge:hover .react-flow__edge-text,
+.kb-board .react-flow__edge:hover .react-flow__edge-textbg { opacity:1 !important; }
+.kb-board .react-flow__edge:hover .react-flow__edge-path { opacity:1 !important; }
+.kb-board .react-flow__edge .react-flow__edge-textwrapper { pointer-events:none; }
+.kb-board .kb-card[data-mode=原位编辑] .kb-formula-editor { display:flex; flex-direction:column; }
+.kb-board .kb-card[data-mode=原位编辑] .kb-formula-editor textarea { flex-shrink:0; }
+.web-workspace .kb .kb-fit { position:absolute; right:124px; top:12px; min-height:36px; padding:7px 10px; background:white; border:1px solid var(--line); border-radius:10px; color:var(--purple); font-size:13px; }
+@media(max-width:530px) {
+  .web-workspace .kb .kb-fit { top:auto; right:12px; bottom:24px; }
+}

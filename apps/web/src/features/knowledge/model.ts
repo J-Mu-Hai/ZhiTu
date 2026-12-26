@@ -95,6 +95,7 @@ export function readingOrder(d:Library,items:NoteBlock[]) {
   const incoming = new Map<string,Set<string>>();
   const outgoing = new Map<string,string[]>();
   for (const l of d.links) {
+    if (l.logical) continue;
     const a = byId.get(l.start), b = byId.get(l.end);
     if (!a || !b || a.page!==b.page || (a.parent||'')!==(b.parent||'')) continue;
     if (!incoming.has(a.id)) incoming.set(a.id,new Set());
@@ -170,10 +171,15 @@ export function checkOrder(d: Library) {
   d.blocks.forEach(b => visit(b.id));
 }
 
-export function connect(d: Library, start: string, end: string, name: string, directed = true) {
+export function connect(d: Library, start: string, end: string, name: string, directed = true, logical = false) {
   if (start === end) throw Error('请选择两个不同的节点。');
   if (!/^\S{1,10}$/u.test(name)) throw Error('关系名限 1 至 10 个非空白字符。');
   const a = blockBy(d, start), b = blockBy(d, end);
+  if (logical) {
+    if (!d.links.some(l=>l.logical && l.label===name && ((l.start===start && l.end===end) || (l.start===end && l.end===start))))
+      d.links.push({id:uid(),start,end,label:name,logical:true});
+    return;
+  }
   if (!directed) {
     if (a.page !== b.page) throw Error('跨页内容请用引用或关联。');
     b.parent = a.id;
@@ -182,7 +188,7 @@ export function connect(d: Library, start: string, end: string, name: string, di
     b.heading = true;
     a.folded = false;
   } else {
-    if (d.links.some(l => l.start === start && l.end === end && l.label === name)) return;
+    if (d.links.some(l => !l.logical && l.start === start && l.end === end && l.label === name)) return;
     d.links.push({ id: uid(), start, end, label: name });
   }
   if (!directed) checkOrder(d);
@@ -252,7 +258,7 @@ export function exportText(d: Library, p: NotePage) {
     ].join('\n');
     else if (b.title !== undefined) body = (b.title.trim() ? prefix + b.title.trim() + '\n\n' : '') + b.text;
     else body = b.heading || heading(b.text) ? prefix + b.text.replace(/^#+\s+/, '') : b.text;
-    const links = d.links.filter(l => l.start === b.id).map(l => l.label + ' → [' + label(d, blockBy(d, l.end)) + '](#' + l.end + ')');
+    const links = d.links.filter(l => !l.logical && l.start === b.id).map(l => l.label + ' → [' + label(d, blockBy(d, l.end)) + '](#' + l.end + ')');
     return ['<a id="' + b.id + '"></a>', body, ...links].join('\n\n');
   })].join('\n\n');
 }

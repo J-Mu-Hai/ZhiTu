@@ -319,7 +319,7 @@ test('zoom reveals structure in place, Delete confirms and undo restores',async 
   await page.locator('.kb-crumb button').last().click();
   await button(page,'删除页面和画布').click();
   await button(page,'确认删除').click();
-  await expect(page.getByLabel('页面标题')).toBeVisible();
+  await expect(page.getByText('知识库为空')).toBeVisible();
   await button(page,'撤销').click();
   await expect(page.locator('.kb-card')).toHaveCount(2);
 });
@@ -363,7 +363,8 @@ test('deletion handles shared references, nested pages and spatial membership',a
   expect(b.parent).toBe('');
   applyRemoval(d,{page:root.id},true);
   expect(d.pages).not.toContain(sub);
-  expect(pageBy(d).section).toBe(root.section);
+  expect(d.emptySection).toBe(root.section);
+  expect(d.pages).toHaveLength(0);
 });
 
 test('canvas node keeps Chinese IME composition',async ({page})=>{
@@ -523,6 +524,11 @@ test('held rectangle, menu dismissal, panning and right drag work together',asyn
     await mouse.up({button:'right'});
   }
   await wire();
+  await button(page,'虚线 · 逻辑关联').click();
+  await expect(board.locator('.kb-association .react-flow__edge-path')).not.toHaveCSS('stroke-dasharray','none');
+  await expect(page.locator('.kb-tree-row').last()).toHaveCSS('padding-left','0px');
+  await button(page,'撤销').click();
+  await wire();
   await button(page,'有向 → 递进').click();
   await expect(board.locator('.react-flow__edge-path')).toHaveAttribute('marker-end',/url/);
   await button(page,'撤销').click();
@@ -559,7 +565,7 @@ test('top tabs remove only the target, allow cancellation and undo',async ({page
   await expect(title).toHaveValue('第一张');
 });
 
-test('reading a formula retains its rendered element and scroll position',async ({page})=>{
+test('formula stays stable until a click opens the document editor',async ({page})=>{
   await enter(page);
   await button(page,'导入').click();
   const file = process.env.ZHITU_INFO_NOTE;
@@ -573,12 +579,13 @@ test('reading a formula retains its rendered element and scroll position',async 
   await page.evaluate(()=>document.fonts.ready.then(()=>true));
   await equation.scrollIntoViewIfNeeded();
   const handle = await equation.elementHandle();
-  await equation.click();
   const top = (await equation.boundingBox())!.y;
   await page.waitForTimeout(850);
   expect(await handle!.evaluate(e=>e.isConnected)).toBe(true);
   expect((await equation.boundingBox())!.y).toBeCloseTo(top,0);
-  await expect(page.getByLabel('Markdown 正文')).toHaveCount(0);
+  await equation.click();
+  await expect(page.getByLabel('Markdown 正文')).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('legacy sections keep their root tabs and never lose a sibling on deletion', async ()=>{
@@ -600,8 +607,8 @@ test('legacy sections keep their root tabs and never lose a sibling on deletion'
   expect(d.sections).toHaveLength(1);
   expect(d.blocks[0].text).toBe('第三页笔记');
   applyRemoval(d,{page:third.id},false);
-  expect(d.pages).toHaveLength(1);
-  expect(pageBy(d).section).toBe('old2');
+  expect(d.pages).toHaveLength(0);
+  expect(d.emptySection).toBe('old2');
 });
 
 test('node detail renders math and directory folds independently',async ({page},info)=>{
@@ -704,7 +711,7 @@ test('arrange branches, cycles, partial selection and independent blocks',async 
   const plain = parseImport(diamond.split('<!-- zt:link')[0]+'<!-- zt:link root 包含 right -->','course',false);
   expect(plain.links).toHaveLength(0);
   expect(plain.blocks[3].parent).toBe(plain.blocks[0].id);
-  expect(plain.blocks[3].canvas.y).toBe(plain.blocks[0].canvas.y);
+  expect(plain.blocks[3].canvas.y).toBeGreaterThan(plain.blocks[0].canvas.y);
   for (const doc of [plain,cycle,d]) for (const a of doc.blocks) for (const b of doc.blocks) {
     if (a===b) continue;
     const r=a.canvas,s=b.canvas;
@@ -773,13 +780,18 @@ test('document insertion around a rich heading and inside its math, plus large e
   await expect(editor).toHaveValue(/定义\s+新导言\s+说明\s+公式前\s+\$\$\s+x\^2\s+\$\$\s+公式后\s+结尾/);
   await page.getByLabel('页面标题').click();
   await expect(page.locator('.kb-readable')).toHaveText(['引入',/新导言/,'下一段','第二节']);
-  await row.locator('.katex-display').dblclick();
+  await row.locator('.katex-display').click();
+  await expect(editor).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await button(page,'自由画布').click();
+  await page.locator('.kb-card').filter({hasText:'新导言'}).dblclick();
   await button(page,'全屏阅读').click();
   await button(page,'编辑节点').click();
   await page.getByLabel('节点正文').fill('## 定义\n新内容 $y^2$');
   await expect(page.locator('.kb-detail[data-full=true] .kb-live-preview .katex')).toHaveCount(1);
   await button(page,'完成编辑').click();
   await button(page,'关闭').click();
+  await button(page,'文档').click();
   await expect(row).toContainText('新内容');
 });
 
@@ -858,4 +870,128 @@ test.describe('touch editing',()=>{
     await expect(page.locator('.kb-readable').nth(1)).toHaveText('两式之间');
     await expect(page.locator('.kb-readable .katex')).toHaveCount(2);
   });
+});
+
+test('edges stay on both card boundaries throughout zoomed drag and resize', async ({page},info)=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(`<!-- zt:page p -->
+# 拖动检查
+<!-- zt:block a -->
+离散信息
+<!-- zt:block b -->
+信息熵
+<!-- zt:block c -->
+随机事件
+<!-- zt:link a 包含 b -- -->
+<!-- zt:link a 你好 c -> -->`);
+  await button(page,'确认导入').click();
+  await button(page,'自由画布').click();
+  const board=page.locator('.kb-board'), cards=board.locator('.kb-card');
+  await expect(board.locator('.react-flow__edge-path')).toHaveCount(2);
+  await cards.first().click();
+  const probe=await board.evaluateHandle(root=>{
+    const result={frames:0,maxError:0,missing:0,stop:false};
+    function sample() {
+      const boxes=Array.from(root.querySelectorAll('.kb-card'),el=>el.getBoundingClientRect());
+      const paths=root.querySelectorAll<SVGPathElement>('.react-flow__edge-path');
+      if (paths.length!==2 || boxes.length!==3) result.missing++;
+      for (const path of paths) {
+        const target=path.closest('.react-flow__edge')?.textContent?.includes('你好')?2:1;
+        for (const i of [0,target]) {
+          const point=path.getPointAtLength(i?path.getTotalLength():0).matrixTransform(path.getScreenCTM()!);
+          const b=boxes[i];
+          const error=Math.abs(Math.max(b.left-point.x,point.x-b.right,b.top-point.y,point.y-b.bottom));
+          result.maxError=Math.max(error,result.maxError);
+        }
+      }
+      result.frames++;
+      if (!result.stop) requestAnimationFrame(sample);
+    }
+    sample();
+    return result;
+  });
+  const drag=async (el:ReturnType<Page['locator']>,dx:number,dy:number)=>{
+    const b=(await el.boundingBox())!;
+    const x=b.x+b.width/2,y=b.y+b.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+dx,y+dy,{steps:16});
+    await page.mouse.up();
+  };
+  await drag(cards.first().locator('.react-flow__resize-control.bottom.right.handle'),-174,-122);
+  await expect.poll(async ()=>(await cards.first().boundingBox())!.width).toBeLessThan(150);
+  await page.mouse.wheel(0,-140);
+  await page.waitForTimeout(400);
+  const initial=(await cards.first().boundingBox())!;
+  const grip=(await cards.first().locator('.react-flow__resize-control.bottom.right.handle').boundingBox())!;
+  const x=grip.x+grip.width/2,y=grip.y+grip.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  for (const delta of [15,40,72,25]) {
+    await page.mouse.move(x+delta,y+delta/2);
+    await expect.poll(async ()=>{
+      const b=(await cards.first().boundingBox())!;
+      return Math.max(Math.abs(b.x-initial.x),Math.abs(b.y-initial.y),
+        Math.abs(b.width-initial.width-delta),Math.abs(b.height-initial.height-delta/2));
+    }).toBeLessThan(1);
+  }
+  await page.mouse.up();
+  const start=(await cards.first().boundingBox())!;
+  await drag(cards.first(),155,116);
+  await expect.poll(async ()=>(await cards.first().boundingBox())!.x).toBeGreaterThan(start.x+120);
+  await drag(cards.nth(1),75,61);
+  await drag(cards.first(),-65,18);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  const result=await probe.evaluate(s=>{s.stop=true;return s;});
+  await info.attach('edge-geometry',{body:JSON.stringify(result),contentType:'application/json'});
+  expect(result.frames).toBeGreaterThan(20);
+  expect(result.missing).toBe(0);
+  expect(result.maxError).toBeLessThan(1);
+  await board.screenshot({path:info.outputPath('edges.png')});
+});
+
+test('last page stays deleted and the empty library supports import and creation',async ({page})=>{
+  await enter(page);
+  const clear=async ()=>{
+    await page.locator('.kb-tab-close').click();
+    await button(page,'确认删除').click();
+    await expect(page.getByText('知识库为空')).toBeVisible();
+    await expect(page.locator('.kb-tab')).toHaveCount(0);
+    await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  };
+  await clear();
+  await page.reload();
+  await button(page,'导入 Markdown').click();
+  await page.getByLabel('Markdown 原文').fill('# 再次导入\n原文');
+  await button(page,'确认导入').click();
+  await expect(page.getByLabel('页面标题')).toHaveValue('再次导入');
+  await clear();
+  await button(page,'创建第一张画布').click();
+  await expect(page.locator('.kb-tab')).toHaveCount(1);
+  await expect(page.getByLabel('页面标题')).toBeVisible();
+});
+
+test('dashed associations do not become article structure or change arrangement',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(diamond+'\n<!-- zt:link end 对照 root .. -->');
+  await button(page,'确认导入').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['信息度量','离散','连续','量化']);
+  await expect(page.locator('.kb-backlink')).toHaveCount(4);
+  await button(page,'自由画布').click();
+  const dashed=page.locator('.kb-association .react-flow__edge-path');
+  await expect(dashed).toHaveCount(1);
+  await expect(dashed).not.toHaveCSS('stroke-dasharray','none');
+  const coords=()=>page.locator('.react-flow__node').evaluateAll(ns=>ns.map(n=>(n as HTMLElement).style.transform));
+  const before=await coords();
+  await page.getByLabel('关系范围').selectOption('文档主干');
+  await expect(dashed).toHaveCount(0);
+  await expect(page.locator('.kb-trunk')).toHaveCount(4);
+  await page.getByLabel('关系范围').selectOption('全部关系');
+  await button(page,'自动整理').click();
+  await expect.poll(coords).toEqual(before);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(dashed).toHaveCount(1);
 });

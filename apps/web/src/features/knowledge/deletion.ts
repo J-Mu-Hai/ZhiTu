@@ -1,5 +1,5 @@
 import type { Library } from '@/lib/v1-types';
-import { addPage, ancestors, append, blockBy, pageBy } from './model';
+import { ancestors, blockBy, pageBy } from './model';
 
 export type Removal = {ids: string[]} | {page: string};
 
@@ -58,7 +58,7 @@ export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
   }
   if (root) {
     const siblings = d.pages.filter(p => p.section === root.section);
-    let fallback = (root.parent && pageBy(d,root.parent)) || siblings.find(p => !p.hidden) || siblings[0];
+    const fallback = (root.parent && pageBy(d,root.parent)) || siblings.find(p => !p.hidden) || siblings[0];
     if (!fallback) {
       const book = d.sections.find(s=>s.id===root.section)!.book;
       const other = d.pages.find(p=>!p.parent && d.sections.some(s=>s.id===p.section && s.book===book));
@@ -67,8 +67,9 @@ export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
         if (pages.has(current.id)) d.current = other.id;
         return;
       }
-      fallback = addPage(d,root.section);
-      append(d,fallback.id);
+      d.current = '';
+      d.emptySection = root.section;
+      return;
     }
     if (!siblings.some(p => !p.hidden && !p.parent)) {
       const top = ancestors(d.pages,fallback)[0] || fallback;

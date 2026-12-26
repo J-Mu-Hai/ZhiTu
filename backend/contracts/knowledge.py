@@ -92,6 +92,7 @@ class NoteBlock(Record):
 
 
 class NoteLink(Record):
+    logical: bool = False
     id: Key
     start: Key
     end: Key
@@ -121,7 +122,8 @@ class Library(Record):
     pages: list[NotePage]
     blocks: list[NoteBlock]
     links: list[NoteLink]
-    current: Key
+    current: str = Field(max_length=80)
+    emptySection: Key | None = None
 
     @model_validator(mode="after")
     def structure(self):
@@ -132,8 +134,10 @@ class Library(Record):
         for items in (self.books, self.sections, self.pages, self.blocks, self.links):
             if len({i.id for i in items}) != len(items):
                 raise ValueError("标识重复。")
-        if (self.current not in pages or {s.book for s in self.sections} != books
-                or {p.section for p in self.pages} != sections):
+        occupied = {p.section for p in self.pages}
+        empty = self.current == "" and self.emptySection in sections - occupied
+        if ((self.current not in pages and not empty) or {s.book for s in self.sections} != books
+                or not occupied <= sections):
             raise ValueError("不存在的知识库或页面。")
         for p in self.pages:
             if p.section not in sections or (p.parent and (

@@ -55,6 +55,10 @@ export function Navigation({show, rename}: {
   function switchTo(id: string) {
     const page = d.pages.find(i => i.section === id && !i.hidden) || d.pages.find(i => i.section === id);
     if (page) open(page.id);
+    else {
+      change(n=>{n.current=''; n.emptySection=id;},false);
+      select([]); edit(''); sidebar?.dismiss();
+    }
   }
   const tabs = <div className="kb-tabs kb">
     <BookOpen size={18}/>
@@ -87,7 +91,7 @@ export function Navigation({show, rename}: {
           <button aria-label="放大目录字号" title="放大目录字号" disabled={font>=20} onClick={()=>setFont(font+1)}><Plus/></button>
         </div>
         {p.parent && <button onClick={()=>open(p.parent!)}>← 返回上一级</button>}
-        <div className="kb-caption kb-tree-title">{foldButton(rootKey,'当前目录')}{p.parent ? title(p) : tabName(d,p)}</div>
+        <div className="kb-caption kb-tree-title">{foldButton(rootKey,'当前目录')}{!p.id?'目录为空':p.parent ? title(p) : tabName(d,p)}</div>
         {!closed && <div className="kb-tree" style={{fontSize:font}}>
           {nodes.filter(b=>!ancestors(visible,b).some(a=>collapsed.has(keyFor(a.id)))).map(b=><div className="kb-tree-row" key={b.id} data-current={selected.includes(b.id)}
             style={{paddingLeft:Math.min(60,ancestors(visible,b).length*14)}}>

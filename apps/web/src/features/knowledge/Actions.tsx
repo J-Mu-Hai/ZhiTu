@@ -11,11 +11,12 @@ export function Relation({ start, end, existing, close }: Close & {start: string
   const [target, setTarget] = useState(end || '');
   const before = d.links.find(l => l.id === existing);
   const primary = existing?.startsWith('parent-');
-  const [directed,setDirected] = useState(!primary);
+  const initial = primary ? 'child' : before?.logical ? 'logic' : 'next';
+  const [kind,setKind] = useState(initial);
   const [name, setName] = useState(before?.label || (primary && end ? blockBy(d,end).parentLabel || '包含' : '关联'));
   const [preview, setPreview] = useState<Library>();
   const [error, setError] = useState('');
-  const restructuring = existing ? primary===directed || target!==end : !directed;
+  const restructuring = existing ? initial!==kind || target!==end : kind==='child';
   function prepare(remove: boolean) {
     const next = structuredClone(d);
     if (existing && end && !remove && !restructuring) {
@@ -31,16 +32,16 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     if (primary && end) { blockBy(next,end).parent=''; delete blockBy(next,end).parentLabel; }
     if (existing) next.links = next.links.filter(l => l.id !== existing);
     try {
-      if (!remove) connect(next, start, target, name.trim(), directed);
+      if (!remove) connect(next, start, target, name.trim(),kind!=='child',kind==='logic');
       if (restructuring && !remove) setPreview(next);
       else { change(n => Object.assign(n, next)); close(); }
     } catch (e) { setError((e as Error).message); }
   }
   if (!existing && end) {
-    function quick(directed:boolean) {
+    function quick(mode:'next'|'child'|'logic') {
       const next = structuredClone(d);
       try {
-        connect(next,start,target,directed?'递进':'包含',directed);
+        connect(next,start,target,mode==='logic'?'关联':mode==='next'?'递进':'包含',mode!=='child',mode==='logic');
         change(n=>Object.assign(n,next));
         close();
       } catch(e) { setError((e as Error).message); }
@@ -48,9 +49,11 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     return <>
       <h2>连接节点</h2>
       <p>{label(d,blockBy(d,start))} → {label(d,blockBy(d,end))}</p>
-      <button className="primary" onClick={()=>quick(true)}>有向 → 递进</button>
-      <button onClick={()=>quick(false)}>无向 ─ 下一级</button>
-      <small>递进调整同级阅读顺序。下一级将终点放到起点的目录下，线条不带箭头。</small>
+      <small>实线主干 · 参与文章排列</small>
+      <button className="primary" onClick={()=>quick('next')}>有向 → 递进</button>
+      <button onClick={()=>quick('child')}>无向 ─ 下一级</button>
+      <button onClick={()=>quick('logic')}>虚线 · 逻辑关联</button>
+      <small>虚线只在画布中表示关联，不改变目录和阅读顺序。</small>
       {error && <p role="alert">{error}</p>}
       <button onClick={close}>取消</button>
     </>;
@@ -64,9 +67,10 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     </select>
     <input aria-label="关系名称" value={name} maxLength={10} onChange={e => { setName(e.target.value); setPreview(undefined); setError(''); }}/>
     <div className="kb-wrap">
-      <button aria-pressed={directed} onClick={()=>{setDirected(true);setPreview(undefined);}}>有向 → 递进</button>
-      <button aria-pressed={!directed} onClick={()=>{setDirected(false);setPreview(undefined);}}>无向 ─ 下一级</button>
-      <small>名称仅用于显示，改名不会改变连接方向。</small>
+      <button aria-pressed={kind==='next'} onClick={()=>{setKind('next');setPreview(undefined);}}>有向 → 递进</button>
+      <button aria-pressed={kind==='child'} onClick={()=>{setKind('child');setPreview(undefined);}}>无向 ─ 下一级</button>
+      <button aria-pressed={kind==='logic'} onClick={()=>{setKind('logic');setPreview(undefined);}}>虚线 · 逻辑关联</button>
+      <small>实线组织文章，虚线只表示关联。改名不改变线型。</small>
     </div>
     {error && <p role="alert">{error}</p>}
     {preview ? <>
@@ -84,7 +88,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
 }
 
 export function NodeMenu({ id, close }: Close & {id: string}) {
-  const {d, change, edit, open, select, link, locate, remove, detail} = useDesk();
+  const {d, p, change, edit, open, select, link, locate, remove, detail} = useDesk();
   const b = blockBy(d, id);
   if (!b) return null;
   const child = b.window && pageBy(d, b.window);
@@ -94,7 +98,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
     <div className="kb-wrap">
       <button onClick={() => { close(); if (child) open(child.id); else if (b.ref) locate(b.ref); else { select([id]); edit(id); } }}>
         {child ? '进入空间' : b.ref ? '定位原文' : b.kind === 'formula' ? '编辑公式' : b.kind === 'demo' ? '编辑演示' : '原位编辑'}</button>
-      {!child && <button onClick={()=>detail(id)}>查看详情</button>}
+      {p.view !== 'doc' && !child && <button onClick={()=>detail(id)}>查看详情</button>}
       <button onClick={() => link(id)}>建立关系</button>
       {!b.window && !b.ref && <button onClick={() => update({heading:!b.heading, text: b.heading ? b.text.replace(/^#+\s+/, '') : b.text})}>
         {b.heading ? '转为正文' : '设为知识节点'}</button>}
@@ -136,7 +140,7 @@ export function Selection({ compare }: {compare: () => void}) {
     <button onClick={() => select([])}>× 已选 {items.length}</button>
     <button className="kb-alert" onClick={() => remove({ids:selected})}>{items.length === 1 && first.window ? '移除窗口' : items.length === 1 && first.ref ? '移除引用' : '删除所选'}</button>
     {items.length === 1 && !first.window && !first.ref && <button onClick={()=>edit(first.id)}>直接编辑</button>}
-    {items.length === 1 && !first.window && <button onClick={()=>detail(first.id)}>查看详情</button>}
+    {p.view !== 'doc' && items.length === 1 && !first.window && <button onClick={()=>detail(first.id)}>查看详情</button>}
     {items.length === 1 && <button onClick={() => menu(first.id)}>节点设置</button>}
     {items.length <= 2 && <button onClick={() => link(first.id, items[1]?.id)}>连线</button>}
     {items.length > 1 && <button onClick={compare}>摊开比较</button>}

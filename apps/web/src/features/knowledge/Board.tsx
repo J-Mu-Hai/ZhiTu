@@ -1,6 +1,8 @@
+import { route, type Center } from './routes';
+import { Resize, type Preview } from './Resize';
 import { arrange } from './arrange';
 import {
-  Background, BaseEdge, getBezierPath, useInternalNode, type EdgeProps, Handle, MarkerType, NodeResizer, Position, ReactFlow, ReactFlowProvider,
+  Background, BaseEdge, type EdgeProps, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
   SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
 import { ArrowUpRight, Network, Pencil, Ellipsis, Trash2 } from 'lucide-react';
@@ -12,7 +14,7 @@ import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
 import { demoSeed } from './Demo';
 
-type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number}, 'card'>;
+type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
 
 function presentation(b: NoteBlock, editing: string) {
   if (!b.window && !b.ref && editing === b.id) return '原位编辑';
@@ -23,14 +25,12 @@ function presentation(b: NoteBlock, editing: string) {
 function cardWidth(b: NoteBlock, editing: string) {
   const mode = presentation(b,editing);
   if (mode === '仅标题') return Math.min(b.canvas.width,212);
-  if (mode==='原位编辑' && !b.autoSize) return Math.max(b.canvas.width,280);
   return b.canvas.width;
 }
 
 function cardHeight(b: NoteBlock, editing: string) {
   const mode = presentation(b,editing);
   if (mode === '仅标题') return Math.min(b.canvas.height,68);
-  if (mode==='原位编辑' && !b.autoSize) return Math.max(b.canvas.height,b.kind==='demo'?370:b.kind==='formula'?250:155);
   return b.canvas.height;
 }
 
@@ -55,7 +55,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
       e.stopPropagation();
       if (!writing && !(e.target as HTMLElement).closest('textarea,input,button,a')) enter();
     }}>
-    <NodeResizer isVisible={selected && (writing || mode === '全文')} minWidth={125} minHeight={58} color="var(--workspace-accent)"/>
+    {selected && mode!=='仅标题' && <Resize block={b} preview={data.preview}/>}
     <Handle type="target" position={Position.Left}/>
     <div className="kb-card-tools nodrag">
       {!b.window && !b.ref && <button aria-label={writing?'结束编辑':'原位编辑'} onClick={()=>edit(writing?'':b.id)}><Pencil size={14}/></button>}
@@ -74,27 +74,18 @@ function Card({data, selected}: NodeProps<CardNode>) {
     <Handle type="source" position={Position.Right}/>
   </div>;
 }
-// Attach to facing sides even for a backward or vertical relationship.
-function RelationEdge(props: EdgeProps) {
-  const a = useInternalNode(props.source), b = useInternalNode(props.target);
-  if (!a || !b) return null;
-  const center = (node: typeof a) => {
-    const {x,y} = node.internals.positionAbsolute;
-    const w = (node.width || 0)/2, h = (node.height || 0)/2;
-    return {x:x+w,y:y+h,w,h};
-  };
-  const start = center(a), end = center(b);
-  const dx = end.x-start.x, dy = end.y-start.y;
-  const vertical = Math.abs(dy)-start.h-end.h > Math.abs(dx)-start.w-end.w;
-  const direction = Math.sign(vertical ? dy : dx);
-  const [path,labelX,labelY] = getBezierPath({
-    sourceX:start.x + (vertical ? 0 : direction*start.w),
-    targetX:end.x - (vertical ? 0 : direction*end.w),
-    sourceY:start.y + (vertical ? direction*start.h : 0),
-    targetY:end.y - (vertical ? direction*end.h : 0),
-    sourcePosition:vertical ? dy > 0 ? Position.Bottom : Position.Top : dx > 0 ? Position.Right : Position.Left,
-    targetPosition:vertical ? dy > 0 ? Position.Top : Position.Bottom : dx > 0 ? Position.Left : Position.Right,
-  });
+// Use the same immutable geometry for the card and both ends of every incident edge.
+// All card positions are local to this board. React Flow applies the viewport once.
+function cardBox(b:NoteBlock, editing:string, override?:NoteBlock['canvas']) {
+  const width=override?.width ?? cardWidth(b,editing), height=override?.height ?? cardHeight(b,editing);
+  const {x,y}=override ?? b.canvas;
+  return {position:{x,y},width,height,center:{x:x+width/2,y:y+height/2,w:width/2,h:height/2}};
+}
+type Relation = Edge<{start:Center;end:Center;boxes:Center[];logical:boolean},'relation'>;
+function RelationEdge(props: EdgeProps<Relation>) {
+  if (!props.data) return null;
+  const {start,end,boxes,logical}=props.data;
+  const [path,labelX,labelY]=route(start,end,boxes,logical);
   return <BaseEdge path={path} labelX={labelX} labelY={labelY} markerEnd={props.markerEnd}
     label={props.label} style={props.style} labelStyle={props.labelStyle}
     labelBgStyle={props.labelBgStyle} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
@@ -126,11 +117,12 @@ function Surface({page, windowBlock}: Props) {
   }
   const {drag,down,ignoreClick} = useBoardMouse(choose,link,menu,saveViewport,dismiss);
   const camera = windowBlock ? windowBlock.camera : page.canvas;
+  const indexed = new Map(d.blocks.map(b=>[b.id,b]));
   const all = d.blocks.filter(b => b.place === page.id);
   const shown = all.filter(b => !b.compact || all.find(i => i.group === b.group) === b);
   // Map endpoints for painting only. Saved links always identify the real blocks.
   function endpoint(id: string): string | undefined {
-    const b = blockBy(d, id);
+    const b = indexed.get(id);
     if (!b) return;
     if (b.place === page.id) return b.compact ? shown.find(i => i.group === b.group)?.id : id;
     const visited = new Set<string>();
@@ -144,15 +136,38 @@ function Surface({page, windowBlock}: Props) {
     }
     return shown.find(i => i.ref === id)?.id;
   }
-  const edges: Edge[] = [];
+  // Keep pointer previews local. Only commit the final resize to history and storage.
+  const [resize,setResize]=useState<{id:string;box:NoteBlock['canvas']}>();
+  const preview:Preview=(id,box)=>setResize(box?{id,box}:undefined);
+  const [positions,setPositions]=useState(new Map<string,{x:number;y:number}>());
+  const boxes = new Map(shown.map(b=>{
+    const box=cardBox(b,editing,resize?.id===b.id?resize.box:undefined);
+    const position=positions.get(b.id);
+    if (position) {
+      box.position=position;
+      box.center.x=position.x+box.center.w;
+      box.center.y=position.y+box.center.h;
+    }
+    return [b.id,box];
+  }));
+  const centers=Array.from(boxes.values(),b=>b.center);
+  const groups = new Map<string,number>();
+  for (const b of all) if (b.group) groups.set(b.group,(groups.get(b.group)||0)+1);
+  const edges: Relation[] = [];
   function edge(id: string, a: string, b: string, name: string, main = false) {
     const source = endpoint(a), target = endpoint(b);
     if (!source || !target || source === target) return;
-    if (edges.some(e => e.source === source && e.target === target && e.label === name && e.id.startsWith('parent-')===id.startsWith('parent-'))) return;
-    const labeled = logic || ids.includes(source) || ids.includes(target);
-    const color = main ? '#8771cb' : '#9992ae';
-    edges.push({id, source, target, label: name, type: 'relation', animated: false,
-      markerEnd: id.startsWith('parent-') ? undefined : {type: MarkerType.ArrowClosed, color}, style: {stroke: color, strokeWidth: logic ? Math.min(4,1.7/zoom) : 1.4, opacity: logic ? 1 : .62},
+    const start=boxes.get(source)?.center, end=boxes.get(target)?.center;
+    if (!start || !end) return;
+    if (edges.some(e => e.source === source && e.target === target && e.label === name && Boolean(e.style?.strokeDasharray)===!main && e.id.startsWith('parent-')===id.startsWith('parent-'))) return;
+    const related = ids.includes(source) || ids.includes(target);
+    const showName = !main || !['包含','递进'].includes(name);
+    const labeled = related && showName && ids.length===1 && !positions.size && !resize;
+    const faded = ids.length>0 && !related;
+    const color = main ? '#8163cc' : '#497d9b';
+    edges.push({id, source, target, data:{start,end,boxes:centers,logical:!main}, label: name, type: 'relation', animated: false,
+      markerEnd: !main || id.startsWith('parent-') ? undefined : {type: MarkerType.ArrowClosed, color}, className:main?'kb-trunk':'kb-association',
+      style: {stroke:color, strokeDasharray:main?undefined:(6/zoom)+' '+(5/zoom), strokeWidth:(related?2.2:1.5)/zoom, opacity:faded ? .14 : related ? 1 : main ? .8 : .6},
       labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(2,1/zoom), fill: '#665789'},
       labelBgStyle:{opacity:labeled ? .96 : 0,fill:'#f4f0ff'}});
   }
@@ -160,26 +175,29 @@ function Surface({page, windowBlock}: Props) {
     if (b.parent) edge('parent-' + b.id, b.parent, b.id, b.parentLabel || '包含', true);
     if (logic && b.ref && page.filter !== '文档主干') edge('ref-' + b.id, b.id, b.ref, '引用');
   }
-  const spine = logic && page.filter==='文档主干'
+  const spine = page.filter==='文档主干'
     ? new Map(ordered(documentBlocks(d,page.id)).map((b,i)=>[b.id,i])) : undefined;
   for (const l of d.links) {
-    if (spine && (!spine.has(l.start) || !spine.has(l.end) || spine.get(l.start)!>=spine.get(l.end)!)) continue;
-    edge(l.id, l.start, l.end, l.label, true);
+    if (spine && (l.logical || !spine.has(l.start) || !spine.has(l.end) || spine.get(l.start)!>=spine.get(l.end)!)) continue;
+    edge(l.id, l.start, l.end, l.label, !l.logical);
   }
   const focus = ids[0] || page.focus;
-  const visible = logic && page.filter === '局部关系' && focus && shown.some(i => i.id === focus)
+  const visible = page.filter === '局部关系' && focus && shown.some(i => i.id === focus)
     ? shown.filter(i => i.id === focus || edges.some(e => (e.source === focus && e.target === i.id) || (e.target === focus && e.source === i.id))) : shown;
-  const nodes: CardNode[] = visible.map(b => ({
-    id: b.id, type: 'card', selected: ids.includes(b.id),
-    position: {x: b.canvas.x, y: b.canvas.y}, width: cardWidth(b,editing), height: cardHeight(b,editing),
-    // These cards have explicit dimensions. Keep handle bounds across controlled
-    // updates even when an endpoint has just reappeared after ungrouping.
-    handles: [
-      {type:'target',position:Position.Left,x:-6,y:(cardHeight(b,editing))/2-6,width:12,height:12},
-      {type:'source',position:Position.Right,x:cardWidth(b,editing)-6,y:(cardHeight(b,editing))/2-6,width:12,height:12},
-    ],
-    data: { block: b, logic, embedded: !!windowBlock, count: all.filter(i => i.group === b.group).length },
-  }));
+  const visibleIds = new Set(visible.map(b=>b.id));
+  const displayed = edges.filter(e=>visibleIds.has(e.source) && visibleIds.has(e.target) &&
+    (page.filter!=='局部关系' || !focus || !visibleIds.has(focus) || e.source===focus || e.target===focus));
+  const nodes: CardNode[] = visible.map(b => {
+    const {position,width,height}=boxes.get(b.id)!;
+    return {
+      id:b.id, type:'card', selected:ids.includes(b.id), position,width,height,
+      handles:[
+        {type:'target',position:Position.Left,x:-6,y:height/2-6,width:12,height:12},
+        {type:'source',position:Position.Right,x:width-6,y:height/2-6,width:12,height:12},
+      ],
+      data:{block:b,logic,preview,embedded:!!windowBlock,count:b.group ? groups.get(b.group)||1 : 1},
+    };
+  });
   const container = useRef<HTMLDivElement>(null);
   function tidy() {
     const bounds = container.current?.getBoundingClientRect();
@@ -312,7 +330,7 @@ function Surface({page, windowBlock}: Props) {
       const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY});
       Array.from(e.dataTransfer.files).forEach((file, i) => upload(file, windowBlock?.id, { x: point.x + i * 36, y: point.y + i * 36 }));
     }}>
-    <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edgeTypes={edgeTypes} edges={edges} minZoom={.15} maxZoom={3}
+    <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edgeTypes={edgeTypes} edges={displayed} minZoom={.15} maxZoom={3}
       nodeDragThreshold={0} zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={['Meta','Control','Shift']}
       selectionOnDrag={false} panOnDrag selectionMode={SelectionMode.Partial}
       defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
@@ -347,25 +365,28 @@ function Surface({page, windowBlock}: Props) {
           for (const c of picks) { if (c.selected) next.add(c.id); else next.delete(c.id); }
           choose([...next]);
         }
-        const moves = changes.filter(c => (c.type === 'position' && c.position) ||
-          (c.type === 'dimensions' && c.resizing !== undefined));
-        if (!moves.length) return;
-        change(n => {
-          for (const c of moves) {
-            if (c.type !== 'position' && c.type !== 'dimensions') continue;
-            const b = blockBy(n, c.id);
+        const moves=new Map<string,{x:number;y:number}>();
+        let moving=false;
+        for (const c of changes) if (c.type==='position' && c.position) {
+          moves.set(c.id,c.position);
+          moving ||= !!c.dragging;
+        }
+        if (!moves.size) return;
+        if (moving) { setPositions(moves); return; }
+        setPositions(new Map());
+        change(n=>{
+          for (const [id,position] of moves) {
+            const b=blockBy(n,id);
             if (!b) continue;
-            if (c.type === 'position' && c.position) {
-              if (b.group && b.compact) for (const other of n.blocks) {
-                if (other !== b && other.group === b.group) {
-                  other.canvas.x += c.position.x - b.canvas.x;
-                  other.canvas.y += c.position.y - b.canvas.y;
-                }
+            if (b.group && b.compact) for (const other of n.blocks) {
+              if (other!==b && other.group===b.group && !moves.has(other.id)) {
+                other.canvas.x+=position.x-b.canvas.x;
+                other.canvas.y+=position.y-b.canvas.y;
               }
-              Object.assign(b.canvas, c.position);
-            } else if (c.type === 'dimensions' && c.dimensions) { Object.assign(b.canvas, c.dimensions); b.autoSize = false; }
+            }
+            Object.assign(b.canvas,position);
           }
-        }, false);
+        },false);
       }}
       onConnect={c => link(c.source, c.target)}
       onEdgeClick={(_, e) => {
@@ -378,6 +399,8 @@ function Surface({page, windowBlock}: Props) {
       }}>
       <Background gap={21} size={1.1} color="#d9d7e1"/>
     </ReactFlow>
+    {!windowBlock && all.length>1 && <button className="kb-fit" title="适应全部可见节点"
+      onClick={()=>{dismiss();void flow.fitView({padding:.14,maxZoom:1});}}>适应全部</button>}
     {!windowBlock && all.length>1 && <button className="kb-arrange" type="button"
       title={ids.length>1 ? '只整理选中的节点及同组成员' : '整理当前画布，可撤销'}
       onClick={tidy}><Network size={16}/>{ids.length>1 ? '整理选中' : '自动整理'}</button>}
@@ -398,7 +421,7 @@ function Surface({page, windowBlock}: Props) {
       <small>双击写文本 · 长按框选 · 右键或 Alt + 左键拖线</small>
     </div>}
     {!all.length && <div className="kb-empty">双击空白处书写，或拖入图片和文件</div>}
-    {logic && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}
+    {!windowBlock && (all.length>1 || logic) && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}
       onChange={e => change(n => { pageBy(n,page.id).filter = e.target.value as NotePage['filter']; })}>
       <option>全部关系</option><option>文档主干</option><option>局部关系</option>
     </select>}

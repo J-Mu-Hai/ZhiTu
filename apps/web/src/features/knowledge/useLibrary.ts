@@ -72,6 +72,7 @@ export function useLibrary() {
     if (!current.current) return;
     const next = structuredClone(current.current);
     try { run(next); } catch (e) { setMessage((e as Error).message); return; }
+    if (next.current) delete next.emptySection;
     if (remember) {
       history.current.push(current.current);
       if (history.current.length > 40) history.current.shift();

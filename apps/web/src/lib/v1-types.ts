@@ -326,6 +326,7 @@ export type Library = {
   "blocks": Array<NoteBlock>;
   "links": Array<NoteLink>;
   "current": string;
+  "emptySection"?: string | null;
 };
 
 export type MarkdownWrite = {
@@ -474,6 +475,7 @@ export type NoteBlock = {
 };
 
 export type NoteLink = {
+  "logical"?: boolean;
   "id": string;
   "start": string;
   "end": string;

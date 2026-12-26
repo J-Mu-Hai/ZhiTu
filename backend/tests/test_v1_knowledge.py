@@ -125,3 +125,20 @@ async def test_connection_labels_do_not_determine_hierarchy(app_client):
     payload["blocks"][0]["parent"] = "child"
     headers["If-Match"] = '"1"'
     assert (await app_client.put(PATH, json=payload, headers=headers)).status_code == 422
+
+
+async def test_empty_book_and_logical_connections(app_client):
+    headers = await register(app_client, "empty-book@example.com")
+    data = deepcopy(LIBRARY)
+    data["blocks"].append(dict(data["blocks"][0], id="another"))
+    data["links"] = [{"id": "l", "start": "item", "end": "another", "logical": True, "label": "递进"}]
+    headers["If-Match"] = '"0"'
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 200
+    assert (await app_client.get(PATH)).json()["data"] == data
+    headers["If-Match"] = '"1"'
+    data["current"] = ""
+    data["emptySection"] = "s"
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 422
+    data.update(pages=[], blocks=[], links=[])
+    assert (await app_client.put(PATH, json=data, headers=headers)).status_code == 200
+    assert (await app_client.get(PATH)).json()["data"] == data

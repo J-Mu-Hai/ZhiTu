@@ -60,7 +60,8 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   }
   if (!d) return <div className="kb-load">{message || '正在打开知识库…'}{message && <button onClick={() => location.reload()}>重试</button>}</div>;
   if (legacy) return <><div className="kb"><button onClick={() => setLegacy(false)}>← 返回知识库</button></div><WebMemories/></>;
-  const p = pageBy(d);
+  // Context for navigation/import only. An empty book has no saved placeholder page.
+  const p:NotePage = pageBy(d) ?? {id:'',section:d.emptySection!,title:'',view:'doc'};
   const section = d.sections.find(s => s.id === p.section)!;
   const book = d.books.find(b => b.id === section.book)!;
   const view = p.view || 'doc';
@@ -205,18 +206,18 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         <nav className="kb-crumb" aria-label="知识库路径">
           <span>{book.title}</span>
           {ancestors(d.pages,p).map(a => <span key={a.id}><ChevronRight/><button onClick={() => open(a.id)}>{title(a)}</button></span>)}
-          <ChevronRight/><button onClick={() => { setId(p.id);show('页面操作'); }}>{p.parent ? title(p) : tabName(d,p)}</button>
+          {p.id && <><ChevronRight/><button onClick={() => { setId(p.id);show('页面操作'); }}>{p.parent ? title(p) : tabName(d,p)}</button></>}
         </nav>
         <div className="kb-views">
-          {views.map(([key,name,Icon]) => <button key={key} aria-pressed={key === view} onClick={() => switchView(key)}><Icon/>{name}</button>)}
+          {p.id && views.map(([key,name,Icon]) => <button key={key} aria-pressed={key === view} onClick={() => switchView(key)}><Icon/>{name}</button>)}
         </div>
         <div className="kb-ops">
           <button aria-label="保存知识库" title={status} onClick={() => void flush()}><Cloud/><span>{status}</span></button>
           <button aria-label="撤销" disabled={!canUndo} onClick={() => {undo();setUndoVersion(v=>v+1);select([]);edit('');}}><Undo2/></button>
           <button aria-label="导入" title="导入 Markdown" onClick={()=>show('导入')}><FileUp/></button>
           <button aria-label="历史记忆" title="历史记忆" onClick={()=>setLegacy(true)}><History/></button>
-          <button aria-label="导出" onClick={() => show('导出')}><Download/></button>
-          <button aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
+          <button disabled={!p.id} aria-label="导出" onClick={() => show('导出')}><Download/></button>
+          <button disabled={!p.id} aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
         </div>
       </header>
       {!!active.length && <Selection compare={() => show('比较')}/>}
@@ -226,8 +227,18 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         <button aria-label="关闭提示" onClick={() => setMessage('')}><X/></button>
       </div>}
       <div className="kb-body">
-        {view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view+undoVersion}/>}
-        {panel && <Inspector close={() => setPanel(false)}/>}
+        {!p.id ? <div className="kb-no-pages">
+          <Shapes size={36}/><h2>知识库为空</h2>
+          <p>新建画布开始记录，或导入 Markdown。</p>
+          <div className="kb-wrap">
+            <button className="primary" onClick={()=>change(n=>{
+              const page=addPage(n,p.section);
+              n.current=page.id; append(n,page.id);
+            })}>创建第一张画布</button>
+            <button onClick={()=>show('导入')}>导入 Markdown</button>
+          </div>
+        </div> : view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view+undoVersion}/>}
+        {p.id && panel && <Inspector close={() => setPanel(false)}/>}
       </div>
       {dialog && <dialog aria-label={dialog} key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
         <div className="kb-dialog-inner">

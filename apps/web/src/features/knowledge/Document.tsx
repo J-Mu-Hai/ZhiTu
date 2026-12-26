@@ -41,13 +41,17 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 }
 
 function Rows({ page, path }: {page: string; path: string[]}) {
-  const { d, change, select, selected, editing, edit, menu, locate, link, detail, beside } = useDesk();
+  const { d, change, select, selected, editing, edit, menu, locate, link, beside } = useDesk();
   const items = ordered(documentBlocks(d, page), true);
   return <>{items.map(b => {
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
     const isTitle = b.heading || !!heading(b.text);
     const special = b.kind === 'formula' || b.kind === 'demo';
-    const links = d.links.filter(l => l.start === b.id);
+    const links = d.links.filter(l => !l.logical && l.start === b.id);
+    function begin() {
+      if (b.folded) change(n=>{blockBy(n,b.id).folded=false;});
+      edit(b.id);
+    }
     const chosen = selected.includes(b.id);
     const text = isTitle ? '#'.repeat(level) + ' ' + b.text.replace(/^#+\s+/, '') : b.text;
     return <section className="kb-row" key={b.id} data-block={b.id} data-chosen={chosen} data-heading={isTitle}>
@@ -71,13 +75,10 @@ function Rows({ page, path }: {page: string; path: string[]}) {
       {b.window ? <Window b={b} path={path}/> : b.ref
         ? <button className="kb-entry" onClick={() => locate(b.ref!)}><ArrowUpRight size={16}/>{label(d, b)}</button>
         : editing === b.id && !b.folded ? <Editor b={b}/>
-        : <div className="kb-readable" tabIndex={0} title={special || /[$\\]/.test(text) ? '双击或按 Enter 查看详情' : undefined} onClick={e => {
-          if (special || (e.target as HTMLElement).closest('.katex,.katex-display,table,pre,img')) return;
-          if ((e.target as HTMLElement).closest('a,.kb-formula') || window.getSelection()?.toString()) return;
-          if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
-          edit(b.id);
-        }} onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('a')) detail(b.id);}}
-          onKeyDown={e => { if (e.key === 'Enter' && e.target===e.currentTarget) detail(b.id); }}>
+        : <div className="kb-readable" tabIndex={0} title="单击或按 Enter 编辑" onClick={e => {
+          if ((e.target as HTMLElement).closest('a,button,input,textarea,iframe') || window.getSelection()?.toString()) return;
+          begin();
+        }} onKeyDown={e => { if (e.key === 'Enter' && e.target===e.currentTarget) { e.preventDefault(); begin(); } }}>
           {special || b.title?.trim() || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
         </div>}
       {b.source && <a className="kb-source" href={'/workspace/spaces/' + b.source.canvas + '?node=' + b.source.node}

@@ -22,7 +22,7 @@ export function DeleteDialog({target,close}:{target:Removal;close:()=>void}) {
       同时删除下级页面和子画布
     </label>}
     {page && <p>将删除 {pages.size} 个页面及对应画布。{!cascade && '下级页面会保留并上移一级。'}</p>}
-    {last && <small>这是本库最后一张画布，删除后会留下一张空白画布。</small>}
+    {last && <small>这是本库最后一张画布，删除后知识库将为空，可以撤销或重新导入。</small>}
     <p>将移除 {count} 个内容节点、{windows} 个窗口或入口、{refs} 个引用和 {links.length} 条连线。</p>
     {(removed.length > 1 || page) && <div className="kb-list">
       {[...pages].map(id => <div key={id}>页面 · {title(pageBy(d,id))}</div>)}
