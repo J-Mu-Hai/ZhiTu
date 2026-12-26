@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useReactFlow, type Viewport } from '@xyflow/react';
+
+type Drag = {kind:'box'|'wire';x:number;y:number;dx:number;dy:number};
+
+export function useBoardMouse(choose:(ids:string[])=>void, link:(a:string,b:string)=>void,
+  menu:(id:string)=>void, save:(v:Viewport)=>void, dismiss:()=>void) {
+  const flow = useReactFlow();
+  const [drag,setDrag] = useState<Drag>();
+  const cancel = useRef<() => void>(()=>{});
+  const ignoreClick = useRef(false);
+  useEffect(()=>()=>cancel.current(),[]);
+
+  function down(e:MouseEvent<HTMLDivElement>) {
+    ignoreClick.current = false;
+    const el = e.target as HTMLElement;
+    if ((e.nativeEvent as globalThis.MouseEvent & {sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents || el.closest('textarea,input,button,select,a,[contenteditable]')) return;
+    const board = e.currentTarget;
+    const source = e.button === 2 ? el.closest<HTMLElement>('.react-flow__node')?.dataset.id : '';
+    if (!source && !(e.button === 0 && el.classList.contains('react-flow__pane'))) return;
+    e.stopPropagation();
+    cancel.current();
+    board.focus({preventScroll:true});
+    const bounds = board.getBoundingClientRect(), view = flow.getViewport();
+    const x = e.clientX - bounds.left, y = e.clientY - bounds.top;
+    const anchor = flow.screenToFlowPosition({x:e.clientX,y:e.clientY});
+    let held = false, moved = false;
+    const timer = window.setTimeout(()=>{
+      if (!source && !moved) {
+        held = true;
+        dismiss();
+        setDrag({kind:'box',x,y,dx:0,dy:0});
+      }
+    },320);
+    function move(ev:globalThis.MouseEvent) {
+      const dx = ev.clientX-e.clientX, dy = ev.clientY-e.clientY;
+      if (!moved && Math.hypot(dx,dy)<4) return;
+      ev.preventDefault();
+      if (!moved) dismiss();
+      moved = true;
+      if (source || held) setDrag({kind:source?'wire':'box',x,y,dx,dy});
+      else void flow.setViewport({...view,x:view.x+dx,y:view.y+dy});
+    }
+    function finish() {
+      clearTimeout(timer);
+      window.removeEventListener('mousemove',move,true);
+      window.removeEventListener('mouseup',up,true);
+      window.removeEventListener('keydown',escape,true);
+      window.removeEventListener('blur',finish);
+      setDrag(undefined);
+      ignoreClick.current = moved || held || !!source;
+      cancel.current = ()=>{};
+    }
+    function escape(ev:KeyboardEvent) {
+      if (ev.key === 'Escape') { finish(); ignoreClick.current = true; dismiss(); }
+    }
+    function up(ev:globalThis.MouseEvent) {
+      finish();
+      if (source) {
+        if (!moved) { menu(source); return; }
+        const node = document.elementFromPoint(ev.clientX,ev.clientY)?.closest<HTMLElement>('.react-flow__node');
+        if (node?.dataset.id && board.contains(node) && node.dataset.id !== source) link(source,node.dataset.id);
+      } else if (held && moved) {
+        const end = flow.screenToFlowPosition({x:ev.clientX,y:ev.clientY});
+        const area = {x:Math.min(anchor.x,end.x),y:Math.min(anchor.y,end.y),
+          width:Math.abs(anchor.x-end.x),height:Math.abs(anchor.y-end.y)};
+        choose(flow.getIntersectingNodes(area,true).map(n=>n.id));
+      } else if (moved) save(flow.getViewport());
+    }
+    cancel.current = finish;
+    window.addEventListener('mousemove',move,true);
+    window.addEventListener('mouseup',up,true);
+    window.addEventListener('keydown',escape,true);
+    window.addEventListener('blur',finish);
+  }
+  return {drag,down,ignoreClick};
+}

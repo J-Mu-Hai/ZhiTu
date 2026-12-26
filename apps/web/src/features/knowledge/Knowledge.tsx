@@ -1,13 +1,13 @@
 'use client';
 
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Cloud, Download, FileText, ListTree, Shapes, Undo2, X } from 'lucide-react';
+import { ChevronRight, Cloud, Download, FileText, FileUp, History, ListTree, Shapes, Undo2, X } from 'lucide-react';
 import { WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 import { WebMemories } from '@/features/profile/WebMemories';
 import { assetDownloadUrl, uploadAsset, v1Fetch, webAuth } from '@/lib/v1-api';
 import type { CanvasEntry, NoteBlock, NotePage, TextNodeEntry } from '@/lib/v1-types';
 import { useLibrary } from './useLibrary';
-import { addPage, ancestors, append, blockBy, download, exportText, pageBy, title, uid } from './model';
+import { addPage, ancestors, append, blockBy, download, exportText, pageBy, tabName, title, uid } from './model';
 import { DeskContext, type Desk } from './desk';
 import type { Removal } from './deletion';
 import { DeleteDialog } from './DeleteDialog';
@@ -32,7 +32,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const [editing,edit] = useState('');
   const lastEdited = useRef({page:'', id:''});
   const [selected,select] = useState<string[]>([]);
-  const [jump,setJump] = useState({id:'',seq:0});
+  const [jump,setJump] = useState<Desk['jump']>({id:'',seq:0});
   const [source,setSource] = useState<TextNodeEntry>();
   const [excerpt,setExcerpt] = useState('');
   const file = useRef<HTMLInputElement>(null);
@@ -71,12 +71,13 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
       n.current = page;
       ancestors(n.pages,pageBy(n)).forEach(a => {a.folded = false;});
       if (target) {
+        if (pageBy(n).filter === '局部关系') pageBy(n).focus = target;
         ancestors(n.blocks,blockBy(n,target)).forEach(a => {a.folded = false;});
         if (blockBy(n,target).display === '仅画布显示') pageBy(n).view = 'canvas';
       }
     },false);
     sidebar?.dismiss(); edit(''); select(target ? [target] : []);
-    setJump(j => ({id:target,seq:j.seq+1}));
+    setJump(j => ({id:target,seq:j.seq+1,center:true}));
   }
   function locate(id:string) {
     const b = blockBy(d!,id);
@@ -191,15 +192,15 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     link: (start,end,existing) => {setRelation({start,end,existing});show('关系');}};
   return <DeskContext.Provider value={desk}>
     <section className="kb kb-root" data-view={view}>
-      <Navigation show={show} rename={i => {setId(i);show('页面操作');}} legacy={() => setLegacy(true)}/>
+      <Navigation show={show} rename={i => {setId(i);show('页面操作');}}/>
       <input ref={file} type="file" hidden aria-label="上传附件" onChange={e => {
         if (e.target.files?.[0]) void upload(e.target.files[0],anchor.current); e.target.value = '';
       }}/>
       <header className="kb-bar">
         <nav className="kb-crumb" aria-label="知识库路径">
-          <span>{book.title}</span><ChevronRight/><span>{section.title}</span>
+          <span>{book.title}</span>
           {ancestors(d.pages,p).map(a => <span key={a.id}><ChevronRight/><button onClick={() => open(a.id)}>{title(a)}</button></span>)}
-          <ChevronRight/><button onClick={() => { setId(p.id);show('页面操作'); }}>{title(p)}</button>
+          <ChevronRight/><button onClick={() => { setId(p.id);show('页面操作'); }}>{p.parent ? title(p) : tabName(d,p)}</button>
         </nav>
         <div className="kb-views">
           {views.map(([key,name,Icon]) => <button key={key} aria-pressed={key === view} onClick={() => switchView(key)}><Icon/>{name}</button>)}
@@ -207,6 +208,8 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         <div className="kb-ops">
           <button aria-label="保存知识库" title={status} onClick={() => void flush()}><Cloud/><span>{status}</span></button>
           <button aria-label="撤销" disabled={!canUndo} onClick={() => {undo();select([]);edit('');}}><Undo2/></button>
+          <button aria-label="导入" title="导入 Markdown" onClick={()=>show('导入')}><FileUp/></button>
+          <button aria-label="历史记忆" title="历史记忆" onClick={()=>setLegacy(true)}><History/></button>
           <button aria-label="导出" onClick={() => show('导出')}><Download/></button>
           <button aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
         </div>

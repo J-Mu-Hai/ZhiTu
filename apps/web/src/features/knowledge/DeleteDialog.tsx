@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useDesk } from './desk';
 import { applyRemoval, planRemoval, type Removal } from './deletion';
-import { label, pageBy, title } from './model';
+import { label, pageBy, tabName, title } from './model';
 
 export function DeleteDialog({target,close}:{target:Removal;close:()=>void}) {
   const {d,change,edit,select} = useDesk();
@@ -11,7 +11,9 @@ export function DeleteDialog({target,close}:{target:Removal;close:()=>void}) {
   const windows = removed.filter(b => b.window).length;
   const refs = removed.filter(b => b.ref).length;
   const count = removed.length - windows - refs;
-  const name = page ? title(page) : removed.length === 1 ? label(d,removed[0]) : '所选内容';
+  const name = page ? (page.parent ? title(page) : tabName(d,page)) : removed.length === 1 ? label(d,removed[0]) : '所选内容';
+  const last = page && !d.pages.some(p=>!pages.has(p.id) &&
+    d.sections.find(s=>s.id===p.section)?.book===d.sections.find(s=>s.id===page.section)?.book);
   const onlyEntrance = !page && count === 0;
   return <>
     <h2>{onlyEntrance ? '移除' : '删除'}「{name}」？</h2>
@@ -20,6 +22,7 @@ export function DeleteDialog({target,close}:{target:Removal;close:()=>void}) {
       同时删除下级页面和子画布
     </label>}
     {page && <p>将删除 {pages.size} 个页面及对应画布。{!cascade && '下级页面会保留并上移一级。'}</p>}
+    {last && <small>这是本库最后一张画布，删除后会留下一张空白画布。</small>}
     <p>将移除 {count} 个内容节点、{windows} 个窗口或入口、{refs} 个引用和 {links.length} 条连线。</p>
     {(removed.length > 1 || page) && <div className="kb-list">
       {[...pages].map(id => <div key={id}>页面 · {title(pageBy(d,id))}</div>)}

@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import math from '@vscode/markdown-it-katex';
 import 'katex/dist/katex.min.css';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
 import { append, blockBy, collect, heading, uid } from './model';
@@ -17,9 +17,9 @@ const templates: Record<string, string> = {
 export const commands = ['文字', '标题', '列表', '表格', '公式', '代码', '引用', '交互演示',
   '图片', '文件', '引用知识', '子页面', '局部画布', '嵌入已有画布'];
 
-export function Render({ text }: {text: string}) {
+export const Render = memo(function Render({ text }: {text: string}) {
   return <div className="kb-markdown" dangerouslySetInnerHTML={{__html: markdown.render(normalizeMath(text))}}/>;
-}
+});
 
 export function BlockBody({ b, text }: { b: NoteBlock; text?: string }) {
   if (b.kind === 'formula') return <Formula latex={b.formula || ''}/>;
@@ -73,19 +73,24 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
       if (item && item.title !== value) item.title = value;
     });
   }
+  useLayoutEffect(()=>{
+    const field = titleRef.current;
+    if (!compact || !field || !live.autoSize) return;
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return;
+    const style = getComputedStyle(field);
+    ctx.font = style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+    const titleWidth = ctx.measureText(titleDraft).width;
+    const width = Math.min(430,Math.max(bodyOpen ? 220 : 134,Math.ceil(titleWidth)+48));
+    const lines = Math.max(1,Math.ceil(titleWidth/(width-32)));
+    const height = Math.min(620,60+(lines-1)*25+(bodyOpen ? Math.max(36,draft ? (ref.current?.scrollHeight || 0)+8 : 36) : 0));
+    if (live.canvas.width !== width || live.canvas.height !== height) change(n=>{
+      const item = blockBy(n,b.id);
+      if (item?.autoSize) Object.assign(item.canvas,{width,height});
+    },false);
+  },[compact,live.autoSize,live.canvas.width,live.canvas.height,b.id,titleDraft,bodyOpen,draft,change]);
   function openBody() {
     setBodyOpen(true);
-    const current = blockBy(d, b.id);
-    if (current && !current.text && current.canvas.height < 120) {
-      change(next => {
-        const item = blockBy(next, b.id);
-        if (!item) return;
-        item.canvas.width = Math.max(item.canvas.width, 320);
-        item.canvas.height = 200;
-        item.graph.width = Math.max(item.graph.width, 220);
-        item.graph.height = 140;
-      });
-    }
     requestAnimationFrame(() => ref.current?.focus());
   }
   function extract(action: string) {
@@ -147,8 +152,8 @@ function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean })
         if (event.key === 'Enter') { event.preventDefault(); openBody(); }
       }}/>}
     {(!titleField || bodyOpen) && <textarea ref={ref} aria-label={compact ? '节点正文' : 'Markdown 正文'}
-      autoFocus={!titleField || bodyOpen} rows={compact ? 3 : 1}
-      placeholder="开始书写，输入 / 插入内容…" value={draft}
+      autoFocus={!titleField || bodyOpen} rows={compact && !titleField ? 3 : 1}
+      placeholder={compact && titleField ? "正文" : "开始书写，输入 / 插入内容…"} value={draft}
       onChange={e => {
         const { value, selectionStart } = e.target;
         setSlash(value[selectionStart - 1] === '/' && (!value[selectionStart - 2] || /\s/.test(value[selectionStart - 2])) ? selectionStart - 1 : -1);

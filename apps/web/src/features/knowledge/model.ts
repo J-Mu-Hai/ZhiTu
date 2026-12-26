@@ -7,6 +7,13 @@ export const pageBy = (d: Library, id = d.current) => d.pages.find(p => p.id ===
 export const blockBy = (d: Library, id: string) => d.blocks.find(b => b.id === id)!;
 export const original = (d: Library, b: NoteBlock) => b.ref ? blockBy(d, b.ref) : b;
 export const title = (p: NotePage) => p.title.trim() || '未命名页面';
+export function tabName(d:Library,p:NotePage) {
+  if (p.title.trim()) return p.title.trim();
+  const group = d.sections.find(s=>s.id===p.section)!;
+  const roots = d.pages.filter(i=>!i.parent && d.sections.some(s=>s.book===group.book && s.id===i.section));
+  if (group.title !== '默认分区' && roots.filter(r=>r.section===p.section).length===1) return group.title;
+  return '画布 '+(roots.indexOf(p)+1);
+}
 export const heading = (s: string) => /^(#{1,6})[ \t]+/.exec(s)?.[1].length || 0;
 export function label(d: Library, item: NoteBlock) {
   const b = original(d, item);
@@ -39,7 +46,7 @@ export function append(d: Library, page: string, text = '', parent = '') {
 
 export function fresh(): Library {
   const book = { id: uid(), title: '知途' };
-  const sections = ['知识吸收', '架构设计的历史', '接下来应该怎么做', '执行顺序'].map(title => ({ id: uid(), title, book: book.id }));
+  const sections = ['默认分区'].map(title => ({ id: uid(), title, book: book.id }));
   const d: Library = { books: [book], sections, pages: [], blocks: [], links: [], current: '' };
   for (const s of sections) {
     const p = addPage(d, s.id);

@@ -63,11 +63,13 @@ function Rows({ page, path }: {page: string; path: string[]}) {
       {b.window ? <Window b={b} path={path}/> : b.ref
         ? <button className="kb-entry" onClick={() => locate(b.ref!)}><ArrowUpRight size={16}/>{label(d, b)}</button>
         : editing === b.id && !b.folded ? <Editor b={b}/>
-        : <div className="kb-readable" tabIndex={0} onClick={e => {
-          if ((e.target as HTMLElement).closest('a') || window.getSelection()?.toString()) return;
+        : <div className="kb-readable" tabIndex={0} title={special || /[$\\]/.test(text) ? '双击编辑，或按 Enter' : undefined} onClick={e => {
+          if (e.currentTarget.querySelector('.katex,table,pre,img')) return;
+          if ((e.target as HTMLElement).closest('a,.kb-formula') || window.getSelection()?.toString()) return;
           if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
           edit(b.id);
-        }} onKeyDown={e => { if (e.key === 'Enter') edit(b.id); }}>
+        }} onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('a')) edit(b.id);}}
+          onKeyDown={e => { if (e.key === 'Enter') edit(b.id); }}>
           {special || b.title?.trim() || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
         </div>}
       {b.source && <a className="kb-source" href={'/workspace/spaces/' + b.source.canvas + '?node=' + b.source.node}
@@ -86,6 +88,8 @@ export function Document() {
   const rows = documentBlocks(d, p.id);
   const empty = rows.length === 1 && !rows[0].text && !rows[0].window && !rows[0].ref
     && (!rows[0].kind || rows[0].kind === 'text');
+  const scrollTimer = useRef(0);
+  useLayoutEffect(()=>()=>clearTimeout(scrollTimer.current),[]);
   const initial = useRef(p.scroll || 0);
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = initial.current; }, []);
   useLayoutEffect(() => {
@@ -93,7 +97,10 @@ export function Document() {
   }, [jump]);
   return <div className="kb-scroll" ref={scroll} onScroll={e => {
     const top = e.currentTarget.scrollTop;
-    if (top !== (p.scroll || 0)) change(n => { pageBy(n, p.id).scroll = top; }, false);
+    clearTimeout(scrollTimer.current);
+    if (top !== (p.scroll || 0)) scrollTimer.current = window.setTimeout(()=>{
+      change(n => { const page = pageBy(n,p.id); if (page) page.scroll = top; },false);
+    },120);
   }} onDragOver={e => e.preventDefault()} onDrop={e => {
     e.preventDefault();
     for (const file of e.dataTransfer.files) upload(file);

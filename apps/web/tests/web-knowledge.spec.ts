@@ -221,7 +221,7 @@ test('one original, two chapter references and an ordinary link', async ({page})
   await page.getByLabel('Markdown 正文').fill('## 傅里叶变换\n频域描述');
   await page.getByLabel('页面标题').click();
   for (const title of ['通信原理','图像处理']) {
-    await button(page,'新建页面').click();
+    await button(page,'新建画布').click();
     await page.getByLabel('页面标题').fill(title);
     await button(page,'引用知识').click();
     await page.getByRole('dialog').getByText(/信号 .*傅里叶变换/).click();
@@ -240,7 +240,7 @@ test('one original, two chapter references and an ordinary link', async ({page})
     await button(page,title).click();
     await expect(page.locator('.kb-entry')).toHaveText('傅里叶变换定义');
   }
-  await expect(page.locator('.kb-tree-row')).toHaveCount(3);
+  await expect(page.locator('.kb-tab')).toHaveCount(3);
   await page.locator('.kb-entry').click();
   await button(page,'删除所选').click();
   await expect(page.getByRole('dialog')).toContainText('2 个引用和 1 条连线');
@@ -285,7 +285,7 @@ test('zoom reveals structure in place, Delete confirms and undo restores',async 
   const first = page.locator('.react-flow__node').first();
   const geometry = () => first.evaluate(el=>[(el as HTMLElement).style.transform,(el as HTMLElement).style.width,(el as HTMLElement).style.height]);
   const before = await geometry();
-  await expect(page.locator('.react-flow__edge')).toHaveCount(0);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   const board = page.locator('.kb-board');
   const boardBox = (await board.boundingBox())!;
   await page.mouse.move(boardBox.x + boardBox.width / 2, boardBox.y + boardBox.height / 2);
@@ -456,13 +456,17 @@ test('double-click creates a compact title node and Enter opens body writing',as
   const small = (await card.boundingBox())!;
   expect(small.width).toBeLessThan(230);
   expect(small.height).toBeLessThan(90);
+  await title.fill('为什么量化精度加倍会多出一个比特');
+  await expect.poll(async ()=>(await card.boundingBox())!.width).toBeGreaterThan(small.width+100);
   await title.fill('信息论');
   await title.press('Enter');
   const body = page.getByLabel('节点正文');
   await expect(body).toBeVisible();
   const large = (await card.boundingBox())!;
-  expect(large.height).toBeGreaterThan(150);
+  expect(large.height).toBeGreaterThan(small.height);
+  expect(large.height).toBeLessThan(135);
   await body.fill('包含三个专题画布：\n- 离散信息度量\n- 连续信息度量');
+  await expect.poll(async ()=>(await card.boundingBox())!.height).toBeGreaterThan(large.height+30);
   await page.keyboard.press('Escape');
   await expect(card).toContainText('信息论');
   await expect(card).toContainText('离散信息度量');
@@ -472,4 +476,127 @@ test('double-click creates a compact title node and Enter opens body writing',as
   await expect(card).toHaveAttribute('data-mode','全文');
   await expect(card).toContainText('离散信息度量');
   await expect(page.locator('.kb-card[data-mode="摘要"], .kb-card[data-mode="仅标题"]')).toHaveCount(0);
+});
+
+test('held rectangle, menu dismissal, panning and right drag work together',async ({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill('## 起点\n观察\n## 终点\n解释');
+  await page.getByLabel('页面标题').click();
+  await button(page,'自由画布').click();
+  const board = page.locator('.kb-board');
+  const rect = (await board.boundingBox())!;
+  const mouse = page.mouse;
+  const move = (x:number,y:number)=>mouse.move(rect.x+x,rect.y+y,{steps:5});
+  const menu = page.locator('.kb-add-menu');
+  await mouse.click(rect.x+14,rect.y+14);
+  await expect(menu).toBeVisible();
+  await mouse.click(rect.x+375,rect.y+20);
+  await page.waitForTimeout(360);
+  await expect(menu).toHaveCount(0);
+  const cards = board.locator('.kb-card');
+  const firstBox = (await cards.first().boundingBox())!;
+  const y = firstBox.y-rect.y;
+  await move(10,y-16);
+  await mouse.down();
+  await expect(board.locator('.kb-drag rect')).toBeVisible();
+  await move(rect.width-10,y+195);
+  await mouse.up();
+  await expect(board.locator('.kb-card[data-active=true]')).toHaveCount(2);
+  const left = async (i:number)=>(await cards.nth(i).boundingBox())!.x;
+  const old = await left(1);
+  await move(firstBox.x-rect.x+80,y+95); await mouse.down(); await move(firstBox.x-rect.x+118,y+95); await mouse.up();
+  await expect.poll(()=>left(1)).toBeGreaterThan(old+24);
+  await mouse.click(rect.x+15,rect.y+640);
+  await expect(menu).toBeVisible();
+  const x = await left(0);
+  await move(640,650); await mouse.down(); await move(700,650); await mouse.up();
+  await expect.poll(()=>left(0)).toBeGreaterThan(x+44);
+  await expect(menu).toHaveCount(0);
+  async function wire() {
+    await mouse.move(await left(0)+50,firstBox.y+80);
+    await mouse.down({button:'right'});
+    await mouse.move(await left(1)+50,firstBox.y+80,{steps:6});
+    await mouse.up({button:'right'});
+  }
+  await wire();
+  await button(page,'有向 → 递进').click();
+  await expect(board.locator('.react-flow__edge-path')).toHaveAttribute('marker-end',/url/);
+  await button(page,'撤销').click();
+  await wire();
+  await button(page,'无向 ─ 下一级').click();
+  await expect(board.locator('.react-flow__edge-path')).toHaveCount(1);
+  await expect(board.locator('.react-flow__edge-path')).not.toHaveAttribute('marker-end',/url/);
+  await expect(page.locator('.kb-tree-row').last()).toHaveCSS('padding-left','14px');
+  await button(page,'定位 终点').click();
+  await expect(cards.last()).toHaveAttribute('data-active','true');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+});
+
+test('top tabs remove only the target, allow cancellation and undo',async ({page})=>{
+  await enter(page);
+  const title = page.getByLabel('页面标题');
+  await title.fill('第一张');
+  await button(page,'新建画布').click();
+  await title.fill('第二张');
+  await button(page,'删除画布 第一张').click();
+  await button(page,'取消').click();
+  await expect(title).toHaveValue('第二张');
+  await button(page,'删除画布 第一张').click();
+  await button(page,'确认删除').click();
+  await expect(page.locator('.kb-tab')).toHaveCount(1);
+  await expect(title).toHaveValue('第二张');
+  await button(page,'撤销').click();
+  await expect(page.locator('.kb-tab')).toHaveCount(2);
+  await button(page,'删除画布 第二张').click();
+  await button(page,'确认删除').click();
+  await expect(title).toHaveValue('第一张');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(title).toHaveValue('第一张');
+});
+
+test('reading a formula retains its rendered element and scroll position',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  const file = process.env.ZHITU_INFO_NOTE;
+  if (file) await page.locator('input[accept*=".md"]').setInputFiles(file);
+  else await page.getByLabel('Markdown 原文').fill('# 03 量化\n'+Array.from({length:10},(_,i)=>
+    '## 量化 '+i+'\n格号熵\n\n$$\nH(Q_\\Delta) \\approx h(X)-\\log_2\\Delta\n$$').join('\n'));
+  await button(page,'确认导入').click();
+  if(file) await page.getByRole('button',{name:/进入 03 量化/}).click();
+  const equation = page.locator('.kb-readable .katex-display').last();
+  await expect(equation).toBeVisible();
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
+  await equation.scrollIntoViewIfNeeded();
+  const handle = await equation.elementHandle();
+  await equation.click();
+  const top = (await equation.boundingBox())!.y;
+  await page.waitForTimeout(850);
+  expect(await handle!.evaluate(e=>e.isConnected)).toBe(true);
+  expect((await equation.boundingBox())!.y).toBeCloseTo(top,0);
+  await expect(page.getByLabel('Markdown 正文')).toHaveCount(0);
+});
+
+test('legacy sections keep their root tabs and never lose a sibling on deletion', async ()=>{
+  const {applyRemoval} = await import('../src/features/knowledge/deletion');
+  const {fresh,addPage,append,pageBy,tabName} = await import('../src/features/knowledge/model');
+  const d = fresh();
+  const first = pageBy(d);
+  d.sections[0].title = '我的旧分区';
+  d.sections.push({id:'old2',title:'旧课程',book:d.books[0].id});
+  const second = addPage(d,'old2');
+  const third = addPage(d,'old2','保留页');
+  append(d,third.id,'第三页笔记');
+  expect(tabName(d,first)).toBe('我的旧分区');
+  applyRemoval(d,{page:second.id},false);
+  expect(d.current).toBe(first.id);
+  expect(d.sections).toHaveLength(2);
+  applyRemoval(d,{page:first.id},false);
+  expect(d.current).toBe(third.id);
+  expect(d.sections).toHaveLength(1);
+  expect(d.blocks[0].text).toBe('第三页笔记');
+  applyRemoval(d,{page:third.id},false);
+  expect(d.pages).toHaveLength(1);
+  expect(pageBy(d).section).toBe('old2');
 });

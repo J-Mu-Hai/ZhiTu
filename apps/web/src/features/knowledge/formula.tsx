@@ -1,5 +1,5 @@
 import katex from 'katex';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
 import { blockBy } from './model';
@@ -38,12 +38,12 @@ export function stripMathDelimiters(value: string): string {
   return value;
 }
 
-export function Formula({ latex, compact = false }: { latex: string; compact?: boolean }) {
+export const Formula = memo(function Formula({ latex, compact = false }: { latex: string; compact?: boolean }) {
   const html = useMemo(() => katex.renderToString(latex.trim() || '\\text{空公式}', {
     displayMode: true, throwOnError: false, strict: 'ignore',
   }), [latex]);
   return <div className={`kb-formula${compact ? ' is-compact' : ''}`} dangerouslySetInnerHTML={{ __html: html }}/>;
-}
+});
 
 const palette = [
   ['分数', '\\frac{a}{b}'],

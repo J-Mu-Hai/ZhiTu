@@ -1,26 +1,35 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, ChevronDown, ChevronRight, Ellipsis, FileText, FileUp, History, ListTree, Plus, Search, X } from 'lucide-react';
+import { BookOpen, FileText, ListTree, Plus, Search, X } from 'lucide-react';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
-import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, ordered, pageBy, title, uid, append } from './model';
+import { addPage, ancestors, blockBy, checkOrder, documentBlocks, heading, label, move, ordered, pageBy, tabName, title, uid, append } from './model';
 import { useDesk } from './desk';
 
-export function Navigation({show, rename, legacy}: {
-  show:(name:string)=>void; rename:(id:string)=>void; legacy:()=>void;
+export function Navigation({show, rename}: {
+  show:(name:string)=>void; rename:(id:string)=>void;
 }) {
-  const { d, p, change, open, select, edit } = useDesk();
+  const { d, p, change, open, select, edit, remove, selected } = useDesk();
   const mobile = useContext(MobileWorkspace);
   const sidebar = useContext(WorkspaceSidebarTarget);
   const section = d.sections.find(s => s.id === p.section)!;
+  const root = ancestors(d.pages,p)[0] || p;
+  const sections = d.sections.filter(s=>s.book === section.book);
+  const roots = d.pages.filter(i=>!i.parent && sections.some(s=>s.id === i.section));
+  const visible = p.view === 'canvas' ? d.blocks.filter(b=>b.place === p.id) : documentBlocks(d,p.id);
+  const nodes = ordered(visible).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
+  const children = d.pages.filter(i=>i.parent === p.id && !i.hidden);
+  const entries = visible.filter(b=>b.window && !children.some(c=>c.id===b.window));
   const target = document.getElementById('knowledge-sections');
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     strip.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'nearest',block:'nearest'});
-  },[section.id, mobile, target]);
-  function create(parent = '') {
+  },[root.id, mobile, target]);
+  function create() {
     change(n => {
-      const next = addPage(n, section.id, '', parent);
-      n.current = next.id; append(n,next.id);
+      const next = addPage(n,section.id);
+      n.current = next.id;
+      if (p.view === 'canvas') next.view = 'canvas';
+      else append(n,next.id);
     });
     select([]); edit(''); sidebar?.dismiss();
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.kb-title')?.focus());
@@ -28,31 +37,6 @@ export function Navigation({show, rename, legacy}: {
   function switchTo(id: string) {
     const page = d.pages.find(i => i.section === id && !i.hidden) || d.pages.find(i => i.section === id);
     if (page) open(page.id);
-  }
-  function tree(parent = '', depth = 0): React.ReactNode {
-    return d.pages.filter(i => i.section === section.id && (i.parent || '') === parent && !i.hidden).map(i => {
-      const has = d.pages.some(c => c.parent === i.id && !c.hidden);
-      return <div key={i.id}>
-        <div className="kb-tree-row" data-current={i.id === p.id} style={{paddingLeft: Math.min(72, depth * 14)}}
-          draggable onDragStart={e => e.dataTransfer.setData('zt-page', i.id)}
-          onDragOver={e => e.preventDefault()} onDrop={e => {
-            const id = e.dataTransfer.getData('zt-page');
-            if (!id) return;
-            e.preventDefault();
-            const rect = e.currentTarget.getBoundingClientRect();
-            change(n => move(n.pages,id,i.id,e.clientY > rect.top + rect.height * .4));
-          }}>
-          <button aria-label={has ? i.folded ? '展开子页' : '折叠子页' : '打开页面'} onClick={() => has
-            ? change(n => { pageBy(n,i.id).folded = !i.folded; }) : open(i.id)}>
-            {has ? i.folded ? <ChevronRight/> : <ChevronDown/> : <FileText/>}
-          </button>
-          <button className="kb-name" title={title(i)} onClick={() => open(i.id)} onDoubleClick={() => rename(i.id)}>{title(i)}</button>
-          <button aria-label="新建子页" onClick={() => create(i.id)}><Plus/></button>
-          <button aria-label="页面操作" onClick={() => {sidebar?.dismiss();rename(i.id);}}><Ellipsis/></button>
-        </div>
-        {!i.folded && tree(i.id, depth+1)}
-      </div>;
-    });
   }
   const tabs = <div className="kb-tabs kb">
     <BookOpen size={18}/>
@@ -64,22 +48,34 @@ export function Navigation({show, rename, legacy}: {
       {d.books.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
       <option value="+">＋ 新建知识库</option><option value="edit">重命名知识库</option>
     </select>
-    <div className="kb-strip" ref={strip}>{d.sections.filter(s => s.book === section.book).map(s =>
-      <button key={s.id} aria-pressed={s.id === section.id} onDoubleClick={() => show('重命名分区')} onClick={() => switchTo(s.id)}>{s.title}</button>)}
-      <button aria-label="新建分区" onClick={() => show('新建分区')}><Plus size={16}/></button>
-    </div>
+    <div className="kb-strip" ref={strip}>{roots.map(i=>{
+      const name = tabName(d,i);
+      return <div key={i.id} className="kb-tab" data-open={i.id===root.id}>
+        <button aria-pressed={i.id===root.id} title={name} onDoubleClick={()=>rename(i.id)} onClick={()=>open(i.id)}>{name}</button>
+        <button className="kb-tab-close" aria-label={'删除画布 '+name} title={'删除画布 '+name}
+          onClick={()=>remove({page:i.id})}><X/></button>
+      </div>;
+    })}</div>
+    <button aria-label="新建画布" title="新建画布" onClick={create}><Plus size={16}/></button>
   </div>;
   return <>
     {!mobile && target ? createPortal(tabs,target) : tabs}
     <WorkspaceSidebar>
       <div className="kb kb-left">
-        <div className="kb-wrap">
-          <button className="primary" onClick={() => create()}><Plus/>新建页面</button>
-          <button onClick={() => { show('导入'); sidebar?.dismiss(); }}><FileUp/>导入</button>
+        <div className="kb-caption">{p.parent ? title(p) : tabName(d,p)}</div>
+        <div className="kb-tree">
+          {p.parent && <button onClick={()=>open(p.parent!)}>← 返回上一级</button>}
+          {nodes.map(b=><div className="kb-tree-row" key={b.id} data-current={selected.includes(b.id)}
+            style={{paddingLeft:Math.min(60,ancestors(visible,b).length*14)}}>
+            <button className="kb-name" title={label(d,b)} aria-label={'定位 '+label(d,b)} onClick={()=>open(p.id,b.id)}>{label(d,b)}</button>
+          </div>)}
+          {!nodes.length && !children.length && !entries.length && <small>写下内容后，点目录可定位节点。</small>}
+          {(children.length>0 || entries.length>0) && <div className="kb-subtitle">子页与画布</div>}
+          {children.map(i=><div className="kb-tree-row" key={i.id}><FileText size={14}/>
+            <button className="kb-name" aria-label={'进入 '+title(i)} onClick={()=>open(i.id)}>{title(i)}</button></div>)}
+          {entries.map(b=><div className="kb-tree-row" key={b.id}><FileText size={14}/>
+            <button className="kb-name" aria-label={'进入 '+label(d,b)} onClick={()=>open(b.window!)}>{label(d,b)}</button></div>)}
         </div>
-        <div className="kb-caption">{section.title}<button aria-label="重命名分区" onClick={() => {show('重命名分区');sidebar?.dismiss();}}><Ellipsis/></button></div>
-        <div className="kb-tree">{tree()}</div>
-        <button onClick={() => {legacy();sidebar?.dismiss();}}><History/>历史记忆</button>
       </div>
     </WorkspaceSidebar>
   </>;
@@ -121,7 +117,7 @@ export function Naming({action, id, close}: {action:string; id:string; close:()=
     <input aria-label="名称" autoFocus required placeholder="输入名称" value={value} onChange={e => setValue(e.target.value)}/>
     {page && <>
       <label>上级页面 <select value={parent} onChange={e => setParent(e.target.value)}>
-        <option value="">分区根目录</option>
+        <option value="">顶部画布</option>
         {d.pages.filter(i => i.id !== id && !i.hidden && i.section === p.section && !ancestors(d.pages,i).includes(page))
           .map(i => <option key={i.id} value={i.id}>{title(i)}</option>)}
       </select></label>

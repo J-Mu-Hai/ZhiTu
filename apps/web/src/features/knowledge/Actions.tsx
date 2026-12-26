@@ -24,6 +24,25 @@ export function Relation({ start, end, existing, close }: Close & {start: string
       else { change(n => Object.assign(n, next)); close(); }
     } catch (e) { setError((e as Error).message); }
   }
+  if (!existing && end) {
+    function quick(name:string) {
+      const next = structuredClone(d);
+      try {
+        connect(next,start,target,name);
+        change(n=>Object.assign(n,next));
+        close();
+      } catch(e) { setError((e as Error).message); }
+    }
+    return <>
+      <h2>连接节点</h2>
+      <p>{label(d,blockBy(d,start))} → {label(d,blockBy(d,end))}</p>
+      <button className="primary" onClick={()=>quick('递进')}>有向 → 递进</button>
+      <button onClick={()=>quick('包含')}>无向 ─ 下一级</button>
+      <small>递进调整同级阅读顺序。下一级将终点放到起点的目录下，线条不带箭头。</small>
+      {error && <p role="alert">{error}</p>}
+      <button onClick={close}>取消</button>
+    </>;
+  }
   return <>
     <h2>{existing ? '编辑关系' : '建立关系'}</h2>
     <span>从「{label(d, blockBy(d, start))}」指向</span>
@@ -33,7 +52,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
     </select>
     <input aria-label="关系名称" value={name} maxLength={10} onChange={e => { setName(e.target.value); setPreview(undefined); setError(''); }}/>
     <div className="kb-wrap">
-      {['关联','包含','递进','支持','反驳','举例','解释','来源','练习','反馈'].map(s =>
+      {['包含','递进'].map(s =>
         <button key={s} aria-pressed={s === name} onClick={() => { setName(s); setPreview(undefined); setError(''); }}>{s}</button>)}
     </div>
     {error && <p role="alert">{error}</p>}

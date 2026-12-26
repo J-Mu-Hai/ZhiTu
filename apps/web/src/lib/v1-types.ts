@@ -443,6 +443,7 @@ export type NodePosition = {
 };
 
 export type NoteBlock = {
+  "autoSize"?: boolean;
   "id": string;
   "page": string;
   "place": string;

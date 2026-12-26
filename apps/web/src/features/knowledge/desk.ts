@@ -17,7 +17,7 @@ export type Desk = {
   insert: (type: string, anchor?: string) => void;
   add: (options?: Partial<NoteBlock>) => void;
   upload: (file: File, anchor?: string, point?: { x: number; y: number }) => void;
-  jump: {id: string; seq: number};
+  jump: {id: string; seq: number; center?:boolean};
   error: (text: string) => void;
 };
 export const DeskContext = createContext<Desk | null>(null);

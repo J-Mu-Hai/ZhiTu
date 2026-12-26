@@ -60,6 +60,13 @@ export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
     const siblings = d.pages.filter(p => p.section === root.section);
     let fallback = (root.parent && pageBy(d,root.parent)) || siblings.find(p => !p.hidden) || siblings[0];
     if (!fallback) {
+      const book = d.sections.find(s=>s.id===root.section)!.book;
+      const other = d.pages.find(p=>!p.parent && d.sections.some(s=>s.id===p.section && s.book===book));
+      if (other) {
+        d.sections = d.sections.filter(s=>s.id!==root.section);
+        if (pages.has(current.id)) d.current = other.id;
+        return;
+      }
       fallback = addPage(d,root.section);
       append(d,fallback.id);
     }

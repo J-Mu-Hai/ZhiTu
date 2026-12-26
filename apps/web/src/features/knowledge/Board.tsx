@@ -8,6 +8,7 @@ import type { NoteBlock, NotePage } from '@/lib/v1-types';
 import { append, blockBy, label, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
 import { BlockBody, Editor, Render } from './Editor';
+import { useBoardMouse } from './useBoardMouse';
 import { demoSeed } from './Demo';
 
 type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number}, 'card'>;
@@ -108,6 +109,17 @@ function Surface({page, windowBlock}: Props) {
   const logic = zoom < .75;
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
   const choose = windowBlock ? setLocal : select;
+  function dismiss() {
+    clearTimeout(addTimer.current);
+    setAdd(null);
+  }
+  function saveViewport(v: {x:number;y:number;zoom:number}) {
+    change(n => {
+      if (windowBlock) { const b = blockBy(n, windowBlock.id); if (b) b.camera = v; }
+      else if (pageBy(n, page.id)) pageBy(n, page.id).canvas = v;
+    },false);
+  }
+  const {drag,down,ignoreClick} = useBoardMouse(choose,link,menu,saveViewport,dismiss);
   const camera = windowBlock ? windowBlock.camera : page.canvas;
   const all = d.blocks.filter(b => b.place === page.id);
   const shown = all.filter(b => !b.compact || all.find(i => i.group === b.group) === b);
@@ -135,13 +147,13 @@ function Surface({page, windowBlock}: Props) {
     const labeled = logic || ids.includes(source) || ids.includes(target);
     const color = main ? '#8771cb' : '#9992ae';
     edges.push({id, source, target, label: name, type: 'relation', animated: false,
-      markerEnd: {type: MarkerType.ArrowClosed, color}, style: {stroke: color, strokeWidth: logic ? Math.min(4,1.7/zoom) : 1.4, opacity: logic ? 1 : .62},
+      markerEnd: id.startsWith('parent-') ? undefined : {type: MarkerType.ArrowClosed, color}, style: {stroke: color, strokeWidth: logic ? Math.min(4,1.7/zoom) : 1.4, opacity: logic ? 1 : .62},
       labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(2,1/zoom), fill: '#665789'},
       labelBgStyle:{opacity:labeled ? .96 : 0,fill:'#f4f0ff'}});
   }
-  if (logic) for (const b of d.blocks) {
+  for (const b of d.blocks) {
     if (b.parent) edge('parent-' + b.id, b.parent, b.id, '包含', true);
-    if (b.ref && page.filter !== '文档主干') edge('ref-' + b.id, b.id, b.ref, '引用');
+    if (logic && b.ref && page.filter !== '文档主干') edge('ref-' + b.id, b.id, b.ref, '引用');
   }
   for (const l of d.links) {
     if (logic && page.filter === '文档主干' && l.label !== '递进') continue;
@@ -171,11 +183,11 @@ function Surface({page, windowBlock}: Props) {
       const node = flow.getNode(jumpId);
       if (!node) return;
       const viewport = flow.getViewport();
-      const bounds = container.current?.getBoundingClientRect();
       const x = node.position.x + (node.width || 0) / 2;
       const y = node.position.y + (node.height || 0) / 2;
+      const bounds = container.current?.getBoundingClientRect();
       const px = x * viewport.zoom + viewport.x, py = y * viewport.zoom + viewport.y;
-      if (!bounds || px < 0 || px > bounds.width || py < 0 || py > bounds.height) {
+      if (jump.center || !bounds || px < 0 || px > bounds.width || py < 0 || py > bounds.height) {
         void flow.setCenter(x,y,{zoom:viewport.zoom});
       }
     });
@@ -187,8 +199,8 @@ function Surface({page, windowBlock}: Props) {
     change(n => {
       const b = append(n, page.id, '', parent);
       b.id = id;
-      b.title = '';
-      Object.assign(b.canvas, { x, y, width: 180, height: 60 });
+      b.title = ''; b.autoSize = true;
+      Object.assign(b.canvas, { x, y, width: 134, height: 60 });
       Object.assign(b.graph, { width: 160, height: 54 });
     });
     choose([id]); edit(id);
@@ -231,9 +243,16 @@ function Surface({page, windowBlock}: Props) {
     ] as [string, () => void][] : []),
   ];
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
+    onMouseDownCapture={down}
+    onContextMenuCapture={e => {
+      if ((e.target as HTMLElement).closest('.react-flow__node') && !(e.target as HTMLElement).closest('textarea,input')) {
+        e.preventDefault(); e.stopPropagation();
+      }
+    }}
+    onClickCapture={e=>{if (ignoreClick.current) { ignoreClick.current=false; e.stopPropagation(); }}}
     tabIndex={0} onKeyDown={e => {
+      if (e.key === 'Escape' && add) { dismiss(); return; }
       if ((e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
-      if (e.key === 'Escape') { clearTimeout(addTimer.current); setAdd(null); return; }
       if (e.key === '0') {
         e.preventDefault(); void flow.zoomTo(1); return;
       }
@@ -267,11 +286,9 @@ function Surface({page, windowBlock}: Props) {
       selectionOnDrag={false} panOnDrag selectionMode={SelectionMode.Partial}
       defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
       onMoveStart={() => { clearTimeout(addTimer.current); setAdd(null); }}
-      onMoveEnd={(_, v) => change(n => {
-        if (windowBlock) { const b = blockBy(n, windowBlock.id); if (b) b.camera = v; }
-        else if (pageBy(n, page.id)) pageBy(n, page.id).canvas = v;
-      }, false)}
+      onMoveEnd={(_,v)=>saveViewport(v)}
       onPaneClick={e => {
+        if (add) { dismiss(); return; }
         choose([]); edit('');
         clearTimeout(addTimer.current);
         if (e.detail > 1) return;
@@ -285,7 +302,7 @@ function Surface({page, windowBlock}: Props) {
         };
         addTimer.current = window.setTimeout(() => setAdd(next), 260);
       }}
-      onNodeContextMenu={(e,node) => { e.preventDefault(); menu(node.id); }}
+
       onNodeClick={(e, node) => {
         clearTimeout(addTimer.current);
         setAdd(null);
@@ -315,7 +332,7 @@ function Surface({page, windowBlock}: Props) {
                 }
               }
               Object.assign(b.canvas, c.position);
-            } else if (c.type === 'dimensions' && c.dimensions) Object.assign(b.canvas, c.dimensions);
+            } else if (c.type === 'dimensions' && c.dimensions) { Object.assign(b.canvas, c.dimensions); b.autoSize = false; }
           }
         }, false);
       }}
@@ -330,6 +347,12 @@ function Surface({page, windowBlock}: Props) {
       }}>
       <Background gap={21} size={1.1} color="#d9d7e1"/>
     </ReactFlow>
+    {drag && <svg className="kb-drag" aria-hidden="true">
+      {drag.kind === 'box'
+        ? <rect x={Math.min(drag.x,drag.x+drag.dx)} y={Math.min(drag.y,drag.y+drag.dy)}
+            width={Math.max(8,Math.abs(drag.dx))} height={Math.max(8,Math.abs(drag.dy))} rx="3"/>
+        : <line x1={drag.x} y1={drag.y} x2={drag.x+drag.dx} y2={drag.y+drag.dy}/>}
+    </svg>}
     {add && <div className="kb-add-menu" style={{left: add.x, top: add.y}}
       onPointerDown={e => e.stopPropagation()}>
       <strong>添加到画布</strong>
@@ -338,7 +361,7 @@ function Surface({page, windowBlock}: Props) {
           setAdd(null); run();
         }}>{name}</button>)}
       </div>
-      <small>双击空白处可直接写文本</small>
+      <small>双击写文本 · 长按框选 · 右键拖动连线</small>
     </div>}
     {!all.length && <div className="kb-empty">双击空白处书写，或拖入图片和文件</div>}
     {logic && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}

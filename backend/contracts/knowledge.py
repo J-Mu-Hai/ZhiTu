@@ -59,6 +59,7 @@ class NoteSource(Record):
 
 
 class NoteBlock(Record):
+    autoSize: bool = False
     id: Key
     page: Key
     place: Key
