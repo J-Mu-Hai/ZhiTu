@@ -588,3 +588,10 @@
 
 - 在 design/zt049 上以 8a15c9e 保存青绿版，另建 codex/zt051-violet。默认主题与登录页统一使用纸飞机标记，桌面将每日、每周、每月、时间线移入顶部标签区。调整日期、任务、日记、空间目录与画布样式，保留浅苔绿和雾霭蓝。
 - 生产构建通过，仍有已有 ESLint 警告。Chromium 运行 web-account、web-workspace、web-plan-edit、web-plan-timeline、web-diary、web-canvas-layout、web-canvas-quick-create、web-space-manage、web-mobile、web-conversations、web-memories，11 项通过。独立预览库登录验证通过，360、390、768、1024、1280 像素宽首页无横向溢出。手机为触控模拟，未验 Android 真机。
+
+## 2026-12-26 · ZT-052 知识库
+
+- 从 codex/zt051-violet 的 7c0ac3d 建立 codex/zt052-knowledge。实现多库分区、页面树、文档、自由画布、逻辑网络、搜索定位、引用与来源、子画布和 Markdown 导入导出。旧记忆未迁移或删除。升级服务前运行 `python -m alembic -c backend/alembic.ini upgrade head`，前端按锁文件安装依赖。
+- 修正移动端缺少 randomUUID 时的初始化、解散子画布时的卸载顺序和连线端点重绘。生产构建通过，原有模块仍有 ESLint 警告。隔离验收 20261226-141357-7c0ac3d 共 12 项通过。验证导入两页一窗口一条关系、缺失 ID 报行号和禁用确认、双窗口缩放、公式图片与卡片尺寸恢复、拖动不改文章顺序、收拢解散后原始端点、跨页引用、成长笔记回写、历史记忆与手机触控。
+- 后端知识库、V1 API、附件、记忆、成长空间、画布连线与布局、迁移一致性共 31 项通过。TypeScript、知识库 ESLint、改动文件 Ruff、V1 类型同步检查通过。使用 SQLite 和 Chromium，移动端为 390×844 触控模拟，未测试 PostgreSQL、Android 真机或大体量并发编辑。
+- 验收入口为「知识库 → 导入」。粘贴第 05 节示例后确认，在子页的三视图之间切换。成长空间中保存文本节点后可从详情收录。旧记忆在页面目录底部。当前冲突时手动下载草稿，未提供自动合并。

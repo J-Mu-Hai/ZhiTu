@@ -1953,6 +1953,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
                 <button type="button" onClick={() => setReadingNode(!readingNode)}>{readingNode ? '返回编辑' : '放大阅读'}</button>
                 <button type="button" disabled={busy} onClick={() => createFromSelected('copy')}>复制为新节点</button>
                 <button type="button" disabled={busy} onClick={() => createFromSelected('share')}>引用同一内容</button>
+                {!dirty && <Link href={`/workspace/memory?canvas=${canvasId}&node=${selected.id}`}>收录到知识库</Link>}
                 <button type="button" disabled={busy} onClick={() => setConfirmNodeDelete(true)}>删除节点</button>
               </div>
               {confirmNodeDelete && <p>确定删除这个节点？ <button type="button" disabled={busy} onClick={deleteSelected}>确认删除节点</button>

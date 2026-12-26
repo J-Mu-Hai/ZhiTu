@@ -1,0 +1,81 @@
+from copy import deepcopy
+
+from backend.tests.test_v1_memories import (  # noqa: F401
+    create_space,
+    register,
+    reset_registration_throttle,
+)
+
+PATH = "/api/v1/knowledge"
+BOX = {"x": 0, "y": 0, "height": 140, "width": 280}
+LIBRARY = {
+    "books": [{"id": "b", "title": "知途"}],
+    "sections": [{"id": "s", "title": "学习", "book": "b"}],
+    "pages": [{"id": "p", "section": "s", "title": "启动"}],
+    "blocks": [{"id": "item", "page": "p", "place": "p", "text": "正文", "canvas": BOX, "graph": BOX}],
+    "current": "p", "links": [],
+}
+
+
+async def test_private_library_and_revisions(app_client):
+    headers = await register(app_client, "library@example.com")
+    assert (await app_client.get(PATH)).headers["etag"] == '"0"'
+    assert (await app_client.put(PATH, json=LIBRARY, headers=headers)).status_code == 428
+    headers["If-Match"] = '"0"'
+    response = await app_client.put(PATH, json=LIBRARY, headers=headers)
+    assert response.headers["etag"] == '"1"'
+    assert (await app_client.put(PATH, json=LIBRARY, headers=headers)).status_code == 412
+    headers["If-Match"] = '"1"'
+    bad = deepcopy(LIBRARY)
+    bad["pages"][0]["parent"] = "p"
+    assert (await app_client.put(PATH, json=bad, headers=headers)).status_code == 422
+    bad = deepcopy(LIBRARY)
+    bad["blocks"][0]["ref"] = "missing"
+    assert (await app_client.put(PATH, json=bad, headers=headers)).status_code == 422
+    assert (await app_client.get(PATH)).json()["data"] == LIBRARY
+    app_client.cookies.clear()
+    await register(app_client, "other-library@example.com")
+    assert (await app_client.get(PATH)).json()["data"] is None
+
+
+async def test_shared_content_updates_and_rollback(app_client):
+    headers = await register(app_client, "share-library@example.com")
+    _, canvas = await create_space(app_client, headers, "成长")
+    response = await app_client.post(
+        f"/api/v1/canvases/{canvas}/nodes", json={"title": "笔记", "markdown": "原文"},
+        headers={**headers, "Idempotency-Key": "knowledge", "If-Match": '"1"'},
+    )
+    node = response.json()["data"]["nodes"][0]
+    payload = deepcopy(LIBRARY)
+    block = payload["blocks"][0]
+    block["source"] = {"content": node["content_id"], "canvas": canvas, "node": node["id"],
+                       "version": node["content_revision"], "shared": True}
+    headers["If-Match"] = '"0"'
+    saved = await app_client.put(PATH, json=payload, headers=headers)
+    assert saved.status_code == 200, saved.text
+    block["source"]["version"] = saved.json()["data"]["item"]
+    block["text"] = "冲突写入"
+    assert (await app_client.put(PATH, json=payload, headers=headers)).status_code == 412
+    assert (await app_client.get(PATH)).json()["data"]["blocks"][0]["text"] == "正文"
+    headers["If-Match"] = '"2"'
+    response = await app_client.patch(
+        "/api/v1/contents/" + node["content_id"], json={"markdown": "来自成长空间"}, headers=headers,
+    )
+    assert response.status_code == 200
+    assert (await app_client.get(PATH)).json()["data"]["blocks"][0]["text"] == "来自成长空间"
+
+
+async def test_knowledge_attachment_protection(app_client, monkeypatch, tmp_path):
+    from backend.core.config import settings
+    from backend.tests.test_v1_assets import upload
+
+    monkeypatch.setattr(settings, "asset_storage_dir", str(tmp_path))
+    headers = await register(app_client, "library-asset@example.com")
+    asset = (await upload(app_client, headers)).json()["data"]
+    payload = deepcopy(LIBRARY)
+    payload["blocks"][0]["text"] = f'![原件]({asset["download_url"]})'
+    saved = await app_client.put(PATH, json=payload, headers={**headers, "If-Match": '"0"'})
+    assert saved.status_code == 200
+    deleted = await app_client.delete("/api/v1/assets/" + asset["id"], headers=headers)
+    assert deleted.status_code == 409
+    assert (await app_client.get(asset["download_url"])).status_code == 200

@@ -59,6 +59,7 @@ from backend.db.models.enums import (
 from backend.db.models.event import DomainEvent
 from backend.db.models.goal_reasoning import GoalReasoningSession, ReasoningNode, ReasoningNodeLink
 from backend.db.models.idempotency import IdempotencyRecord
+from backend.db.models.knowledge import KnowledgeLibrary
 from backend.db.models.layout import NodePosition, ScopeViewport
 from backend.db.models.memory import Memory, MemorySource
 from backend.db.models.note import NodeNote
@@ -116,6 +117,7 @@ __all__ = [
     "GoalReasoningSession",
     "GrowthSpace",
     "IdempotencyRecord",
+    "KnowledgeLibrary",
     "Memory",
     "MemorySource",
     "Message",

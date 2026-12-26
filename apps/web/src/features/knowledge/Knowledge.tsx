@@ -1,0 +1,208 @@
+'use client';
+
+import { useContext, useEffect, useRef, useState } from 'react';
+import { ChevronRight, Cloud, Download, FileText, ListTree, Network, Shapes, Undo2, X } from 'lucide-react';
+import { WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
+import { WebMemories } from '@/features/profile/WebMemories';
+import { assetDownloadUrl, uploadAsset, v1Fetch, webAuth } from '@/lib/v1-api';
+import type { CanvasEntry, NoteBlock, NotePage, TextNodeEntry } from '@/lib/v1-types';
+import { useLibrary } from './useLibrary';
+import { addPage, ancestors, append, blockBy, download, exportText, pageBy, title, uid } from './model';
+import { DeskContext, type Desk } from './desk';
+import { Board } from './Board';
+import { Document } from './Document';
+import { Inspector, Naming, Navigation } from './Navigation';
+import { ImportNotes } from './ImportNotes';
+import { Compare, NodeMenu, Picker, Relation, Selection } from './Actions';
+
+const views = [['doc','文档',FileText],['canvas','自由画布',Shapes],['graph','逻辑网络',Network]] as const;
+
+export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
+  const {data:d, change, undo, canUndo, status, flush, message, setMessage} = useLibrary();
+  const sidebar = useContext(WorkspaceSidebarTarget);
+  const [panel,setPanel] = useState(false);
+  const [legacy,setLegacy] = useState(false);
+  const [dialog,show] = useState('');
+  const [id,setId] = useState('');
+  const [relation,setRelation] = useState<{start:string; end?:string; existing?:string}>({start:''});
+  const [editing,edit] = useState('');
+  const lastEdited = useRef({page:'', id:''});
+  const [selected,select] = useState<string[]>([]);
+  const [jump,setJump] = useState({id:'',seq:0});
+  const [source,setSource] = useState<TextNodeEntry>();
+  const [excerpt,setExcerpt] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const anchor = useRef('');
+  const modal = useRef<HTMLDialogElement>(null);
+  const ready = !!d;
+  useEffect(() => {
+    if (!canvas || !node) return;
+    const controller = new AbortController();
+    v1Fetch<CanvasEntry>(`/canvases/${encodeURIComponent(canvas)}`,{signal:controller.signal}).then(({data}) => {
+      const entry = data.nodes.find(n => n.id === node && n.node_type === 'text');
+      if (!entry) throw Error('原始笔记已不可用。');
+      setSource(entry); setExcerpt(entry.markdown); show('收录');
+    }).catch(e => { if (!controller.signal.aborted) setMessage(e.message); });
+    return () => controller.abort();
+  }, [canvas,node,setMessage]);
+  useEffect(() => {
+    if (dialog && ready) modal.current?.showModal();
+  }, [dialog, ready]);
+  function close() {
+    if (dialog === '收录') window.history.replaceState(null,'','/workspace/memory');
+    show(''); setId('');
+  }
+  if (!d) return <div className="kb-load">{message || '正在打开知识库…'}{message && <button onClick={() => location.reload()}>重试</button>}</div>;
+  if (legacy) return <><div className="kb"><button onClick={() => setLegacy(false)}>← 返回知识库</button></div><WebMemories/></>;
+  const p = pageBy(d);
+  const section = d.sections.find(s => s.id === p.section)!;
+  const book = d.books.find(b => b.id === section.book)!;
+  const view = p.view || 'doc';
+  const active = selected.filter(i => {
+    const b = blockBy(d,i);
+    return b && (b.place === p.id || (view === 'doc' && b.page === p.id));
+  });
+  function open(page:string, target = '') {
+    change(n => {
+      n.current = page;
+      ancestors(n.pages,pageBy(n)).forEach(a => {a.folded = false;});
+      if (target) {
+        ancestors(n.blocks,blockBy(n,target)).forEach(a => {a.folded = false;});
+        if (blockBy(n,target).display === '仅画布显示') pageBy(n).view = 'canvas';
+      }
+    },false);
+    sidebar?.dismiss(); edit(''); select(target ? [target] : []);
+    setJump(j => ({id:target,seq:j.seq+1}));
+  }
+  function locate(id:string) {
+    const b = blockBy(d!,id);
+    if (!b) return;
+    const owner = b.page === p.id || b.place === p.id ? p.id : b.page;
+    open(b.display === '仅画布显示' || (view !== 'doc' && owner === p.id) ? b.place : owner, id);
+  }
+  function switchView(next:NotePage['view']) {
+    const previous = lastEdited.current;
+    const focus = editing || active[0] || (previous.page === p.id && blockBy(d!,previous.id) ? previous.id : '');
+    change(n => {
+      pageBy(n).view = next;
+      pageBy(n).focus = focus;
+    },false);
+    edit('');
+    setJump(j => ({id:focus,seq:j.seq+1}));
+  }
+  function add(props: Partial<NoteBlock> = {}) {
+    const id = uid();
+    change(n => { Object.assign(append(n,p.id),props,{id}); });
+    edit(id); select([]);
+    setJump(j => ({id,seq:j.seq+1}));
+  }
+  async function upload(f:File, to?:string, point?:{x:number;y:number}) {
+    try {
+      const asset = await uploadAsset(f,(await webAuth.csrf()).data.csrf_token);
+      const text = (asset.mime_type.startsWith('image/') ? '!' : '') + '[' + asset.file_name.replace(/[\[\]\\]/g,'_') + '](' + assetDownloadUrl(asset.id) + ')';
+      change(n => {
+        const b = to && blockBy(n,to);
+        if (b && !b.window && !point) b.text += '\n\n' + text;
+        else {
+          const item = append(n,(b && b.window) || p.id,text);
+          if (point) Object.assign(item.canvas,point);
+        }
+      });
+      edit('');
+    } catch(e) { setMessage((e as Error).message); }
+  }
+  function insert(type:string, to = '') {
+    if (type === '图片' || type === '文件') {
+      anchor.current = to;
+      if (file.current) {
+        file.current.accept = type === '图片' ? 'image/*' : '';
+        file.current.click();
+      }
+    } else if (type === '子页面' || type === '局部画布') {
+      const sub = type === '子页面';
+      change(n => {
+        const page = addPage(n,p.section,sub ? '' : '局部画布',p.id);
+        page.hidden = !sub;
+        page.view = sub ? 'doc' : 'canvas';
+        const win = append(n,p.id);
+        win.window = page.id;
+        win.display = sub ? '子页入口' : '嵌入画布';
+        if (to) {
+          n.blocks.pop(); n.blocks.splice(n.blocks.findIndex(b => b.id === to)+1,0,win);
+        }
+        if (sub) { append(n,page.id); n.current = page.id; }
+      });
+      edit(''); select([]);
+    } else show(type);
+  }
+  function collectSource(shared:boolean) {
+    if (!source || !canvas) return;
+    const previous = d!.blocks.find(b => b.source?.content === source.content_id && b.source.shared);
+    if (shared && previous) { locate(previous.id); close(); return; }
+    change(n => {
+      const page = addPage(n,p.section,source.title || '成长笔记');
+      const b = append(n,page.id,shared ? source.markdown : '');
+      b.source = {content:source.content_id,node:source.id,canvas,version:source.content_revision,shared,excerpt:shared ? '' : excerpt};
+      n.current = page.id;
+    });
+    edit(''); select([]); close();
+  }
+  const desk: Desk = {d,p,change,open,locate,select,selected:active,editing,insert,add,upload,jump,error:setMessage,
+    edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
+    menu: i => { setId(i); show('节点'); },
+    link: (start,end,existing) => {setRelation({start,end,existing});show('关系');}};
+  return <DeskContext.Provider value={desk}>
+    <section className="kb kb-root" data-view={view}>
+      <Navigation show={show} rename={i => {setId(i);show('页面操作');}} legacy={() => setLegacy(true)}/>
+      <input ref={file} type="file" hidden aria-label="上传附件" onChange={e => {
+        if (e.target.files?.[0]) void upload(e.target.files[0],anchor.current); e.target.value = '';
+      }}/>
+      <header className="kb-bar">
+        <nav className="kb-crumb" aria-label="知识库路径">
+          <span>{book.title}</span><ChevronRight/><span>{section.title}</span>
+          {ancestors(d.pages,p).map(a => <span key={a.id}><ChevronRight/><button onClick={() => open(a.id)}>{title(a)}</button></span>)}
+          <ChevronRight/><button onClick={() => { setId(p.id);show('页面操作'); }}>{title(p)}</button>
+        </nav>
+        <div className="kb-views">
+          {views.map(([key,name,Icon]) => <button key={key} aria-pressed={key === view} onClick={() => switchView(key)}><Icon/>{name}</button>)}
+        </div>
+        <div className="kb-ops">
+          <button aria-label="保存知识库" title={status} onClick={() => void flush()}><Cloud/><span>{status}</span></button>
+          <button aria-label="撤销" disabled={!canUndo} onClick={() => {undo();select([]);edit('');}}><Undo2/></button>
+          <button aria-label="导出" onClick={() => show('导出')}><Download/></button>
+          <button aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
+        </div>
+      </header>
+      {!!active.length && <Selection compare={() => show('比较')}/>}
+      {message && <div role="alert" className="kb-error">{message}
+        {status === '未保存' && <><button onClick={() => download('知识库草稿.json',JSON.stringify(d))}>备份草稿</button>
+          <button onClick={() => {setMessage(''); void flush();}}>重新保存</button></>}
+        <button aria-label="关闭提示" onClick={() => setMessage('')}><X/></button>
+      </div>}
+      <div className="kb-body">
+        {view === 'doc' ? <Document key={p.id}/> : <Board page={p} key={p.id+view}/>}
+        {panel && <Inspector close={() => setPanel(false)}/>}
+      </div>
+      {dialog && <dialog key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
+        <div className="kb-dialog-inner">
+          <button className="kb-close" aria-label="关闭" onClick={close}><X/></button>
+          {dialog === '导入' ? <ImportNotes close={close}/> : dialog === '节点' ? <NodeMenu id={id} close={close}/>
+          : dialog === '关系' ? <Relation {...relation} close={close}/> : dialog === '比较' ? <Compare/>
+          : ['引用知识','嵌入已有画布'].includes(dialog) ? <Picker type={dialog} close={close}/>
+          : dialog === '导出' ? <>
+            <h2>导出「{title(p)}」</h2>
+            <button className="primary" onClick={() => download(title(p)+'.md',exportText(d,p))}>当前页 Markdown</button>
+            <button onClick={() => download(book.title+'.json', JSON.stringify(d,null,2))}>完整知识库与布局 JSON</button>
+            <small>Markdown 保留标题、正文和引用。附件链接仍需原账号访问。</small>
+          </> : dialog === '收录' && source ? <>
+            <h2>收录成长笔记</h2>
+            <p>{source.title} · 版本 {source.content_revision}</p>
+            <textarea aria-label="来源片段" rows={6} value={excerpt} onChange={e => setExcerpt(e.target.value)}/>
+            <button className="primary" onClick={() => collectSource(true)}>收录整篇，共享原文</button>
+            <button disabled={!excerpt || !source.markdown.includes(excerpt)} onClick={() => collectSource(false)}>保留以上片段，另写结论</button>
+          </> : <Naming action={dialog} id={id} close={close}/>}
+        </div>
+      </dialog>}
+    </section>
+  </DeskContext.Provider>;
+}

@@ -1,0 +1,117 @@
+import MarkdownIt from 'markdown-it';
+import math from '@vscode/markdown-it-katex';
+import 'katex/dist/katex.min.css';
+import { useRef, useState } from 'react';
+import type { NoteBlock } from '@/lib/v1-types';
+import { useDesk } from './desk';
+import { append, blockBy, collect, heading, uid } from './model';
+import { splitHeadings } from './markdown';
+
+const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(math, { throwOnError: false });
+const templates: Record<string, string> = {
+  '文字': '', '标题': '## ', '列表': '- ', '表格': '| 列一 | 列二 |\n| --- | --- |\n|   |   |\n',
+  '公式': '$$\nx^2\n$$\n', '代码': '```\n\n```\n', '引用': '> ',
+};
+export const commands = [...Object.keys(templates), '图片', '文件', '引用知识', '子页面', '局部画布', '嵌入已有画布'];
+
+export function Render({ text }: {text: string}) {
+  return <div className="kb-markdown" dangerouslySetInnerHTML={{__html: markdown.render(text)}}/>;
+}
+
+export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
+  const { change, edit, insert, upload, add, p, select, link } = useDesk();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [slash, setSlash] = useState(-1);
+  const [range, setRange] = useState<[number, number]>();
+  function extract(action: string) {
+    if (!range) return;
+    const [start, end] = range;
+    const chosen = b.text.slice(start, end);
+    const id = start === 0 ? b.id : uid();
+    change(n => {
+      const item = blockBy(n,b.id);
+      const before = item.text.slice(0,start);
+      const after = item.text.slice(end);
+      const parent = item.heading && start ? item.id : item.parent;
+      function afterBlock(previous: NoteBlock, text: string) {
+        const next = append(n,item.page,text,parent);
+        next.place = item.place;
+        n.blocks.pop();
+        n.blocks.splice(n.blocks.indexOf(previous)+1,0,next);
+        return next;
+      }
+      item.text = before;
+      const target = start ? afterBlock(item,chosen) : item;
+      target.id = id;
+      target.text = chosen;
+      target.heading = true;
+      if (after.trim()) afterBlock(target,after);
+      if (action === '提为子页') collect(n,[id],true);
+    });
+    edit('');
+    if (action === '关联已有知识') link(id);
+    if (action === '设为知识节点') select([id]);
+  }
+  function update(text: string) {
+    change(next => {
+      const item = blockBy(next, b.id);
+      if (!item || item.text === text) return;
+      if (heading(text) || heading(item.text)) item.heading = !!heading(text);
+      item.text = text;
+    });
+  }
+  function choose(key: string) {
+    const start = slash < 0 ? b.text.length : slash;
+    const value = templates[key] ?? '';
+    update(b.text.slice(0, start) + value + b.text.slice(slash < 0 ? start : start + 1));
+    setSlash(-1);
+    if (!(key in templates)) insert(key, b.id);
+    else requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(start + value.length, start + value.length);
+    });
+  }
+  return <div className="kb-editor nodrag nowheel nopan">
+    <textarea ref={ref} aria-label={compact ? '节点正文' : 'Markdown 正文'} autoFocus rows={compact ? 3 : 1}
+      placeholder="开始书写，输入 / 插入内容…" value={b.text}
+      onChange={e => {
+        const { value, selectionStart } = e.target;
+        setSlash(value[selectionStart - 1] === '/' && (!value[selectionStart - 2] || /\s/.test(value[selectionStart - 2])) ? selectionStart - 1 : -1);
+        update(value);
+      }}
+      onSelect={e => {
+        const {selectionStart:a,selectionEnd:z} = e.currentTarget;
+        setRange(!compact && !b.source && b.page === p.id && b.text.slice(a,z).trim() ? [a,z] : undefined);
+      }}
+      onPaste={e => {
+        const file = e.clipboardData.files[0];
+        if (file) { e.preventDefault(); upload(file, b.id); }
+      }}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape') { setSlash(-1); edit(''); }
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          if (!compact) add({parent: b.heading ? b.id : b.parent});
+          else edit('');
+        }
+      }}
+      onBlur={() => {
+        setSlash(-1);
+        if (!b.source?.shared && /^#{1,6}\s/m.test(b.text) && b.text.includes('\n#')) {
+          change(next => {
+            const item = blockBy(next, b.id);
+            if (item) splitHeadings(next, item);
+          }, false);
+        }
+        if (!compact && p.view === 'doc') edit('');
+      }}/>
+    {range && <div className="kb-wrap" onMouseDown={e => e.preventDefault()}>
+      {['设为知识节点','关联已有知识','提为子页'].map(action =>
+        <button key={action} onClick={() => extract(action)}>{action}</button>)}
+    </div>}
+    {slash >= 0 && <div className="kb-slash" role="menu" onMouseDown={e => e.preventDefault()}>
+      {commands.map(key => <button role="menuitem" key={key} onClick={() => choose(key)}>{key}</button>)}
+    </div>}
+  </div>;
+}

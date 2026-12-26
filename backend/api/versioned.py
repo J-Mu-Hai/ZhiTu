@@ -14,6 +14,7 @@ from backend.api.routes import (
     assets,
     diaries,
     growth_spaces,
+    knowledge,
     memories,
     personal_plans,
     tags,
@@ -32,6 +33,7 @@ _error_responses = {
 v1.include_router(web_auth.router, responses=_error_responses)
 v1.include_router(diaries.router, responses=_error_responses)
 v1.include_router(growth_spaces.router, responses=_error_responses)
+v1.include_router(knowledge.router, responses=_error_responses)
 v1.include_router(personal_plans.router, responses=_error_responses)
 v1.include_router(personal_plans.relations_router, responses=_error_responses)
 v1.include_router(tags.router, responses=_error_responses)

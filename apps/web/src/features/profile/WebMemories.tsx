@@ -201,7 +201,7 @@ export function WebMemories() {
   }
 
   return <section className="web-workspace-module web-journal">
-    <h1>个人记忆</h1>
+    <h1>历史记忆</h1>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <WorkspaceSidebar><div className="web-diary-filters">

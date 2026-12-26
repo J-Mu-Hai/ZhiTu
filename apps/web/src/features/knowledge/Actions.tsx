@@ -1,0 +1,151 @@
+import { useState } from 'react';
+import type { Library, NoteBlock } from '@/lib/v1-types';
+import { useDesk } from './desk';
+import { ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, removeBlock, title, uid } from './model';
+import { Render } from './Editor';
+
+type Close = {close: () => void};
+
+export function Relation({ start, end, existing, close }: Close & {start: string; end?: string; existing?: string}) {
+  const { d, change, p } = useDesk();
+  const [target, setTarget] = useState(end || '');
+  const before = d.links.find(l => l.id === existing);
+  const primary = existing?.startsWith('parent-');
+  const [name, setName] = useState(before?.label || (primary ? '包含' : '关联'));
+  const [preview, setPreview] = useState<Library>();
+  const [error, setError] = useState('');
+  function prepare(remove: boolean) {
+    const next = structuredClone(d);
+    if (primary && end) blockBy(next, end).parent = '';
+    if (existing) next.links = next.links.filter(l => l.id !== existing);
+    try {
+      if (!remove) connect(next, start, target, name.trim());
+      if (primary || ['包含', '递进'].includes(name)) setPreview(next);
+      else { change(n => Object.assign(n, next)); close(); }
+    } catch (e) { setError((e as Error).message); }
+  }
+  return <>
+    <h2>{existing ? '编辑关系' : '建立关系'}</h2>
+    <span>从「{label(d, blockBy(d, start))}」指向</span>
+    <select aria-label="关系目标" value={target} onChange={e => { setTarget(e.target.value); setPreview(undefined); }}>
+      <option value="">请选择节点</option>
+      {d.blocks.filter(b => b.id !== start).map(b => <option key={b.id} value={b.id}>{title(pageBy(d,b.page))} / {label(d,b)}</option>)}
+    </select>
+    <input aria-label="关系名称" value={name} maxLength={10} onChange={e => { setName(e.target.value); setPreview(undefined); setError(''); }}/>
+    <div className="kb-wrap">
+      {['关联','包含','递进','支持','反驳','举例','解释','来源','练习','反馈'].map(s =>
+        <button key={s} aria-pressed={s === name} onClick={() => { setName(s); setPreview(undefined); setError(''); }}>{s}</button>)}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {preview ? <>
+      <strong>调整后的阅读顺序</strong>
+      <div className="kb-list">{ordered(documentBlocks(preview, p.id)).map(b =>
+        <div key={b.id} style={{paddingLeft:ancestors(preview.blocks, b).length * 18}}>{label(preview,b)}</div>)}</div>
+      <button className="primary" onClick={() => { change(n => Object.assign(n, preview)); close(); }}>确认调整</button>
+    </> : <div className="kb-wrap">
+      {existing && <button onClick={() => prepare(true)}>移除关系</button>}
+      <button className="primary" disabled={!target || !name.trim()} onClick={() => prepare(false)}>
+        {primary || ['递进','包含'].includes(name) ? '预览调整' : '保存关系'}
+      </button>
+    </div>}
+  </>;
+}
+
+export function NodeMenu({ id, close }: Close & {id: string}) {
+  const {d, change, edit, open, select, link, locate} = useDesk();
+  const b = blockBy(d, id);
+  const [confirm, setConfirm] = useState(false);
+  if (!b) return null;
+  const child = b.window && pageBy(d, b.window);
+  const update = (props: Partial<NoteBlock>) => change(n => Object.assign(blockBy(n,id), props));
+  return <>
+    <h2>{label(d,b)}</h2>
+    <div className="kb-wrap">
+      <button onClick={() => { close(); if (child) open(child.id); else if (b.ref) locate(b.ref); else { select([id]); edit(id); } }}>
+        {child ? '进入空间' : b.ref ? '定位原文' : '原位编辑'}</button>
+      <button onClick={() => link(id)}>建立关系</button>
+      {!b.window && !b.ref && <button onClick={() => update({heading:!b.heading, text: b.heading ? b.text.replace(/^#+\s+/, '') : b.text})}>
+        {b.heading ? '转为正文' : '设为知识节点'}</button>}
+      {!child && <button onClick={() => { change(n => collect(n, [id], true)); close(); }}>提为子页</button>}
+    </div>
+    <label>文档展示 <select value={b.display || '子页入口'} onChange={e => update({display:e.target.value as NoteBlock['display']})}>
+      {(child ? ['展开为章节','只展开内容','嵌入画布','子页入口','仅画布显示'] : ['子页入口','仅画布显示']).map(s =>
+        <option key={s} value={s}>{!child && s === '子页入口' ? '显示正文' : s}</option>)}
+    </select></label>
+    <label>画布展示 <select value={b.detail || '自动'} onChange={e => update({detail:e.target.value as NoteBlock['detail']})}>
+      {['自动','仅标题','摘要','原位编辑'].map(s => <option key={s}>{s}</option>)}
+    </select></label>
+    <label>字号 {b.font || 16} px <input type="range" min={12} max={32} value={b.font || 16} onChange={e => update({font:Number(e.target.value)})}/></label>
+    {child && <>
+      <input aria-label="子画布名称" value={child.title} onChange={e => change(n => { pageBy(n, child.id).title = e.target.value; })}/>
+      <div className="kb-wrap">
+        <button onClick={() => change(n => { pageBy(n,child.id).hidden = !child.hidden; })}>{child.hidden ? '加入目录' : '从目录移除'}</button>
+        <button onClick={() => { change(n => release(n, blockBy(n,id))); select([]); close(); }}>解散子画布</button>
+      </div>
+    </>}
+    {b.parent && <button onClick={() => link(b.parent!, id, 'parent-' + id)}>修改主父级关系</button>}
+    {b.source?.shared && <button onClick={() => update({source:{...b.source!,shared:false}})}>改为独立副本</button>}
+    <button className="kb-alert" onClick={() => {
+      if (!confirm) { setConfirm(true); return; }
+      change(n => removeBlock(n, id)); select([]); close();
+    }}>{confirm ? '确认移除' : b.window ? '移除窗口' : '移除内容块'}</button>
+  </>;
+}
+
+export function Selection({ compare }: {compare: () => void}) {
+  const {d,p,selected,select,change,link,menu} = useDesk();
+  const items = d.blocks.filter(b => selected.includes(b.id));
+  if (!items.length) return null;
+  const first = items[0];
+  const grouped = first.group && items.every(b => b.group === first.group);
+  function setGroup(group: string, compact: boolean) {
+    change(n => {
+      for (const b of n.blocks) {
+        if (selected.includes(b.id) || (grouped && b.group === first.group)) Object.assign(b,{group,compact});
+      }
+    });
+  }
+  return <div className="kb-selection">
+    <button onClick={() => select([])}>× 已选 {items.length}</button>
+    {items.length === 1 && <button onClick={() => menu(first.id)}>节点设置</button>}
+    {items.length <= 2 && <button onClick={() => link(first.id, items[1]?.id)}>连线</button>}
+    {items.length > 1 && <button onClick={compare}>摊开比较</button>}
+    {items.length > 1 && !grouped && <button onClick={() => setGroup(uid(),false)}>临时组合</button>}
+    {grouped && <>
+      <button onClick={() => setGroup(first.group!, !first.compact)}>{first.compact ? '展开组合' : '折叠组合'}</button>
+      <button onClick={() => setGroup('',false)}>解组</button>
+    </>}
+    {items.length > 1 && <button onClick={() => {
+      change(n => { collect(n, selected, false); pageBy(n).view = 'canvas'; }); select([]);
+    }}>创建子画布</button>}
+    {p.view === 'doc' && <button onClick={() => { change(n => collect(n,selected,true)); select([]); }}>提为子页</button>}
+  </div>;
+}
+
+export function Compare() {
+  const {d,selected} = useDesk();
+  return <><h2>摊开比较</h2><div className="kb-compare">{ordered(d.blocks).filter(b => selected.includes(b.id)).map(b =>
+    <div key={b.id}><Render text={blockBy(d,b.ref || b.id).text || label(d,b)}/></div>)}</div></>;
+}
+
+export function Picker({ type, close }: Close & { type: string }) {
+  const {d,p,change} = useDesk();
+  const [query,setQuery] = useState('');
+  const windows = type === '嵌入已有画布';
+  return <>
+    <h2>{type}</h2>
+    <input placeholder="搜索全部页面" value={query} onChange={e => setQuery(e.target.value)}/>
+    <div className="kb-list">{(windows ? d.pages : d.blocks.filter(b => !b.ref && !b.window)).map(item => {
+      const text = 'text' in item ? title(pageBy(d,item.page)) + ' / ' + label(d,item) : title(item);
+      if (!text.includes(query)) return null;
+      return <button key={item.id} onClick={() => {
+        change(n => {
+          const b = append(n,p.id);
+          if (windows) { b.window = item.id; b.display = '嵌入画布'; }
+          else b.ref = item.id;
+          checkOrder(n);
+        }); close();
+      }}>{text}</button>;
+    })}</div>
+  </>;
+}

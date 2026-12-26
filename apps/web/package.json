@@ -13,7 +13,9 @@
     "test:accept": "node ../../scripts/dev/accept-e2e.mjs"
   },
   "dependencies": {
+    "@vscode/markdown-it-katex": "^1.1.2",
     "@xyflow/react": "^12.10.0",
+    "katex": "^0.16.47",
     "lucide-react": "^0.468.0",
     "markdown-it": "^14.3.3",
     "next": "^15.5.0",

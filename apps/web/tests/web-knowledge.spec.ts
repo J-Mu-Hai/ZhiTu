@@ -1,0 +1,239 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const sample = `<!-- zt:page root -->
+# 知途的知识库
+<!-- zt:canvas layout -->
+<!-- zt:page layout root -->
+# 同一份内容的两种布局
+<!-- zt:block question -->
+拖动卡片后，正文顺序会改变吗？
+<!-- zt:block rule -->
+卡片位置和阅读顺序分别保存。
+<!-- zt:link question 引出 rule -->`;
+
+const button = (page: Page,name:string) => page.getByRole('button',{name,exact:true});
+async function enter(page: Page) {
+  await page.goto('/workspace/home');
+  await button(page,'还没有账户？注册').click();
+  await page.getByLabel('显示名').fill('知识测试');
+  await page.getByLabel('邮箱或手机号').fill('kb-'+Date.now()+'@example.com');
+  await page.getByLabel('密码',{exact:true}).fill('LibraryEdit88!');
+  await button(page,'创建账户').click();
+  await page.getByRole('link',{name:'知识库',exact:true}).click();
+  await expect(page.getByLabel('页面标题')).toBeVisible();
+}
+
+test('structured Markdown, independent windows and persistent graph',async ({page},info)=>{
+  test.slow();
+  await enter(page);
+  await button(page,'导入').click();
+  const raw = page.getByLabel('Markdown 原文');
+  await raw.fill(sample.replace('引出 rule','引出 missing'));
+  await expect(page.getByText(/第 10 行/)).toBeVisible();
+  await expect(button(page,'确认导入')).toBeDisabled();
+  await raw.fill(sample);
+  await expect(page.getByText(/2 页 · 1 个窗口 · 1 条关系/)).toBeVisible();
+  await button(page,'确认导入').click();
+  await expect(page.locator('.kb-card')).toHaveCount(2);
+  await page.screenshot({path:info.outputPath('import.png')});
+  await button(page,'添加内容').click();
+  await page.getByLabel('Markdown 正文').fill('/');
+  await page.getByRole('menuitem',{name:'嵌入已有画布'}).click();
+  await page.getByRole('dialog').getByText('同一份内容的两种布局').click();
+  await expect(page.locator('.kb-embed')).toHaveCount(2);
+  await button(page,'放大').first().click();
+  await expect(button(page,'恢复原始比例').first()).not.toHaveText('85%');
+  await expect(button(page,'恢复原始比例').last()).toHaveText('85%');
+  await page.locator('.kb-entry').first().click();
+  await button(page,'自由画布').click();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+  await page.locator('.kb-card').last().dblclick();
+  await page.getByLabel('节点正文').fill('布局独立保存');
+  await button(page,'文档').click();
+  await expect(page.locator('.kb-readable').last()).toHaveText('布局独立保存');
+  await button(page,'逻辑网络').click();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(page.locator('.kb-card').last()).toContainText('布局独立保存');
+  await page.locator('.kb-crumb').getByText('知途的知识库').click();
+  await expect(page.locator('.kb-card').filter({hasText:'布局独立保存'})).toHaveCount(2);
+  await expect(button(page,'恢复原始比例').last()).toHaveText('85%');
+  await expect(button(page,'恢复原始比例').first()).not.toHaveText('85%');
+});
+
+test('Markdown headings, canvas and restore',async ({page},info)=>{
+  await enter(page);
+  await page.getByLabel('页面标题').fill('认识运动的过程');
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill('## 感性认识\n感觉、知觉、表象\n## 理性认识\n从材料中提炼规律\n## 回到实践\n用新的观察检验结论');
+  await page.getByLabel('页面标题').click();
+  await expect(page.locator('.kb-row')).toHaveCount(3);
+  await button(page,'大纲与搜索').click();
+  await page.screenshot({path:info.outputPath('document.png')});
+  await button(page,'大纲与搜索').click();
+  await button(page,'自由画布').click();
+  await expect(page.locator('.kb-card')).toHaveCount(3);
+  const card = page.locator('.react-flow__node').last();
+  const box = (await card.boundingBox())!;
+  await page.mouse.move(box.x+30,box.y+30);
+  await page.mouse.down();
+  await page.mouse.move(box.x+132,box.y+49,{steps:8});
+  await page.mouse.up();
+  const moved = (await card.boundingBox())!;
+  expect(moved.x).toBeGreaterThan(box.x + 85);
+  const position = await card.evaluate(el => (el as HTMLElement).style.transform);
+  await button(page,'文档').click();
+  await expect(page.locator('.kb-row').last()).toContainText('回到实践');
+  await button(page,'自由画布').click();
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect.poll(() => card.evaluate(el => (el as HTMLElement).style.transform)).toBe(position);
+});
+
+test('subcanvas preserves document order and real link endpoints',async ({page},info)=>{
+  test.slow();
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(`<!-- zt:page stages -->
+# 认识的过程
+<!-- zt:block a -->
+观察
+<!-- zt:block b -->
+提出假设
+<!-- zt:block c -->
+实验
+<!-- zt:block d -->
+结论
+<!-- zt:link a 递进 b -->
+<!-- zt:link b 递进 c -->
+<!-- zt:link c 递进 d -->
+<!-- zt:link d 反馈 a -->`);
+  await button(page,'确认导入').click();
+  await page.getByLabel('选择 提出假设').check();
+  await page.getByLabel('选择 实验').check();
+  await button(page,'创建子画布').click();
+  await expect(page.locator('.kb-card')).toHaveCount(3);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(3);
+  await button(page,'文档').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['观察','提出假设','实验','结论']);
+  await button(page,'自由画布').click();
+  const wrapper = page.locator('.kb-card').filter({hasText:'未命名子画布'});
+  await wrapper.hover();
+  await wrapper.getByLabel('节点操作').click();
+  await button(page,'解散子画布').click();
+  await expect(page.locator('.kb-card')).toHaveCount(4);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(4);
+  await button(page,'逻辑网络').click();
+  await page.getByLabel('关系范围').selectOption('文档主干');
+  await expect(page.locator('.react-flow__edge')).toHaveCount(3);
+  await page.screenshot({path:info.outputPath('logic.png')});
+  await page.getByLabel('关系范围').selectOption('全部关系');
+  await expect(page.locator('.react-flow__edge')).toHaveCount(4);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+});
+
+test('cycle checks, plain split and invalid directives',async () => {
+  const {parseImport} = await import('../src/features/knowledge/markdown');
+  const {connect,move} = await import('../src/features/knowledge/model');
+  const split = parseImport('# 根页\n## 前提\n正文\n### 证据\n段落\n## 应用', 'course', true);
+  expect(split.pages.map(p => p.title)).toEqual(['根页','前提','证据','应用']);
+  expect(split.pages[2].parent).toBe(split.pages[1].id);
+  expect(()=>move(split.pages,split.pages[1].id,split.pages[2].id,true)).toThrow(/后代/);
+  const doc = parseImport(sample,'course',false);
+  const [a,b] = doc.blocks.slice(1);
+  connect(doc,a.id,b.id,'包含');
+  expect(()=>connect(structuredClone(doc),b.id,a.id,'递进')).toThrow(/成环/);
+  connect(doc,b.id,a.id,'反馈');
+  expect(doc.blocks).toHaveLength(3);
+  expect(()=>parseImport(sample.replace('layout root','layout'),'course',false)).toThrow('第 3 行');
+  expect(()=>parseImport(sample.replace('block rule','block question'),'course',false)).toThrow('第 8 行');
+  expect(()=>parseImport(sample.replace('page layout root','page root root'),'course',false)).toThrow('第 4 行');
+  expect(parseImport('```md\n'+sample+'\n```','course',false).pages).toHaveLength(1);
+});
+
+test('long formula and private image survive a compact card and reload',async ({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  const body = page.getByLabel('Markdown 正文');
+  await body.fill('## 长推导\n$$\nx^2+y^2=z^2\n$$\n' + '逐行验证。\n'.repeat(30) + '/');
+  await page.getByRole('menuitem',{name:'图片'}).click();
+  await page.getByLabel('上传附件').setInputFiles({
+    name:'proof.png',mimeType:'image/png',
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nE8AAAAASUVORK5CYII=','base64'),
+  });
+  await expect(page.locator('.kb-row img')).toHaveCount(1);
+  await expect(page.locator('.katex')).toHaveCount(1);
+  await button(page,'自由画布').click();
+  const card = page.locator('.kb-card');
+  await card.click();
+  const before = (await card.boundingBox())!;
+  expect(before.height).toBeLessThan(210);
+  const corner = page.locator('.react-flow__resize-control.handle.bottom.right');
+  await expect(corner).toBeVisible();
+  const box = (await corner.boundingBox())!;
+  await page.mouse.move(box.x+3,box.y+3);
+  await page.mouse.down();
+  await page.mouse.move(box.x-44,box.y-58,{steps:6});
+  await page.mouse.up();
+  await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(before.height - 30);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(card).toBeVisible();
+  expect((await card.boundingBox())!.height).toBeLessThan(before.height - 30);
+  await button(page,'文档').click();
+  await expect(page.locator('.katex')).toHaveCount(1);
+  await expect.poll(() => page.locator('.kb-row img').evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+});
+
+test('one original, two chapter references and an ordinary link', async ({page})=>{
+  await enter(page);
+  await page.getByLabel('页面标题').fill('信号');
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill('## 傅里叶变换\n频域描述');
+  await page.getByLabel('页面标题').click();
+  for (const title of ['通信原理','图像处理']) {
+    await button(page,'新建页面').click();
+    await page.getByLabel('页面标题').fill(title);
+    await button(page,'引用知识').click();
+    await page.getByRole('dialog').getByText(/信号 .*傅里叶变换/).click();
+    await expect(page.locator('.kb-entry')).toContainText('傅里叶变换');
+  }
+  await page.locator('.kb-entry').click();
+  await expect(page.getByLabel('页面标题')).toHaveValue('信号');
+  await page.locator('.kb-readable').click();
+  await page.getByLabel('Markdown 正文').fill('## 傅里叶变换定义\n频域描述');
+  await page.getByLabel('页面标题').click();
+  await button(page,'节点设置').click();
+  await button(page,'建立关系').click();
+  await page.getByLabel('关系目标').selectOption({index:1});
+  await button(page,'保存关系').click();
+  for (const title of ['图像处理','通信原理']) {
+    await button(page,title).click();
+    await expect(page.locator('.kb-entry')).toHaveText('傅里叶变换定义');
+  }
+  await expect(page.locator('.kb-tree-row')).toHaveCount(3);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+});
+
+test('collect a growth note and edit the original from the library',async ({page})=>{
+  const {createTextNode} = await import('./support/canvas');
+  await enter(page);
+  await page.getByRole('link',{name:'成长空间',exact:true}).click();
+  await button(page,'新建空间').click();
+  await page.getByLabel('空间名称').fill('课程草稿');
+  await button(page,'创建并打开').click();
+  await createTextNode(page,'实验笔记');
+  await page.getByLabel('文本内容').fill('初步观察');
+  await button(page,'保存文本').click();
+  await expect(page.getByText('文本节点已保存')).toBeVisible();
+  await page.getByRole('link',{name:'收录到知识库'}).click();
+  await button(page,'收录整篇，共享原文').click();
+  await expect(page.locator('.kb-readable')).toHaveText('初步观察');
+  await page.locator('.kb-readable').click();
+  await page.getByLabel('Markdown 正文').fill('验证后的观察');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.locator('.kb-source').click();
+  await expect(page.getByLabel('画布节点 实验笔记')).toContainText('验证后的观察');
+});

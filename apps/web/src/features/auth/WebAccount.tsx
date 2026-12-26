@@ -10,7 +10,7 @@ import type { SettingsPatch, WebSettings, WebUser } from '@/lib/v1-types';
 
 const views = [['day', '每日'], ['week', '每周'], ['month', '每月'], ['timeline', '时间线']] as const;
 const themes = [['default', '知途默认'], ['moss', '浅苔绿'], ['mist', '雾霭蓝']] as const;
-const panels = [['diary', '日记'], ['workspace', '成长空间'], ['chat', '对话'], ['memory', '个人记忆']] as const;
+const panels = [['diary', '日记'], ['workspace', '成长空间'], ['chat', '对话'], ['memory', '知识库']] as const;
 
 function SettingsGroup({ icon: Icon, title, summary, expanded, children }: {
   icon: LucideIcon; title: string; summary: string; expanded?: boolean; children: ReactNode;

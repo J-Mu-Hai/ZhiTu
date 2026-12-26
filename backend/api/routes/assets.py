@@ -11,7 +11,7 @@ from sqlalchemy import or_, select
 
 from backend.api.routes.web_auth import Db, WebAuth
 from backend.contracts.v1 import AssetEntry, Data
-from backend.db.models import Asset, CanvasContent, Diary
+from backend.db.models import Asset, CanvasContent, Diary, KnowledgeLibrary
 from backend.services import asset_service
 from backend.services.errors import NotFound
 
@@ -85,6 +85,9 @@ async def delete_asset(asset_id: UUID, db: Db, context: WebAuth) -> Response:
             or_(CanvasContent.asset_id == asset.id, CanvasContent.markdown.contains(url)),
         ),
     )
+    library = await db.get(KnowledgeLibrary, asset.user_id)
+    if library and any(url in block["text"] for block in library.state["blocks"]):
+        raise asset_service.AssetInUse("文件仍被知识库引用。")
     if diary_reference is not None or content_reference is not None:
         raise asset_service.AssetInUse("文件仍被日记或画布内容引用。")
     await db.delete(asset)

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, CalendarRange, CalendarCheck, Route, Maximize, Minimize, House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, Sprout, UserRound } from 'lucide-react';
+import { CalendarDays, CalendarRange, CalendarCheck, Route, Maximize, Minimize, House, Layers3, MessagesSquare, NotebookPen, PanelLeftClose, Settings, Sprout, BookOpen } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
 import { webAuth } from '@/lib/v1-api';
@@ -12,9 +12,9 @@ import { WebAccount } from '@/features/auth/WebAccount';
 import { WebPlans } from '@/features/growth/WebPlans';
 import { MobileWorkspace, WorkspaceSidebarTarget } from './WorkspaceSidebar';
 
-const icons = { home: House, conversations: MessagesSquare, spaces: Layers3, journal: NotebookPen, memory: UserRound };
+const icons = { home: House, conversations: MessagesSquare, spaces: Layers3, journal: NotebookPen, memory: BookOpen };
 const homeViews = [['day', '每日', CalendarCheck], ['week', '每周', CalendarRange], ['month', '每月', CalendarDays], ['timeline', '时间线', Route]] as const;
-const panelTitles = { diary: '日记目录', workspace: '空间目录', chat: '历史会话', memory: '记忆分类' };
+const panelTitles = { diary: '日记目录', workspace: '空间目录', chat: '历史会话', memory: '页面目录' };
 
 export function WebWorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -181,7 +181,7 @@ export function WebWorkspaceShell({ children }: { children: ReactNode }) {
         <Link href="/workspace/settings" aria-label="个人设置"><Settings size={19}/></Link>
       </header>}
       {!mobile && !isCanvas && <header className="web-workspace-header">
-        {topTabs ? viewSelector : <span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>}
+        {section?.slug === 'memory' ? <div id="knowledge-sections"/> : topTabs ? viewSelector : <span>{isSettings ? '个人设置' : section?.label ?? '工作台'}</span>}
         <button aria-pressed={focused} onClick={() => setFocused(!focused)}>
           {theme === 'default' && <FocusIcon size={15} aria-hidden="true"/>}{focused ? '退出专注模式' : '专注模式'}</button>
       </header>}

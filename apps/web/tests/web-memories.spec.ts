@@ -13,7 +13,8 @@ test('manual memories keep attributes, sources, filters and status', async ({ pa
   await page.getByRole('button', { name: '创建任务' }).click();
   await expect(page.getByText('计划已创建')).toBeVisible();
 
-  await page.getByRole('link', { name: '个人记忆', exact: true }).click();
+  await page.getByRole('link', { name: '知识库', exact: true }).click();
+  await page.getByRole('button', { name: '历史记忆' }).click();
   await page.getByRole('button', { name: '新建记忆' }).click();
   await page.getByLabel('记忆类别').fill('习惯');
   await page.getByLabel('记忆标题').fill('上午更适合写作');

@@ -1,0 +1,205 @@
+import { requestId } from '@/lib/request-id';
+import type { Library, NoteBlock, NotePage } from '@/lib/v1-types';
+
+export type Change = (run: (draft: Library) => void, remember?: boolean) => void;
+export const uid = requestId;
+export const pageBy = (d: Library, id = d.current) => d.pages.find(p => p.id === id)!;
+export const blockBy = (d: Library, id: string) => d.blocks.find(b => b.id === id)!;
+export const original = (d: Library, b: NoteBlock) => b.ref ? blockBy(d, b.ref) : b;
+export const title = (p: NotePage) => p.title.trim() || '未命名页面';
+export const heading = (s: string) => /^(#{1,6})[ \t]+/.exec(s)?.[1].length || 0;
+export function label(d: Library, item: NoteBlock) {
+  const b = original(d, item);
+  if (b.window) return title(pageBy(d, b.window));
+  return b.text.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!?\[(.*?)\]\(.*?\)/g, '$1').slice(0, 60) || '未命名节点';
+}
+
+export function addPage(d: Library, section: string, name = '', parent = '') {
+  const page: NotePage = { id: uid(), section, title: name, parent, view: 'doc' };
+  d.pages.push(page);
+  if (parent) pageBy(d, parent).folded = false;
+  return page;
+}
+
+export function append(d: Library, page: string, text = '', parent = '') {
+  const i = d.blocks.filter(b => b.place === page).length;
+  const b: NoteBlock = {
+    id: uid(), page, place: page, text, parent, heading: !!heading(text),
+    canvas: { x: 48 + (i % 2) * 360, y: 48 + Math.floor(i / 2) * 246, width: 302, height: 186 },
+    graph: { x: 55 + (i % 3) * 284, y: 60 + Math.floor(i / 3) * 170, width: 224, height: 106 },
+  };
+  d.blocks.push(b);
+  return b;
+}
+
+export function fresh(): Library {
+  const book = { id: uid(), title: '知途' };
+  const sections = ['知识吸收', '架构设计的历史', '接下来应该怎么做', '执行顺序'].map(title => ({ id: uid(), title, book: book.id }));
+  const d: Library = { books: [book], sections, pages: [], blocks: [], links: [], current: '' };
+  for (const s of sections) {
+    const p = addPage(d, s.id);
+    append(d, p.id);
+    d.current = p.id;
+  }
+  return d;
+}
+
+export function ancestors<T extends {id: string; parent?: string}>(items: T[], item?: T) {
+  const result: T[] = [];
+  while (item?.parent) {
+    const parent = items.find(p => p.id === item?.parent);
+    if (!parent || result.includes(parent)) break;
+    result.unshift(parent);
+    item = parent;
+  }
+  return result;
+}
+
+export function move<T extends {id: string; parent?: string; folded?: boolean}>(items: T[], id: string, target: string, inside: boolean) {
+  const a = items.find(i => i.id === id), b = items.find(i => i.id === target);
+  if (!a || !b || a === b || ancestors(items, b).includes(a)) throw Error('不能移入自身或后代。');
+  a.parent = inside ? b.id : b.parent;
+  if (inside) b.folded = false;
+  items.splice(items.indexOf(a), 1);
+  items.splice(items.indexOf(b) + Number(inside), 0, a);
+}
+
+export function ordered(items: NoteBlock[], visible = false) {
+  const ids = new Set(items.map(b => b.id));
+  const result: NoteBlock[] = [];
+  function visit(b: NoteBlock) {
+    result.push(b);
+    if (!visible || !b.folded) items.filter(c => c.parent === b.id).forEach(visit);
+  }
+  items.filter(b => !b.parent || !ids.has(b.parent)).forEach(visit);
+  return result;
+}
+
+export function documentBlocks(d: Library, page: string) {
+  const items = d.blocks.filter(b => (b.page === page || b.place === page) && b.display !== '仅画布显示');
+  // Grouping itself is spatial. Only an explicit expansion replaces the in-place reading order.
+  const expanded = new Set(items.filter(b => b.window && b.window !== page &&
+    (b.display === '展开为章节' || b.display === '只展开内容')).map(b => b.window));
+  return items.filter(b => !expanded.has(b.place));
+}
+
+export function checkOrder(d: Library) {
+  const edges = d.links.filter(l => ['包含', '递进'].includes(l.label));
+  const stack = new Set<string>(), visited = new Set<string>();
+  function visit(id: string) {
+    if (visited.has(id)) return;
+    if (stack.has(id)) throw Error('关系成环，涉及 ' + Array.from(stack, k => label(d, blockBy(d, k))).join(' → ') + '。可改为反馈。');
+    stack.add(id);
+    for (const b of d.blocks) if (b.parent === id) visit(b.id);
+    for (const e of edges) if (e.start === id) visit(e.end);
+    stack.delete(id);
+    visited.add(id);
+  }
+  d.blocks.forEach(b => visit(b.id));
+}
+
+export function connect(d: Library, start: string, end: string, name: string) {
+  if (start === end) throw Error('请选择两个不同的节点。');
+  if (!/^\S{1,10}$/u.test(name)) throw Error('关系名限 1 至 10 个非空白字符。');
+  const a = blockBy(d, start), b = blockBy(d, end);
+  if (name === '包含') {
+    if (a.page !== b.page) throw Error('跨页内容请用引用或关联。');
+    b.parent = a.id;
+    a.heading = true;
+    b.heading = true;
+    a.folded = false;
+  } else {
+    if (d.links.some(l => l.start === start && l.end === end && l.label === name)) return;
+    d.links.push({ id: uid(), start, end, label: name });
+  }
+  if (name !== '包含' && name !== '递进') return;
+  checkOrder(d);
+  if (name === '递进') {
+    if (a.page !== b.page || (a.parent || '') !== (b.parent || '')) throw Error('递进跨越章节，请先调整主父级或改为反馈。');
+    if (!a.source && !a.ref && !a.window) a.heading = true;
+    if (!b.source && !b.ref && !b.window) b.heading = true;
+    const siblings = d.blocks.filter(i => i.page === a.page && (i.parent || '') === (a.parent || ''));
+    const remaining = new Set(siblings.map(i => i.id));
+    const order: NoteBlock[] = [];
+    while (remaining.size) {
+      const next = siblings.find(i => remaining.has(i.id) && !d.links.some(
+        l => l.label === '递进' && l.end === i.id && remaining.has(l.start)))!;
+      order.push(next);
+      remaining.delete(next.id);
+    }
+    let i = 0;
+    d.blocks = d.blocks.map(b => siblings.includes(b) ? order[i++] : b);
+  }
+}
+
+// A subcanvas changes spatial membership only. The document still owns its blocks.
+export function collect(d: Library, ids: string[], promote: boolean) {
+  const page = pageBy(d);
+  const chosen = d.blocks.filter(b => ids.includes(b.id));
+  if (!chosen.length || chosen.some(b => b.place !== page.id)) throw Error('请在同一画布内选择。');
+  if (promote && chosen.some(b => b.page !== page.id)) throw Error('请在正文所属页面提为子页。');
+  const sub = addPage(d, page.section, '未命名子画布', page.id);
+  sub.hidden = !promote;
+  sub.view = promote ? 'doc' : 'canvas';
+  const win = append(d, page.id);
+  win.window = sub.id;
+  win.display = promote ? '子页入口' : '仅画布显示';
+  win.canvas = { ...chosen[0].canvas };
+  win.graph = { ...chosen[0].graph };
+  if (promote) {
+    win.parent = chosen[0].parent;
+    while (win.parent && ids.includes(win.parent)) win.parent = blockBy(d,win.parent).parent;
+    d.blocks.pop();
+    d.blocks.splice(d.blocks.indexOf(chosen[0]), 0, win);
+    for (const b of d.blocks) {
+      if (ids.includes(b.id)) b.page = sub.id;
+      if (b.parent && blockBy(d, b.parent).page !== b.page) b.parent = '';
+    }
+  }
+  for (const b of chosen) { b.place = sub.id; b.group = ''; b.compact = false; }
+  return win;
+}
+
+export function release(d: Library, win: NoteBlock) {
+  const sub = pageBy(d, win.window);
+  if (!win.window || sub.id === win.place || sub.parent !== win.place ||
+      d.blocks.some(b => b !== win && (b.window === sub.id || b.ref === win.id))) {
+    throw Error('此画布存在其他入口，请先移除多余窗口。');
+  }
+  for (const b of d.blocks) {
+    if (b.place === sub.id) b.place = win.place;
+    if (b.page === sub.id) b.page = win.page;
+    if (b.parent === win.id) b.parent = win.parent;
+  }
+  d.pages.forEach(p => { if (p.parent === sub.id) p.parent = sub.parent; });
+  removeBlock(d, win.id);
+  d.pages = d.pages.filter(p => p !== sub);
+}
+
+export function removeBlock(d: Library, id: string) {
+  const block = blockBy(d, id);
+  if (d.blocks.some(b => b.ref === id)) throw Error('请先移除指向原件的引用。');
+  if (block.window) pageBy(d, block.window).hidden = false;
+  d.blocks.forEach(b => { if (b.parent === id) b.parent = block.parent; });
+  d.blocks = d.blocks.filter(b => b.id !== id);
+  d.links = d.links.filter(l => l.start !== id && l.end !== id);
+}
+
+export function exportText(d: Library, p: NotePage) {
+  return ['# ' + title(p), ...ordered(documentBlocks(d, p.id)).map(b => {
+    const prefix = '#'.repeat(Math.min(6, ancestors(d.blocks, b).length + 2)) + ' ';
+    const body = b.ref || b.window ? '[' + label(d, b) + '](#' + (b.ref || b.window) + ')'
+      : b.heading || heading(b.text) ? prefix + b.text.replace(/^#+\s+/, '') : b.text;
+    const links = d.links.filter(l => l.start === b.id).map(l => l.label + ' → [' + label(d, blockBy(d, l.end)) + '](#' + l.end + ')');
+    return ['<a id="' + b.id + '"></a>', body, ...links].join('\n\n');
+  })].join('\n\n');
+}
+
+export function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

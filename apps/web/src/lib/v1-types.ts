@@ -24,6 +24,24 @@ export type Body_upload_asset_assets_post = {
   "file": string;
 };
 
+export type Book = {
+  "id": string;
+  "title": string;
+};
+
+export type Box = {
+  "x": number;
+  "y": number;
+  "width": number;
+  "height": number;
+};
+
+export type Camera = {
+  "x": number;
+  "y": number;
+  "zoom": number;
+};
+
 export type CanvasDeleteWrite = {
   "node_ids": Array<string>;
   "confirmed_descendants"?: number;
@@ -179,6 +197,10 @@ export type Data_TagEntry_ = {
   "data": TagEntry;
 };
 
+export type Data_Union_Library__NoneType__ = {
+  "data": Library | null;
+};
+
 export type Data_WebSession_ = {
   "data": WebSession;
 };
@@ -189,6 +211,10 @@ export type Data_WebSettings_ = {
 
 export type Data_WebUser_ = {
   "data": WebUser;
+};
+
+export type Data_dict_str__int__ = {
+  "data": Record<string, number>;
 };
 
 export type Data_list_CanvasNodeOption__ = {
@@ -291,6 +317,15 @@ export type GroupWrite = {
 
 export type LayoutWrite = {
   "changes": Array<NodePosition>;
+};
+
+export type Library = {
+  "books": Array<Book>;
+  "sections": Array<Section>;
+  "pages": Array<NotePage>;
+  "blocks": Array<NoteBlock>;
+  "links": Array<NoteLink>;
+  "current": string;
 };
 
 export type MarkdownWrite = {
@@ -405,6 +440,61 @@ export type NodePosition = {
   "y": number;
   "width"?: number | null;
   "height"?: number | null;
+};
+
+export type NoteBlock = {
+  "id": string;
+  "page": string;
+  "place": string;
+  "text": string;
+  "parent"?: string;
+  "ref"?: string;
+  "window"?: string;
+  "display"?: "\u5d4c\u5165\u753b\u5e03" | "\u5b50\u9875\u5165\u53e3" | "\u5c55\u5f00\u4e3a\u7ae0\u8282" | "\u53ea\u5c55\u5f00\u5185\u5bb9" | "\u4ec5\u753b\u5e03\u663e\u793a";
+  "detail"?: "\u81ea\u52a8" | "\u4ec5\u6807\u9898" | "\u6458\u8981" | "\u539f\u4f4d\u7f16\u8f91";
+  "folded"?: boolean;
+  "group"?: string;
+  "compact"?: boolean;
+  "heading"?: boolean;
+  "font"?: number;
+  "canvas": Box;
+  "graph": Box;
+  "camera"?: Camera | null;
+  "windowWidth"?: number;
+  "windowHeight"?: number;
+  "source"?: NoteSource | null;
+};
+
+export type NoteLink = {
+  "id": string;
+  "start": string;
+  "end": string;
+  "label": string;
+};
+
+export type NotePage = {
+  "id": string;
+  "title": string;
+  "section": string;
+  "parent"?: string;
+  "hidden"?: boolean;
+  "folded"?: boolean;
+  "view"?: "doc" | "canvas" | "graph";
+  "filter"?: "\u5168\u90e8\u5173\u7cfb" | "\u6587\u6863\u4e3b\u5e72" | "\u5c40\u90e8\u5173\u7cfb";
+  "canvas"?: Camera | null;
+  "graph"?: Camera | null;
+  "scroll"?: number;
+  "focus"?: string;
+  "origin"?: string;
+};
+
+export type NoteSource = {
+  "content": string;
+  "canvas": string;
+  "node": string;
+  "version": number;
+  "shared": boolean;
+  "excerpt"?: string;
 };
 
 export type OptionalDiaryTitle = string;
@@ -539,6 +629,12 @@ export type PlanTreeItem = {
 
 export type ProfilePatch = {
   "display_name": string;
+};
+
+export type Section = {
+  "id": string;
+  "title": string;
+  "book": string;
 };
 
 export type SettingsPatch = {
