@@ -61,7 +61,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
     <h2>{label(d,b)}</h2>
     <div className="kb-wrap">
       <button onClick={() => { close(); if (child) open(child.id); else if (b.ref) locate(b.ref); else { select([id]); edit(id); } }}>
-        {child ? '进入空间' : b.ref ? '定位原文' : '原位编辑'}</button>
+        {child ? '进入空间' : b.ref ? '定位原文' : b.kind === 'formula' ? '编辑公式' : b.kind === 'demo' ? '编辑演示' : '原位编辑'}</button>
       <button onClick={() => link(id)}>建立关系</button>
       {!b.window && !b.ref && <button onClick={() => update({heading:!b.heading, text: b.heading ? b.text.replace(/^#+\s+/, '') : b.text})}>
         {b.heading ? '转为正文' : '设为知识节点'}</button>}

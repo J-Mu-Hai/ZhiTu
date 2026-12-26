@@ -447,6 +447,11 @@ export type NoteBlock = {
   "page": string;
   "place": string;
   "text": string;
+  "kind"?: "text" | "formula" | "demo";
+  "formula"?: string;
+  "html"?: string;
+  "css"?: string;
+  "js"?: string;
   "parent"?: string;
   "ref"?: string;
   "window"?: string;

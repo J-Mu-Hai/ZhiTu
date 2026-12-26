@@ -79,3 +79,28 @@ async def test_knowledge_attachment_protection(app_client, monkeypatch, tmp_path
     deleted = await app_client.delete("/api/v1/assets/" + asset["id"], headers=headers)
     assert deleted.status_code == 409
     assert (await app_client.get(asset["download_url"])).status_code == 200
+
+
+async def test_formula_and_interactive_demo_blocks(app_client):
+    headers = await register(app_client, "library-teaching@example.com")
+    payload = deepcopy(LIBRARY)
+    payload["blocks"][0].update({"kind": "formula", "formula": "\\frac{a}{b}"})
+    payload["blocks"].append({
+        "id": "demo", "page": "p", "place": "p", "text": "交互演示", "kind": "demo",
+        "html": "<button>点我</button>", "css": "button{color:purple}", "js": "// demo",
+        "canvas": BOX, "graph": BOX,
+    })
+    headers["If-Match"] = '"0"'
+    saved = await app_client.put(PATH, json=payload, headers=headers)
+    assert saved.status_code == 200, saved.text
+    blocks = (await app_client.get(PATH)).json()["data"]["blocks"]
+    assert blocks[0]["kind"] == "formula"
+    assert blocks[0]["formula"] == "\\frac{a}{b}"
+    assert blocks[1]["kind"] == "demo"
+    assert blocks[1]["html"] == "<button>点我</button>"
+    assert blocks[1]["css"] == "button{color:purple}"
+    assert blocks[1]["js"] == "// demo"
+    invalid = deepcopy(payload)
+    invalid["blocks"][0]["kind"] = "video"
+    headers["If-Match"] = '"1"'
+    assert (await app_client.put(PATH, json=invalid, headers=headers)).status_code == 422

@@ -41,9 +41,19 @@ test('structured Markdown, independent windows and persistent canvas zoom',async
   await page.getByRole('menuitem',{name:'嵌入已有画布'}).click();
   await page.getByRole('dialog').getByText('同一份内容的两种布局').click();
   await expect(page.locator('.kb-embed')).toHaveCount(2);
-  await button(page,'放大').first().click();
-  await expect(button(page,'恢复原始比例').first()).not.toHaveText('85%');
-  await expect(button(page,'恢复原始比例').last()).toHaveText('85%');
+  const embeds = page.locator('.kb-embed');
+  const viewport = (index: number) => embeds.nth(index).locator('.react-flow__viewport')
+    .evaluate(el => (el as HTMLElement).style.transform);
+  const beforeFirst = await viewport(0);
+  const beforeSecond = await viewport(1);
+  await embeds.first().scrollIntoViewIfNeeded();
+  const embedBox = (await embeds.first().boundingBox())!;
+  await page.mouse.move(embedBox.x + embedBox.width / 2, embedBox.y + embedBox.height / 2);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => viewport(0)).not.toBe(beforeFirst);
+  expect(await viewport(1)).toBe(beforeSecond);
+  const zoomedFirst = await viewport(0);
+  const untouchedSecond = await viewport(1);
   await page.locator('.kb-entry').first().click();
   await button(page,'自由画布').click();
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
@@ -52,8 +62,9 @@ test('structured Markdown, independent windows and persistent canvas zoom',async
   await button(page,'文档').click();
   await expect(page.locator('.kb-readable').last()).toHaveText('布局独立保存');
   await button(page,'自由画布').click();
-  await button(page,'缩小').click();
-  await button(page,'缩小').click();
+  const boardBox = (await page.locator('.kb-board').boundingBox())!;
+  await page.mouse.move(boardBox.x + boardBox.width / 2, boardBox.y + boardBox.height / 2);
+  await page.mouse.wheel(0, 320);
   await expect(page.getByLabel('关系范围')).toBeVisible();
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
@@ -61,8 +72,9 @@ test('structured Markdown, independent windows and persistent canvas zoom',async
   await expect(page.locator('.kb-card').last()).toContainText('布局独立保存');
   await page.locator('.kb-crumb').getByText('知途的知识库').click();
   await expect(page.locator('.kb-card').filter({hasText:'布局独立保存'})).toHaveCount(2);
-  await expect(button(page,'恢复原始比例').last()).toHaveText('85%');
-  await expect(button(page,'恢复原始比例').first()).not.toHaveText('85%');
+  await expect(embeds).toHaveCount(2);
+  expect(await viewport(0)).toBe(zoomedFirst);
+  expect(await viewport(1)).toBe(untouchedSecond);
 });
 
 test('Markdown headings, canvas and restore',async ({page},info)=>{
@@ -136,8 +148,9 @@ test('subcanvas preserves document order and real link endpoints',async ({page},
   await expect(page.locator('.kb-card')).toHaveCount(4);
   await expect(page.locator('.react-flow__edge')).toHaveCount(4);
   await button(page,'自由画布').click();
-  await button(page,'缩小').click();
-  await button(page,'缩小').click();
+  const boardBox = (await page.locator('.kb-board').boundingBox())!;
+  await page.mouse.move(boardBox.x + boardBox.width / 2, boardBox.y + boardBox.height / 2);
+  await page.mouse.wheel(0, 320);
   await expect(page.getByLabel('关系范围')).toBeVisible();
   await page.getByLabel('关系范围').selectOption('文档主干');
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
@@ -272,17 +285,18 @@ test('zoom reveals structure in place, Delete confirms and undo restores',async 
   const geometry = () => first.evaluate(el=>[(el as HTMLElement).style.transform,(el as HTMLElement).style.width,(el as HTMLElement).style.height]);
   const before = await geometry();
   await expect(page.locator('.react-flow__edge')).toHaveCount(0);
-  await button(page,'缩小').click();
-  await button(page,'缩小').click();
+  const board = page.locator('.kb-board');
+  const boardBox = (await board.boundingBox())!;
+  await page.mouse.move(boardBox.x + boardBox.width / 2, boardBox.y + boardBox.height / 2);
+  await page.mouse.wheel(0, 250);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','摘要');
   expect((await geometry())[0]).toBe(before[0]);
   await page.screenshot({path:info.outputPath('zoom.png')});
-  await button(page,'缩小').click();
-  await button(page,'缩小').click();
-  await button(page,'缩小').click();
+  await page.mouse.wheel(0, 600);
   await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','仅标题');
-  await button(page,'恢复原始比例').click();
+  await board.focus();
+  await page.keyboard.press('0');
   await expect.poll(geometry).toEqual(before);
   await first.click();
   await page.keyboard.press('Delete');
@@ -293,6 +307,7 @@ test('zoom reveals structure in place, Delete confirms and undo restores',async 
   await expect(page.locator('.kb-card')).toHaveCount(1);
   await button(page,'撤销').click();
   await expect(page.locator('.kb-card')).toHaveCount(2);
+  await page.locator('.kb-crumb button').last().click();
   await button(page,'删除页面和画布').click();
   await button(page,'确认删除').click();
   await expect(page.getByLabel('页面标题')).toBeVisible();
@@ -312,6 +327,7 @@ test('window removal keeps original, page deletion cleans all entrances',async (
   await button(page,'撤销').click();
   await page.locator('.kb-entry').first().click();
   await button(page,'自由画布').click();
+  await page.locator('.kb-crumb button').last().click();
   await button(page,'删除页面和画布').click();
   await expect(page.getByRole('dialog')).toContainText('2 个内容节点、1 个窗口');
   await button(page,'确认删除').click();
@@ -351,4 +367,51 @@ test('canvas node keeps Chinese IME composition',async ({page})=>{
   await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
   await cdp.send('Input.insertText', { text: '你' });
   await expect(editor).toHaveValue('你');
+});
+
+test('imported LaTeX renders, formula and interactive demo nodes work',async ({page})=>{
+  test.slow();
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(`# 公式导入
+行内 $E=mc^2$ 与 \\(a^2+b^2=c^2\\)。
+
+\\[\\int_0^1 x dx = \\frac{1}{2}\\]
+
+\\begin{align}a&=b+c\\\\d&=e-f\\end{align}`);
+  await button(page,'确认导入').click();
+  await expect(page.locator('.katex')).toHaveCount(4);
+  await expect(page.locator('.katex-display')).toHaveCount(2);
+
+  await button(page,'添加内容').click();
+  await page.getByLabel('Markdown 正文').fill('/');
+  await page.getByRole('menuitem',{name:'公式',exact:true}).click();
+  const latex = page.getByLabel('公式 LaTeX');
+  await expect(latex).toHaveValue('x^2');
+  await latex.fill('\\frac{a}{b}');
+  await expect(page.locator('.kb-formula-preview .katex')).toHaveCount(1);
+  await button(page,'完成').click();
+  await expect(page.locator('.kb-formula')).toHaveCount(1);
+
+  await button(page,'自由画布').click();
+  await expect(page.locator('.kb-card .kb-formula')).toHaveCount(1);
+  await expect(page.locator('.kb-tools')).toHaveCount(0);
+
+  await button(page,'文档').click();
+  await button(page,'添加内容').click();
+  await page.getByLabel('Markdown 正文').fill('/');
+  await page.getByRole('menuitem',{name:'交互演示',exact:true}).click();
+  await expect(page.getByLabel('演示名称')).toHaveValue('交互演示');
+  await expect(page.locator('.kb-demo-frame')).toHaveCount(1);
+  await page.getByRole('button',{name:'HTML',exact:true}).click();
+  await page.getByLabel('HTML 代码').fill('<p id="demo">你好，交互演示</p>');
+  await page.getByRole('button',{name:'预览',exact:true}).click();
+  await expect(page.frameLocator('.kb-demo-frame').locator('#demo')).toHaveText('你好，交互演示');
+  await button(page,'完成').click();
+  await expect(page.locator('.kb-demo')).toHaveCount(1);
+
+  await button(page,'自由画布').click();
+  await expect(page.locator('.kb-card .kb-demo-frame')).toHaveCount(1);
+  await expect(page.frameLocator('.kb-card .kb-demo-frame').locator('#demo')).toHaveText('你好，交互演示');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
 });

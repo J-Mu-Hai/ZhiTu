@@ -63,6 +63,13 @@ class NoteBlock(Record):
     page: Key
     place: Key
     text: str
+    # A block is ordinary Markdown unless it is one of the two teaching nodes.
+    # formula stores LaTeX; html/css/js are the editable parts of a live demo.
+    kind: Literal["text", "formula", "demo"] = "text"
+    formula: str = ""
+    html: str = ""
+    css: str = ""
+    js: str = ""
     parent: str = ""
     ref: str = ""
     window: str = ""

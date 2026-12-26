@@ -11,6 +11,10 @@ export const heading = (s: string) => /^(#{1,6})[ \t]+/.exec(s)?.[1].length || 0
 export function label(d: Library, item: NoteBlock) {
   const b = original(d, item);
   if (b.window) return title(pageBy(d, b.window));
+  if (b.kind === 'formula') return b.formula?.trim()
+    ? '公式 · ' + b.formula.replace(/\s+/g, ' ').slice(0, 36)
+    : '公式';
+  if (b.kind === 'demo') return b.text.trim() || '交互演示';
   return b.text.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!?\[(.*?)\]\(.*?\)/g, '$1').slice(0, 60) || '未命名节点';
 }
 
@@ -188,8 +192,13 @@ export function removeBlock(d: Library, id: string) {
 export function exportText(d: Library, p: NotePage) {
   return ['# ' + title(p), ...ordered(documentBlocks(d, p.id)).map(b => {
     const prefix = '#'.repeat(Math.min(6, ancestors(d.blocks, b).length + 2)) + ' ';
-    const body = b.ref || b.window ? '[' + label(d, b) + '](#' + (b.ref || b.window) + ')'
-      : b.heading || heading(b.text) ? prefix + b.text.replace(/^#+\s+/, '') : b.text;
+    let body: string;
+    if (b.ref || b.window) body = '[' + label(d, b) + '](#' + (b.ref || b.window) + ')';
+    else if (b.kind === 'formula') body = '$$\n' + (b.formula || '') + '\n$$';
+    else if (b.kind === 'demo') body = [
+      '```html', b.html || '', '```', '', '```css', b.css || '', '```', '', '```js', b.js || '', '```',
+    ].join('\n');
+    else body = b.heading || heading(b.text) ? prefix + b.text.replace(/^#+\s+/, '') : b.text;
     const links = d.links.filter(l => l.start === b.id).map(l => l.label + ' → [' + label(d, blockBy(d, l.end)) + '](#' + l.end + ')');
     return ['<a id="' + b.id + '"></a>', body, ...links].join('\n\n');
   })].join('\n\n');

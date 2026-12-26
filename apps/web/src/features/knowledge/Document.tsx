@@ -2,7 +2,7 @@ import { ArrowUpRight, ChevronDown, ChevronRight, Ellipsis, FilePlus2, GitFork, 
 import { useLayoutEffect, useRef } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { ancestors, blockBy, documentBlocks, heading, label, ordered, pageBy, title } from './model';
-import { Editor, Render } from './Editor';
+import { BlockBody, Editor } from './Editor';
 import { useDesk } from './desk';
 import { Board } from './Board';
 
@@ -46,6 +46,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
   return <>{items.map(b => {
     const level = Math.min(6, 2 + ancestors(d.blocks, b).length);
     const isTitle = b.heading || !!heading(b.text);
+    const special = b.kind === 'formula' || b.kind === 'demo';
     const links = d.links.filter(l => l.start === b.id);
     const chosen = selected.includes(b.id);
     const text = isTitle ? '#'.repeat(level) + ' ' + b.text.replace(/^#+\s+/, '') : b.text;
@@ -67,7 +68,7 @@ function Rows({ page, path }: {page: string; path: string[]}) {
           if (b.folded) change(n => { blockBy(n, b.id).folded = false; });
           edit(b.id);
         }} onKeyDown={e => { if (e.key === 'Enter') edit(b.id); }}>
-          {b.text.trim() ? <Render text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
+          {special || b.text.trim() ? <BlockBody b={b} text={b.folded ? text.split('\n')[0] : text}/> : <span>开始书写，输入 / 插入内容…</span>}
         </div>}
       {b.source && <a className="kb-source" href={'/workspace/spaces/' + b.source.canvas + '?node=' + b.source.node}
         title={b.source.excerpt}>{b.source.shared ? '共享原文' : '来源片段'} · 成长空间 v{b.source.version} ↗</a>}
@@ -83,7 +84,8 @@ export function Document() {
   const { d, p, jump, change, add, insert, edit, upload } = useDesk();
   const scroll = useRef<HTMLDivElement>(null);
   const rows = documentBlocks(d, p.id);
-  const empty = rows.length === 1 && !rows[0].text && !rows[0].window && !rows[0].ref;
+  const empty = rows.length === 1 && !rows[0].text && !rows[0].window && !rows[0].ref
+    && (!rows[0].kind || rows[0].kind === 'text');
   const initial = useRef(p.scroll || 0);
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = initial.current; }, []);
   useLayoutEffect(() => {

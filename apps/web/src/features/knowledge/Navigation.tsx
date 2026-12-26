@@ -148,7 +148,7 @@ export function Inspector({close}:{close:()=>void}) {
     <label className="kb-search"><Search/><input placeholder="搜索全部知识" value={query} onChange={e => setQuery(e.target.value)}/></label>
     {keyword ? <>
       {d.pages.filter(i => title(i).toLowerCase().includes(keyword)).map(i => <button key={i.id} onClick={() => { open(i.id); if(mobile)close(); }}>{title(i)}</button>)}
-      {d.blocks.filter(b => b.text.toLowerCase().includes(keyword)).map(b =>
+      {d.blocks.filter(b => (b.text + ' ' + (b.formula || '')).toLowerCase().includes(keyword)).map(b =>
         <button key={b.id} onClick={() => go(b.id)}>{title(pageBy(d,b.page))} / {label(d,b)}</button>)}
     </> : <>
       <small>当前页面</small>

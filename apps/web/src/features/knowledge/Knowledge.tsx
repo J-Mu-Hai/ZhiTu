@@ -16,6 +16,7 @@ import { Document } from './Document';
 import { Inspector, Naming, Navigation } from './Navigation';
 import { ImportNotes } from './ImportNotes';
 import { Compare, NodeMenu, Picker, Relation, Selection } from './Actions';
+import { demoSeed } from './Demo';
 
 const views = [['doc','文档',FileText],['canvas','自由画布',Shapes]] as const;
 
@@ -136,6 +137,39 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         if (sub) { append(n,page.id); n.current = page.id; }
       });
       edit(''); select([]);
+    } else if (type === '公式' || type === '交互演示') {
+      let targetId = '';
+      change(n => {
+        const target = to ? blockBy(n, to) : undefined;
+        const reuse = target && target.page === p.id && target.place === p.id
+          && (!target.kind || target.kind === 'text') && !target.window && !target.ref && !target.text.trim();
+        const block = reuse ? target : append(n, p.id);
+        if (!reuse) block.id = uid();
+        block.text = type === '公式' ? '公式' : '交互演示';
+        if (type === '公式') {
+          block.kind = 'formula';
+          block.formula = 'x^2';
+          block.canvas.height = 128;
+          block.graph.height = 84;
+        } else {
+          block.kind = 'demo';
+          block.html = demoSeed.html;
+          block.css = demoSeed.css;
+          block.js = demoSeed.js;
+          block.canvas.width = 360;
+          block.canvas.height = 260;
+          block.graph.width = 240;
+          block.graph.height = 156;
+        }
+        if (!reuse && to) {
+          n.blocks.pop();
+          n.blocks.splice(n.blocks.findIndex(b => b.id === to) + 1, 0, block);
+        }
+        n.current = p.id;
+        targetId = block.id;
+      });
+      edit(targetId); select([]);
+      setJump(j => ({id: targetId, seq:j.seq+1}));
     } else show(type);
   }
   function collectSource(shared:boolean) {

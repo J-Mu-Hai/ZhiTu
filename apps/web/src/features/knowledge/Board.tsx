@@ -2,12 +2,12 @@ import {
   Background, BaseEdge, getBezierPath, useInternalNode, type EdgeProps, Handle, MarkerType, NodeResizer, Position, ReactFlow, ReactFlowProvider,
   SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
-import { ArrowUpRight, Crosshair, Ellipsis, Maximize, Minus, Plus, SquareDashedMousePointer, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage } from '@/lib/v1-types';
 import { append, blockBy, label, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
-import { Editor, Render } from './Editor';
+import { BlockBody, Editor, Render } from './Editor';
 
 type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number}, 'card'>;
 
@@ -47,7 +47,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
     else if (b.ref) locate(b.ref);
     else { select([b.id]); edit(b.id); }
   };
-  return <div className="kb-card" data-simple={!logic && !b.window && !b.ref && !b.heading && !d.links.some(l => l.start === b.id || l.end === b.id) && mode === '全文'}
+  return <div className="kb-card" data-simple={!logic && !b.window && !b.ref && !b.heading && (!raw.kind || raw.kind === 'text') && !d.links.some(l => l.start === b.id || l.end === b.id) && mode === '全文'}
     data-active={selected} data-mode={writing ? '原位编辑' : mode}
     style={{ fontSize: (b.font || 16) * (logic && !writing ? Math.min(1.85,1/zoom) : 1) }} onDoubleClick={e => {
       e.stopPropagation();
@@ -67,7 +67,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
         {mode !== '仅标题' && <div>{d.blocks.filter(i => i.place === b.window).slice(0, 5).map(i => <p key={i.id}>{label(d, i)}</p>)}</div>}
       </> : mode === '仅标题' ? <strong>{name}</strong>
         : mode === '摘要' ? <><strong>{name}</strong><p>{raw.text.split('\n').slice(1).join(' ').slice(0, 110)}</p></>
-        : <Render text={raw.text || '双击书写…'}/>}
+        : raw.kind === 'formula' || raw.kind === 'demo' || raw.text ? <BlockBody b={raw}/> : <Render text="双击书写…"/>}
     </div>}
     <Handle type="source" position={Position.Right}/>
   </div>;
@@ -104,7 +104,6 @@ type Props = {page: NotePage; windowBlock?: NoteBlock};
 function Surface({page, windowBlock}: Props) {
   const {d, change, select, selected, edit, editing, link, jump, upload, menu, remove} = useDesk();
   const flow = useReactFlow<CardNode>();
-  const [boxSelect, setBoxSelect] = useState(false);
   const [local, setLocal] = useState<string[]>([]);
   const {zoom} = useViewport();
   const logic = zoom < .75;
@@ -195,7 +194,11 @@ function Surface({page, windowBlock}: Props) {
   }
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
     tabIndex={0} onKeyDown={e => {
-      if (!ids.length || (e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
+      if ((e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
+      if (e.key === '0') {
+        e.preventDefault(); void flow.zoomTo(1); return;
+      }
+      if (!ids.length) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault(); e.stopPropagation(); remove({ids}); return;
       }
@@ -220,7 +223,7 @@ function Surface({page, windowBlock}: Props) {
     }}>
     <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edgeTypes={edgeTypes} edges={edges} minZoom={.15} maxZoom={3}
       nodeDragThreshold={0} zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={['Meta','Control','Shift']}
-      selectionOnDrag={boxSelect} panOnDrag={!boxSelect} selectionMode={SelectionMode.Partial}
+      selectionOnDrag={false} panOnDrag selectionMode={SelectionMode.Partial}
       defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
       onMoveEnd={(_, v) => change(n => {
         if (windowBlock) { const b = blockBy(n, windowBlock.id); if (b) b.camera = v; }
@@ -275,26 +278,7 @@ function Surface({page, windowBlock}: Props) {
       onChange={e => change(n => { pageBy(n,page.id).filter = e.target.value as NotePage['filter']; })}>
       <option>全部关系</option><option>文档主干</option><option>局部关系</option>
     </select>}
-    <div className="kb-tools">
-      <button aria-label="新建节点" onClick={e => {
-        const r = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect();
-        const v = flow.screenToFlowPosition({x:r.left + r.width/2, y:r.top + r.height/2});
-        create(v.x - 115, v.y - 66);
-      }}><Plus size={17}/></button>
-      {!windowBlock && <button aria-label="框选" aria-pressed={boxSelect} onClick={() => setBoxSelect(!boxSelect)}><SquareDashedMousePointer size={16}/></button>}
-      <button title="缩小查看逻辑关系" aria-label="缩小" onClick={() => flow.zoomOut()}><Minus size={15}/></button>
-      <Zoom/>
-      <button aria-label="放大" onClick={() => flow.zoomIn()}><Plus size={15}/></button>
-      <button aria-label="适应全部" onClick={() => flow.fitView({padding: .2})}><Maximize size={15}/></button>
-      {!windowBlock && <button aria-label="定位选中项" onClick={() => flow.fitView({nodes:ids.map(id => ({id})), maxZoom: 1})}><Crosshair size={16}/></button>}
-      {!windowBlock && <button className="kb-alert" title="删除页面和画布" aria-label="删除页面和画布" onClick={() => remove({page:page.id})}><Trash2 size={16}/></button>}
-    </div>
   </div>;
-}
-function Zoom() {
-  const {zoom} = useViewport();
-  const flow = useReactFlow();
-  return <button aria-label="恢复原始比例" onClick={() => flow.zoomTo(1)}>{Math.round(zoom * 100)}%</button>;
 }
 export function Board(props: Props) {
   return <ReactFlowProvider><Surface {...props}/></ReactFlowProvider>;

@@ -460,6 +460,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-053　画布随缩放显示关系与删除操作</h3>
 <ul><li>状态：REVIEW。依赖 ZT-052。缩小自由画布显示逻辑关系，放大恢复卡片。检查删除节点、引用、窗口、页面和子画布的影响清单、取消、撤销及保存。交付基于白紫分支的 Git 增量包，由负责人本地验收和推送。</li></ul>
 </article>
+<article id="ZT-054" class="record">
+<h3>ZT-054　知识库公式与交互演示节点</h3>
+<ul><li>状态：REVIEW。依赖 ZT-053。导入 Markdown 自动识别 <code>$</code>、<code>$$</code>、<code>\(...\)</code>、<code>\[...\]</code> 与常见 LaTeX 环境并显示公式；新增可实时预览、带符号面板的公式节点，以及 HTML/CSS/JS 沙盒交互演示节点，在文档与自由画布中显示；移除自由画布底部重复工具栏，保留键盘 <code>0</code> 恢复 100%。检查导入公式、节点创建编辑、保存恢复及桌面与手机触控。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -580,6 +584,10 @@ td:first-child { min-width: 100px; }
 <article id="ADR-022" class="record">
 <h3>ADR-022 统一画布缩放与删除范围</h3>
 <ul><li>2026-12-26 负责人要求缩小时自然显示逻辑关系。取代 ADR-021 中独立逻辑网络视图的做法。界面只提供文档与自由画布，显示关系沿用自由画布坐标；旧版 graph 字段留给旧快照兼容。嵌入同一画布的多个窗口仍可分别缩放。</li><li>删除一个入口时保留原件。删除页面会清理其内容、相关引用、连线与所有入口，默认提升下级页面，可主动选择一并删除。仅借用该画布位置的其他页面内容回到所属画布。用户确认后按一次操作保存和撤销。删除操作不清除成长笔记或附件文件。</li><li>负责人最终选择 Git 增量包，保留自白紫分支以来的提交，不包含便携运行时与本机数据。</li></ul>
+</article>
+<article id="ADR-023" class="record">
+<h3>ADR-023 知识库教学节点</h3>
+<ul><li>2026-12-26 负责人要求数学公式自动识别、可视觉编辑，以及 HTML/CSS/JS 交互演示节点。公式沿用 KaTeX；导入时识别常见定界符与 LaTeX 环境。公式节点保存 LaTeX，提供实时预览和符号插入。演示节点保存 HTML/CSS/JS，在无同源权限的 sandbox iframe 中运行，避免访问个人页面与接口。</li><li>自由画布移除底部悬浮工具栏，缩放继续使用滚轮或手势，键盘 <code>0</code> 恢复 100%；页面删除保留在页面操作中。</li></ul>
 </article>
 </section>
 <section id="log" class="document">
@@ -733,6 +741,8 @@ td:first-child { min-width: 100px; }
 <ul><li>保留文档和自由画布。自动显示模式在缩放低于 75% 时显示摘要和关系，低于 46% 时只显示标题。恢复原始比例后卡片位置和尺寸不变。调整逆向和纵向连线的端点。</li><li>补全节点、多选、引用、窗口、页面及子画布的删除确认和撤销。删除原件前列出受影响的入口和引用。移除最后一个窗口后，可从目录打开原件。</li><li>生产构建及 Chromium 隔离验收 20261226-150929-f356bd0 共 15 项通过，覆盖桌面与手机触控模拟。类型同步、TypeScript、知识库 ESLint 和相关后端 Ruff 通过。未验 Android 真机。按负责人最终要求只交付从 7c0ac3d 开始的 Git 增量包，未推送远程。</li></ul>
 <h2>2026-12-26 · ZT-053 知识库节点中文输入修复</h2>
 <ul><li>自由画布卡片节点的 React Flow 节点数据比知识库状态晚一帧，受控 textarea 在拼音组合期间被旧值回写，导致候选窗闪烁并只留下拼音。节点编辑器改为本地草稿，仅在未聚焦且未组合时同步外部值；斜杠菜单、选区操作和失焦拆标题行为保持不变。</li><li>使用 Chromium CDP 模拟组合输入，标题、文档正文和画布节点的中文提交均正常；新增回归用例 <code>canvas node keeps Chinese IME composition</code> 通过。类型检查、知识库 ESLint 通过，未改后端。真实 Windows 输入法仍由负责人在本地窗口验收。</li></ul>
+<h2>2026-12-26 · ZT-054 公式与交互演示节点</h2>
+<ul><li>导入 Markdown 支持 <code>$</code>/<code>$$</code>、<code>\(...\)</code>、<code>\[...\]</code> 和 equation、align 等 LaTeX 环境，公式在文档与自由画布中直接显示。新增公式节点（LaTeX 草稿、实时 KaTeX 预览、符号面板）和交互演示节点（HTML/CSS/JS 分栏、沙盒 iframe 实时运行），两类节点写入知识库，支持撤销与刷新恢复。</li><li>移除自由画布底部重复工具栏，缩放继续使用滚轮或手势，键盘 <code>0</code> 恢复 100%；页面删除保留在页面操作中。隔离环境知识库 6 项用例和手机触控用例通过；TypeScript、ESLint、相关后端测试与 Ruff 通过。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>

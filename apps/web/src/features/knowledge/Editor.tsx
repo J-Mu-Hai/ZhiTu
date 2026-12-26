@@ -6,19 +6,34 @@ import type { NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
 import { append, blockBy, collect, heading, uid } from './model';
 import { splitHeadings } from './markdown';
+import { Formula, FormulaEditor, normalizeMath } from './formula';
+import { Demo, DemoEditor } from './Demo';
 
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(math, { throwOnError: false });
 const templates: Record<string, string> = {
   '文字': '', '标题': '## ', '列表': '- ', '表格': '| 列一 | 列二 |\n| --- | --- |\n|   |   |\n',
-  '公式': '$$\nx^2\n$$\n', '代码': '```\n\n```\n', '引用': '> ',
+  '代码': '```\n\n```\n', '引用': '> ',
 };
-export const commands = [...Object.keys(templates), '图片', '文件', '引用知识', '子页面', '局部画布', '嵌入已有画布'];
+export const commands = ['文字', '标题', '列表', '表格', '公式', '代码', '引用', '交互演示',
+  '图片', '文件', '引用知识', '子页面', '局部画布', '嵌入已有画布'];
 
 export function Render({ text }: {text: string}) {
-  return <div className="kb-markdown" dangerouslySetInnerHTML={{__html: markdown.render(text)}}/>;
+  return <div className="kb-markdown" dangerouslySetInnerHTML={{__html: markdown.render(normalizeMath(text))}}/>;
+}
+
+export function BlockBody({ b, text }: { b: NoteBlock; text?: string }) {
+  if (b.kind === 'formula') return <Formula latex={b.formula || ''}/>;
+  if (b.kind === 'demo') return <Demo title={b.text} html={b.html || ''} css={b.css || ''} js={b.js || ''}/>;
+  return <Render text={text ?? b.text}/>;
 }
 
 export function Editor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
+  if (b.kind === 'formula') return <FormulaEditor b={b}/>;
+  if (b.kind === 'demo') return <DemoEditor b={b}/>;
+  return <TextEditor b={b} compact={compact}/>;
+}
+
+function TextEditor({ b, compact = false }: { b: NoteBlock; compact?: boolean }) {
   const { d, change, edit, insert, upload, add, p, select, link } = useDesk();
   const ref = useRef<HTMLTextAreaElement>(null);
   const [slash, setSlash] = useState(-1);

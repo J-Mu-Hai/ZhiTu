@@ -43,7 +43,7 @@
   & .kb-strip button { height: 38px; padding: 0 16px; border-radius: 9px 9px 0 0; white-space: nowrap; border: 1px solid transparent; }
   & .kb-strip button[aria-pressed=true] { background: white; font-weight: 600; border-color: var(--line); border-bottom-color: white; }
 }
-.kb-wrap, .kb-selection, .kb-quick, .kb-tools, .kb-ops, .kb-views, .kb-bar, .kb-caption, .kb-tree-row, .kb-crumb, .kb-crumb span, .kb-backlink, .kb-search, .kb-error {
+.kb-wrap, .kb-selection, .kb-quick, .kb-ops, .kb-views, .kb-bar, .kb-caption, .kb-tree-row, .kb-crumb, .kb-crumb span, .kb-backlink, .kb-search, .kb-error {
   display: flex; align-items: center; gap: 5px;
 }
 .kb-wrap, .kb-quick, .kb-backlink, .kb-error { flex-wrap: wrap; }
@@ -118,6 +118,30 @@
   & table { border-collapse: collapse; max-width: 100%; display: block; overflow-x: auto; }
   & td, & th { padding: 5px 10px; border: 1px solid var(--line); }
 }
+.web-workspace .kb {
+  & .kb-formula { display: grid; place-items: center; min-width: 0; padding: 2px 0; overflow-x: auto; }
+  & .kb-formula .katex-display { margin: 0; }
+  & .kb-formula-editor { display: grid; gap: 8px; min-width: 0; }
+  & .kb-formula-preview { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #fcfbff; overflow-x: auto; }
+  & .kb-formula-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+  & .kb-formula-tools button { font-size: 12px; padding: 3px 7px; background: var(--wash); }
+  & .kb-formula-editor textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; resize: vertical; }
+  & .kb-formula-actions, & .kb-demo-actions { display: flex; justify-content: flex-end; }
+  & .kb-formula-actions button, & .kb-demo-actions button { border: 1px solid var(--line); background: white; }
+  & .kb-demo { display: flex; flex-direction: column; gap: 8px; min-height: 160px; height: 100%; min-width: 0; }
+  & .kb-demo-title { font-size: 13px; font-weight: 600; flex: none; }
+  & .kb-demo-frame { width: 100%; flex: 1; min-height: 140px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+  & .kb-demo-editor { display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; gap: 8px; height: 100%; min-width: 0; }
+  & .kb-demo-name { font-weight: 600; }
+  & .kb-demo-tabs { display: flex; gap: 3px; flex-wrap: wrap; }
+  & .kb-demo-tabs button { padding: 3px 8px; font-size: 12px; background: var(--wash); }
+  & .kb-demo-tabs button[aria-pressed=true] { background: var(--pale); color: var(--purple); }
+  & .kb-demo-body { min-height: 0; display: flex; flex-direction: column; }
+  & .kb-demo-body textarea { flex: 1; width: 100%; min-height: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; resize: none; }
+  & .kb-row .kb-demo { height: 280px; }
+  & .kb-card .kb-demo { height: 100%; min-height: 0; }
+  & .kb-card .kb-demo-editor, & .kb-card .kb-formula-editor { height: 100%; overflow: auto; }
+}
 .kb-inspector {
   width: 250px; background: white; border-left: 1px solid var(--line); padding: 14px;
   overflow: auto; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px;
@@ -145,9 +169,7 @@
 .kb-board .react-flow { --xy-edge-stroke: #9083be; --xy-selection-background-color: #8250e014; --xy-selection-border: 1px solid var(--purple); }
 .kb-empty { position: absolute; top: 44%; width: 100%; text-align: center; color: var(--muted); pointer-events: none; font-size: 14px; }
 .web-workspace .kb {
-  & .kb-tools, & .kb-scope { position: absolute; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 3px 12px #2318400d; font-size: 13px; }
-  & .kb-tools { bottom: 16px; left: 50%; transform: translateX(-50%); gap: 0; padding: 4px; }
-  & .kb-tools button:first-child { background: var(--purple); color: white; margin-right: 4px; }
+  & .kb-scope { position: absolute; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 3px 12px #2318400d; font-size: 13px; }
   & .kb-scope { left: 12px; top: 12px; padding: 7px; }
   & .kb-card { width: 100%; height: 100%; border-radius: 10px; border: 1px solid #dad6e4; position: relative; padding: 14px; background: white; box-shadow: var(--lift); }
   & .kb-card[data-simple=true]:not(:hover,[data-active=true]) { box-shadow: none; border-color: transparent; background: transparent; }
@@ -208,4 +230,3 @@
 .web-workspace .kb .kb-card[data-mode=摘要] strong { flex: none; }
 .web-workspace .kb .kb-card[data-mode=摘要] .kb-card-content > p { overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
 .web-workspace .kb .kb-card[data-mode=摘要] .kb-card-content > p:empty { display: none; }
-.web-workspace .kb .kb-tools { max-width: calc(100% - 12px); overflow-x: auto; }
