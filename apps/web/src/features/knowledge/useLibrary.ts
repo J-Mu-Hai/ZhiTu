@@ -45,6 +45,11 @@ export function useLibrary() {
       q.tag = result.etag!;
       q.csrf = token.data.csrf_token;
       current.current = result.data || fresh();
+      for (const page of current.current.pages) {
+        if (page.view !== 'graph') continue;
+        page.view = 'canvas';
+        page.canvas = {...(page.canvas || {x:0,y:0}),zoom:.6};
+      }
       setData(current.current);
       setStatus('已就绪');
     }).catch(e => { if (alive) setMessage(e.message); });

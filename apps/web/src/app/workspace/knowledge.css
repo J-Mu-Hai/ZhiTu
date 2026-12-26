@@ -194,3 +194,18 @@
 
 .web-workspace .kb .kb-size { position: absolute; right: 0; bottom: 0; padding: 2px 4px; cursor: nwse-resize; touch-action: none; color: #aba7b8; }
 .kb-board .react-flow__attribution { right: 20px; }
+
+.web-workspace .kb button.kb-danger { background: #ac344e; color: white; }
+.web-workspace .kb button.kb-danger:not(:disabled):hover { background: #90213b; }
+.kb-dialog input[type=checkbox] { width: auto; margin-right: 8px; }
+.kb-board .kb-card:is([data-mode=摘要],[data-mode=仅标题]) .kb-card-content { overflow: hidden; }
+.kb-board .kb-card:is([data-mode=摘要],[data-mode=仅标题]) strong {
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.web-workspace .kb .kb-card[data-mode=仅标题] { padding: 6px 12px; }
+
+.web-workspace .kb .kb-card[data-mode=摘要] .kb-card-content { display: flex; flex-direction: column; justify-content: center; }
+.web-workspace .kb .kb-card[data-mode=摘要] strong { flex: none; }
+.web-workspace .kb .kb-card[data-mode=摘要] .kb-card-content > p { overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
+.web-workspace .kb .kb-card[data-mode=摘要] .kb-card-content > p:empty { display: none; }
+.web-workspace .kb .kb-tools { max-width: calc(100% - 12px); overflow-x: auto; }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Library, NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
-import { ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, removeBlock, title, uid } from './model';
+import { ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, title, uid } from './model';
 import { Render } from './Editor';
 
 type Close = {close: () => void};
@@ -52,9 +52,8 @@ export function Relation({ start, end, existing, close }: Close & {start: string
 }
 
 export function NodeMenu({ id, close }: Close & {id: string}) {
-  const {d, change, edit, open, select, link, locate} = useDesk();
+  const {d, change, edit, open, select, link, locate, remove} = useDesk();
   const b = blockBy(d, id);
-  const [confirm, setConfirm] = useState(false);
   if (!b) return null;
   const child = b.window && pageBy(d, b.window);
   const update = (props: Partial<NoteBlock>) => change(n => Object.assign(blockBy(n,id), props));
@@ -85,15 +84,13 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
     </>}
     {b.parent && <button onClick={() => link(b.parent!, id, 'parent-' + id)}>修改主父级关系</button>}
     {b.source?.shared && <button onClick={() => update({source:{...b.source!,shared:false}})}>改为独立副本</button>}
-    <button className="kb-alert" onClick={() => {
-      if (!confirm) { setConfirm(true); return; }
-      change(n => removeBlock(n, id)); select([]); close();
-    }}>{confirm ? '确认移除' : b.window ? '移除窗口' : '移除内容块'}</button>
+    <button className="kb-alert" onClick={() => remove({ids:[id]})}>{b.window ? '移除窗口' : b.ref ? '移除引用' : '删除节点'}</button>
+    {child && <button className="kb-alert" onClick={() => remove({page:child.id})}>删除画布原件</button>}
   </>;
 }
 
 export function Selection({ compare }: {compare: () => void}) {
-  const {d,p,selected,select,change,link,menu} = useDesk();
+  const {d,p,selected,select,change,link,menu,remove} = useDesk();
   const items = d.blocks.filter(b => selected.includes(b.id));
   if (!items.length) return null;
   const first = items[0];
@@ -107,6 +104,7 @@ export function Selection({ compare }: {compare: () => void}) {
   }
   return <div className="kb-selection">
     <button onClick={() => select([])}>× 已选 {items.length}</button>
+    <button className="kb-alert" onClick={() => remove({ids:selected})}>{items.length === 1 && first.window ? '移除窗口' : items.length === 1 && first.ref ? '移除引用' : '删除所选'}</button>
     {items.length === 1 && <button onClick={() => menu(first.id)}>节点设置</button>}
     {items.length <= 2 && <button onClick={() => link(first.id, items[1]?.id)}>连线</button>}
     {items.length > 1 && <button onClick={compare}>摊开比较</button>}

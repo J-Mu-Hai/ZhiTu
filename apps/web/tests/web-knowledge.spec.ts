@@ -23,7 +23,7 @@ async function enter(page: Page) {
   await expect(page.getByLabel('页面标题')).toBeVisible();
 }
 
-test('structured Markdown, independent windows and persistent graph',async ({page},info)=>{
+test('structured Markdown, independent windows and persistent canvas zoom',async ({page},info)=>{
   test.slow();
   await enter(page);
   await button(page,'导入').click();
@@ -51,7 +51,10 @@ test('structured Markdown, independent windows and persistent graph',async ({pag
   await page.getByLabel('节点正文').fill('布局独立保存');
   await button(page,'文档').click();
   await expect(page.locator('.kb-readable').last()).toHaveText('布局独立保存');
-  await button(page,'逻辑网络').click();
+  await button(page,'自由画布').click();
+  await button(page,'缩小').click();
+  await button(page,'缩小').click();
+  await expect(page.getByLabel('关系范围')).toBeVisible();
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
   await page.reload();
@@ -113,6 +116,13 @@ test('subcanvas preserves document order and real link endpoints',async ({page},
   await button(page,'确认导入').click();
   await page.getByLabel('选择 提出假设').check();
   await page.getByLabel('选择 实验').check();
+  await button(page,'删除所选').click();
+  await expect(page.getByRole('dialog')).toContainText('2 个内容节点');
+  await button(page,'确认删除').click();
+  await expect(page.locator('.kb-readable')).toHaveText(['观察','结论']);
+  await button(page,'撤销').click();
+  await page.getByLabel('选择 提出假设').check();
+  await page.getByLabel('选择 实验').check();
   await button(page,'创建子画布').click();
   await expect(page.locator('.kb-card')).toHaveCount(3);
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
@@ -125,7 +135,10 @@ test('subcanvas preserves document order and real link endpoints',async ({page},
   await button(page,'解散子画布').click();
   await expect(page.locator('.kb-card')).toHaveCount(4);
   await expect(page.locator('.react-flow__edge')).toHaveCount(4);
-  await button(page,'逻辑网络').click();
+  await button(page,'自由画布').click();
+  await button(page,'缩小').click();
+  await button(page,'缩小').click();
+  await expect(page.getByLabel('关系范围')).toBeVisible();
   await page.getByLabel('关系范围').selectOption('文档主干');
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
   await page.screenshot({path:info.outputPath('logic.png')});
@@ -214,6 +227,15 @@ test('one original, two chapter references and an ordinary link', async ({page})
     await expect(page.locator('.kb-entry')).toHaveText('傅里叶变换定义');
   }
   await expect(page.locator('.kb-tree-row')).toHaveCount(3);
+  await page.locator('.kb-entry').click();
+  await button(page,'删除所选').click();
+  await expect(page.getByRole('dialog')).toContainText('2 个引用和 1 条连线');
+  await button(page,'确认删除').click();
+  await button(page,'通信原理').click();
+  await expect(page.locator('.kb-entry')).toHaveCount(0);
+  await button(page,'撤销').click();
+  await button(page,'图像处理').click();
+  await expect(page.locator('.kb-entry')).toHaveText('傅里叶变换定义');
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
 });
 
@@ -236,4 +258,85 @@ test('collect a growth note and edit the original from the library',async ({page
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
   await page.locator('.kb-source').click();
   await expect(page.getByLabel('画布节点 实验笔记')).toContainText('验证后的观察');
+});
+
+test('zoom reveals structure in place, Delete confirms and undo restores',async ({page},info)=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill('## 学习方法\n如何巩固新知识\n### 主动回忆\n合上书复述要点');
+  await page.getByLabel('页面标题').click();
+  await expect(page.locator('.kb-row')).toHaveCount(2);
+  await expect(button(page,'逻辑网络')).toHaveCount(0);
+  await button(page,'自由画布').click();
+  const first = page.locator('.react-flow__node').first();
+  const geometry = () => first.evaluate(el=>[(el as HTMLElement).style.transform,(el as HTMLElement).style.width,(el as HTMLElement).style.height]);
+  const before = await geometry();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(0);
+  await button(page,'缩小').click();
+  await button(page,'缩小').click();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','摘要');
+  expect((await geometry())[0]).toBe(before[0]);
+  await page.screenshot({path:info.outputPath('zoom.png')});
+  await button(page,'缩小').click();
+  await button(page,'缩小').click();
+  await button(page,'缩小').click();
+  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','仅标题');
+  await button(page,'恢复原始比例').click();
+  await expect.poll(geometry).toEqual(before);
+  await first.click();
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('dialog')).toContainText('保留 1 个直属子节点');
+  await button(page,'取消').click();
+  await button(page,'删除所选').click();
+  await button(page,'确认删除').click();
+  await expect(page.locator('.kb-card')).toHaveCount(1);
+  await button(page,'撤销').click();
+  await expect(page.locator('.kb-card')).toHaveCount(2);
+  await button(page,'删除页面和画布').click();
+  await button(page,'确认删除').click();
+  await expect(page.getByLabel('页面标题')).toBeVisible();
+  await button(page,'撤销').click();
+  await expect(page.locator('.kb-card')).toHaveCount(2);
+});
+
+test('window removal keeps original, page deletion cleans all entrances',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(sample);
+  await button(page,'确认导入').click();
+  await page.locator('.kb-window > button.kb-alert').click();
+  await button(page,'确认移除').click();
+  await expect(page.locator('.kb-embed')).toHaveCount(0);
+  await expect(page.locator('.kb-tree')).toContainText('同一份内容的两种布局');
+  await button(page,'撤销').click();
+  await page.locator('.kb-entry').first().click();
+  await button(page,'自由画布').click();
+  await button(page,'删除页面和画布').click();
+  await expect(page.getByRole('dialog')).toContainText('2 个内容节点、1 个窗口');
+  await button(page,'确认删除').click();
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(page.getByLabel('页面标题')).toHaveValue('知途的知识库');
+  await expect(page.locator('.kb-embed')).toHaveCount(0);
+});
+
+test('deletion handles shared references, nested pages and spatial membership',async ()=>{
+  const {applyRemoval} = await import('../src/features/knowledge/deletion');
+  const {fresh,append,collect,addPage,pageBy} = await import('../src/features/knowledge/model');
+  const d = fresh(), root = pageBy(d);
+  const a = append(d,root.id,'原文'), b = append(d,root.id,'保留',a.id);
+  const win = collect(d,[a.id,b.id],false);
+  const sub = addPage(d,root.section,'孙页',win.window);
+  const ref = append(d,sub.id);
+  ref.ref = a.id;
+  applyRemoval(d,{page:win.window!},false);
+  expect(sub.parent).toBe(root.id);
+  expect(a.place).toBe(root.id);
+  applyRemoval(d,{ids:[a.id]},false);
+  expect(d.blocks).not.toContain(ref);
+  expect(b.parent).toBe('');
+  applyRemoval(d,{page:root.id},true);
+  expect(d.pages).not.toContain(sub);
+  expect(pageBy(d).section).toBe(root.section);
 });

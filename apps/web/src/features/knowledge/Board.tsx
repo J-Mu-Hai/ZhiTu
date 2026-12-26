@@ -1,8 +1,8 @@
 import {
-  Background, Handle, MarkerType, NodeResizer, Position, ReactFlow, ReactFlowProvider,
+  Background, BaseEdge, getBezierPath, useInternalNode, type EdgeProps, Handle, MarkerType, NodeResizer, Position, ReactFlow, ReactFlowProvider,
   SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
-import { ArrowUpRight, Crosshair, Ellipsis, Maximize, Minus, Plus, SquareDashedMousePointer } from 'lucide-react';
+import { ArrowUpRight, Crosshair, Ellipsis, Maximize, Minus, Plus, SquareDashedMousePointer, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage } from '@/lib/v1-types';
 import { append, blockBy, label, original, pageBy, uid } from './model';
@@ -11,16 +11,36 @@ import { Editor, Render } from './Editor';
 
 type CardNode = Node<{block: NoteBlock; logic: boolean; embedded: boolean; count: number}, 'card'>;
 
+function presentation(b: NoteBlock, zoom: number, editing: string) {
+  if (!b.window && !b.ref && (editing === b.id || b.detail === '原位编辑')) return '原位编辑';
+  if (b.compact) return '仅标题';
+  if (b.detail && b.detail !== '自动') return b.detail;
+  return zoom < .46 ? '仅标题' : zoom < .75 ? '摘要' : '全文';
+}
+
+function cardWidth(b: NoteBlock, zoom: number, editing: string) {
+  const mode = presentation(b,zoom,editing);
+  if (mode === '仅标题') return Math.min(b.canvas.width,212);
+  if (mode === '摘要') return Math.min(b.canvas.width,260);
+  return b.canvas.width;
+}
+
+function cardHeight(b: NoteBlock, zoom: number, editing: string) {
+  const mode = presentation(b,zoom,editing);
+  if (mode === '仅标题') return Math.min(b.canvas.height,68);
+  if (mode === '摘要') return Math.min(b.canvas.height,!b.ref && !b.window && !b.text.trim().includes('\n') ? 76 : 116);
+  return b.canvas.height;
+}
+
 function Card({data, selected}: NodeProps<CardNode>) {
-  const { d, menu, open, editing, edit, locate, select } = useDesk();
+  const { d, menu, open, editing, edit, locate, select, remove } = useDesk();
   const {block: b, logic, count} = data;
   const { zoom } = useViewport();
   // React Flow can keep the outgoing card for one render after a subcanvas is dissolved.
   if (!blockBy(d, b.id)) return null;
   const raw = original(d, b);
-  const mode = b.detail && b.detail !== '自动' ? b.detail : zoom < .46 || b.compact ? '仅标题'
-    : zoom < .72 || logic ? '摘要' : '全文';
-  const writing = !b.ref && !b.window && (editing === b.id || mode === '原位编辑');
+  const mode = presentation(b,zoom,editing);
+  const writing = mode === '原位编辑';
   const name = label(d, b);
   const enter = () => {
     if (b.window) open(b.window);
@@ -29,17 +49,18 @@ function Card({data, selected}: NodeProps<CardNode>) {
   };
   return <div className="kb-card" data-simple={!logic && !b.window && !b.ref && !b.heading && !d.links.some(l => l.start === b.id || l.end === b.id) && mode === '全文'}
     data-active={selected} data-mode={writing ? '原位编辑' : mode}
-    style={{ fontSize: b.font || 16 }} onDoubleClick={e => {
+    style={{ fontSize: (b.font || 16) * (logic && !writing ? Math.min(1.85,1/zoom) : 1) }} onDoubleClick={e => {
       e.stopPropagation();
       if (!(e.target as HTMLElement).closest('textarea,button,a')) enter();
     }}>
-    <NodeResizer isVisible={selected} minWidth={125} minHeight={58} color="var(--workspace-accent)"/>
+    <NodeResizer isVisible={selected && (writing || mode === '全文')} minWidth={125} minHeight={58} color="var(--workspace-accent)"/>
     <Handle type="target" position={Position.Left}/>
     <div className="kb-card-tools nodrag">
       <button aria-label={b.window ? '进入空间' : '打开节点'} onClick={enter}><ArrowUpRight size={14}/></button>
+      <button className="kb-alert" aria-label={b.window ? '移除窗口' : b.ref ? '移除引用' : '删除节点'} onClick={() => remove({ids:[b.id]})}><Trash2 size={14}/></button>
       <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={14}/></button>
     </div>
-    {writing ? <Editor compact b={b}/> : <div className="kb-card-content nowheel">
+    {writing ? <Editor compact b={b}/> : <div className="kb-card-content">
       {b.compact && <small>组合 · {count} 项</small>}
       {b.window ? <>
         <button className="kb-entry nodrag" onClick={enter}>↗ {name}</button>
@@ -51,19 +72,45 @@ function Card({data, selected}: NodeProps<CardNode>) {
     <Handle type="source" position={Position.Right}/>
   </div>;
 }
+// Attach to facing sides even for a backward or vertical relationship.
+function RelationEdge(props: EdgeProps) {
+  const a = useInternalNode(props.source), b = useInternalNode(props.target);
+  if (!a || !b) return null;
+  const center = (node: typeof a) => {
+    const {x,y} = node.internals.positionAbsolute;
+    const w = (node.width || 0)/2, h = (node.height || 0)/2;
+    return {x:x+w,y:y+h,w,h};
+  };
+  const start = center(a), end = center(b);
+  const dx = end.x-start.x, dy = end.y-start.y;
+  const vertical = Math.abs(dy)-start.h-end.h > Math.abs(dx)-start.w-end.w;
+  const direction = Math.sign(vertical ? dy : dx);
+  const [path,labelX,labelY] = getBezierPath({
+    sourceX:start.x + (vertical ? 0 : direction*start.w),
+    targetX:end.x - (vertical ? 0 : direction*end.w),
+    sourceY:start.y + (vertical ? direction*start.h : 0),
+    targetY:end.y - (vertical ? direction*end.h : 0),
+    sourcePosition:vertical ? dy > 0 ? Position.Bottom : Position.Top : dx > 0 ? Position.Right : Position.Left,
+    targetPosition:vertical ? dy > 0 ? Position.Top : Position.Bottom : dx > 0 ? Position.Left : Position.Right,
+  });
+  return <BaseEdge path={path} labelX={labelX} labelY={labelY} markerEnd={props.markerEnd}
+    label={props.label} style={props.style} labelStyle={props.labelStyle}
+    labelBgStyle={props.labelBgStyle} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
+}
+const edgeTypes = {relation: RelationEdge};
 const types = {card: Card};
 type Props = {page: NotePage; windowBlock?: NoteBlock};
 
 function Surface({page, windowBlock}: Props) {
-  const {d, change, select, selected, edit, link, jump, upload} = useDesk();
+  const {d, change, select, selected, edit, editing, link, jump, upload, menu, remove} = useDesk();
   const flow = useReactFlow<CardNode>();
   const [boxSelect, setBoxSelect] = useState(false);
   const [local, setLocal] = useState<string[]>([]);
-  const logic = !windowBlock && page.view === 'graph';
-  const key = logic ? 'graph' : 'canvas';
-  const ids = windowBlock ? local : selected;
+  const {zoom} = useViewport();
+  const logic = zoom < .75;
+  const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
   const choose = windowBlock ? setLocal : select;
-  const camera = windowBlock ? windowBlock.camera : page[key];
+  const camera = windowBlock ? windowBlock.camera : page.canvas;
   const all = d.blocks.filter(b => b.place === page.id);
   const shown = all.filter(b => !b.compact || all.find(i => i.group === b.group) === b);
   // Map endpoints for painting only. Saved links always identify the real blocks.
@@ -87,10 +134,12 @@ function Surface({page, windowBlock}: Props) {
     const source = endpoint(a), target = endpoint(b);
     if (!source || !target || source === target) return;
     if (edges.some(e => e.source === source && e.target === target && e.label === name)) return;
+    const labeled = logic || ids.includes(source) || ids.includes(target);
     const color = main ? '#8771cb' : '#9992ae';
-    edges.push({id, source, target, label: name, type: 'default', animated: false,
-      markerEnd: {type: MarkerType.ArrowClosed, color}, style: {stroke: color, strokeWidth: 1.6},
-      labelStyle: {fontSize: 12, fill: '#665789'}, labelBgBorderRadius: 5});
+    edges.push({id, source, target, label: name, type: 'relation', animated: false,
+      markerEnd: {type: MarkerType.ArrowClosed, color}, style: {stroke: color, strokeWidth: logic ? Math.min(4,1.7/zoom) : 1.4, opacity: logic ? 1 : .62},
+      labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(2,1/zoom), fill: '#665789'},
+      labelBgStyle:{opacity:labeled ? .96 : 0,fill:'#f4f0ff'}});
   }
   if (logic) for (const b of d.blocks) {
     if (b.parent) edge('parent-' + b.id, b.parent, b.id, '包含', true);
@@ -105,12 +154,12 @@ function Surface({page, windowBlock}: Props) {
     ? shown.filter(i => i.id === focus || edges.some(e => (e.source === focus && e.target === i.id) || (e.target === focus && e.source === i.id))) : shown;
   const nodes: CardNode[] = visible.map(b => ({
     id: b.id, type: 'card', selected: ids.includes(b.id),
-    position: {x: b[key].x, y: b[key].y}, width: b[key].width, height: b.compact ? 74 : b[key].height,
+    position: {x: b.canvas.x, y: b.canvas.y}, width: cardWidth(b,zoom,editing), height: cardHeight(b,zoom,editing),
     // These cards have explicit dimensions. Keep handle bounds across controlled
     // updates even when an endpoint has just reappeared after ungrouping.
     handles: [
-      {type:'target',position:Position.Left,x:-6,y:(b.compact ? 74 : b[key].height)/2-6,width:12,height:12},
-      {type:'source',position:Position.Right,x:b[key].width-6,y:(b.compact ? 74 : b[key].height)/2-6,width:12,height:12},
+      {type:'target',position:Position.Left,x:-6,y:(cardHeight(b,zoom,editing))/2-6,width:12,height:12},
+      {type:'source',position:Position.Right,x:cardWidth(b,zoom,editing)-6,y:(cardHeight(b,zoom,editing))/2-6,width:12,height:12},
     ],
     data: { block: b, logic, embedded: !!windowBlock, count: all.filter(i => i.group === b.group).length },
   }));
@@ -138,20 +187,24 @@ function Surface({page, windowBlock}: Props) {
   function create(x: number, y: number, parent = '') {
     const id = uid();
     change(n => {
-      const b = append(n, page.id, logic ? '## ' : '', parent);
+      const b = append(n, page.id, '', parent);
       b.id = id;
-      Object.assign(b[key], { x, y });
+      Object.assign(b.canvas, { x, y });
     });
     choose([id]); edit(id);
   }
-  return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : logic ? '逻辑网络视野' : '自由画布视野'}
+  return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
     tabIndex={0} onKeyDown={e => {
-      if (!logic || !ids.length || !['Tab', 'Enter'].includes(e.key) || (e.target as HTMLElement).closest('button,textarea,select,input')) return;
+      if (!ids.length || (e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault(); e.stopPropagation(); remove({ids}); return;
+      }
+      if (!['Tab','Enter'].includes(e.key) || e.shiftKey) return;
       const b = blockBy(d, ids[0]);
       if (!b || b.page !== page.id) return;
       e.preventDefault();
       const child = e.key === 'Tab';
-      create(b.graph.x + (child ? 292 : 0), b.graph.y + (child ? 0 : 150), child ? b.id : b.parent);
+      create(b.canvas.x + (child ? b.canvas.width + 58 : 0), b.canvas.y + (child ? 0 : b.canvas.height + 60), child ? b.id : b.parent);
     }}
     onDoubleClick={e => {
       if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
@@ -165,16 +218,18 @@ function Surface({page, windowBlock}: Props) {
       const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY});
       Array.from(e.dataTransfer.files).forEach((file, i) => upload(file, windowBlock?.id, { x: point.x + i * 36, y: point.y + i * 36 }));
     }}>
-    <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edges={edges} minZoom={.15} maxZoom={3}
+    <ReactFlow<CardNode> nodes={nodes} nodeTypes={types} edgeTypes={edgeTypes} edges={edges} minZoom={.15} maxZoom={3}
       nodeDragThreshold={0} zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={['Meta','Control','Shift']}
       selectionOnDrag={boxSelect} panOnDrag={!boxSelect} selectionMode={SelectionMode.Partial}
       defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
       onMoveEnd={(_, v) => change(n => {
         if (windowBlock) { const b = blockBy(n, windowBlock.id); if (b) b.camera = v; }
-        else if (pageBy(n, page.id)) pageBy(n, page.id)[key] = v;
+        else if (pageBy(n, page.id)) pageBy(n, page.id).canvas = v;
       }, false)}
       onPaneClick={() => { choose([]); edit(''); }}
+      onNodeContextMenu={(e,node) => { e.preventDefault(); menu(node.id); }}
       onNodeClick={(e, node) => {
+        if (!(e.target as HTMLElement).closest('button,textarea,input,a,select')) container.current?.focus({preventScroll:true});
         if (node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));
       }}
       onNodesChange={changes => {
@@ -195,12 +250,12 @@ function Surface({page, windowBlock}: Props) {
             if (c.type === 'position' && c.position) {
               if (b.group && b.compact) for (const other of n.blocks) {
                 if (other !== b && other.group === b.group) {
-                  other[key].x += c.position.x - b[key].x;
-                  other[key].y += c.position.y - b[key].y;
+                  other.canvas.x += c.position.x - b.canvas.x;
+                  other.canvas.y += c.position.y - b.canvas.y;
                 }
               }
-              Object.assign(b[key], c.position);
-            } else if (c.type === 'dimensions' && c.dimensions) Object.assign(b[key], c.dimensions);
+              Object.assign(b.canvas, c.position);
+            } else if (c.type === 'dimensions' && c.dimensions) Object.assign(b.canvas, c.dimensions);
           }
         }, false);
       }}
@@ -208,13 +263,16 @@ function Surface({page, windowBlock}: Props) {
       onEdgeClick={(_, e) => {
         const l = d.links.find(i => i.id === e.id);
         if (l) link(l.start, l.end, l.id);
-        else if (e.id.startsWith('parent-')) link(e.source, e.target, e.id);
+        else if (e.id.startsWith('parent-')) {
+          const child = blockBy(d,e.id.slice(7));
+          if (child?.parent) link(child.parent,child.id,e.id);
+        } else if (e.id.startsWith('ref-')) menu(e.id.slice(4));
       }}>
       <Background gap={21} size={1.1} color="#d9d7e1"/>
     </ReactFlow>
     {!all.length && <div className="kb-empty">双击空白处书写，或拖入图片和文件</div>}
     {logic && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}
-      onChange={e => change(n => { pageBy(n).filter = e.target.value as NotePage['filter']; })}>
+      onChange={e => change(n => { pageBy(n,page.id).filter = e.target.value as NotePage['filter']; })}>
       <option>全部关系</option><option>文档主干</option><option>局部关系</option>
     </select>}
     <div className="kb-tools">
@@ -224,11 +282,12 @@ function Surface({page, windowBlock}: Props) {
         create(v.x - 115, v.y - 66);
       }}><Plus size={17}/></button>
       {!windowBlock && <button aria-label="框选" aria-pressed={boxSelect} onClick={() => setBoxSelect(!boxSelect)}><SquareDashedMousePointer size={16}/></button>}
-      <button aria-label="缩小" onClick={() => flow.zoomOut()}><Minus size={15}/></button>
+      <button title="缩小查看逻辑关系" aria-label="缩小" onClick={() => flow.zoomOut()}><Minus size={15}/></button>
       <Zoom/>
       <button aria-label="放大" onClick={() => flow.zoomIn()}><Plus size={15}/></button>
       <button aria-label="适应全部" onClick={() => flow.fitView({padding: .2})}><Maximize size={15}/></button>
       {!windowBlock && <button aria-label="定位选中项" onClick={() => flow.fitView({nodes:ids.map(id => ({id})), maxZoom: 1})}><Crosshair size={16}/></button>}
+      {!windowBlock && <button className="kb-alert" title="删除页面和画布" aria-label="删除页面和画布" onClick={() => remove({page:page.id})}><Trash2 size={16}/></button>}
     </div>
   </div>;
 }

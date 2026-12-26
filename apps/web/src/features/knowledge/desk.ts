@@ -2,7 +2,10 @@ import { createContext, useContext } from 'react';
 import type { Library, NoteBlock, NotePage } from '@/lib/v1-types';
 import type { Change } from './model';
 
+import type { Removal } from './deletion';
+
 export type Desk = {
+  remove: (target: Removal) => void;
   d: Library; p: NotePage; change: Change;
   open: (page: string, target?: string) => void;
   locate: (id: string) => void;

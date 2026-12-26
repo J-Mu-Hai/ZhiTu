@@ -48,7 +48,7 @@ export function Navigation({show, rename, legacy}: {
           </button>
           <button className="kb-name" title={title(i)} onClick={() => open(i.id)} onDoubleClick={() => rename(i.id)}>{title(i)}</button>
           <button aria-label="新建子页" onClick={() => create(i.id)}><Plus/></button>
-          <button aria-label="页面操作" onClick={() => rename(i.id)}><Ellipsis/></button>
+          <button aria-label="页面操作" onClick={() => {sidebar?.dismiss();rename(i.id);}}><Ellipsis/></button>
         </div>
         {!i.folded && tree(i.id, depth+1)}
       </div>;
@@ -86,7 +86,7 @@ export function Navigation({show, rename, legacy}: {
 }
 
 export function Naming({action, id, close}: {action:string; id:string; close:()=>void}) {
-  const {d,p,change,open} = useDesk();
+  const {d,p,change,open,remove} = useDesk();
   const section = d.sections.find(s => s.id === p.section)!;
   const page = pageBy(d,id);
   const book = d.books.find(b => b.id === section.book)!;
@@ -130,6 +130,7 @@ export function Naming({action, id, close}: {action:string; id:string; close:()=
       }}>从目录移除，保留画布</button>}
     </>}
     <button className="primary">保存名称</button>
+    {page && <button type="button" className="kb-alert" onClick={() => remove({page:id})}>删除页面和画布</button>}
   </form>;
 }
 

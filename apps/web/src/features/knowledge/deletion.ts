@@ -1,0 +1,72 @@
+import type { Library } from '@/lib/v1-types';
+import { addPage, ancestors, append, blockBy, pageBy } from './model';
+
+export type Removal = {ids: string[]} | {page: string};
+
+export function planRemoval(d: Library, target: Removal, cascade: boolean) {
+  const pages = new Set<string>();
+  const ids = new Set('ids' in target ? target.ids : []);
+  if ('page' in target) {
+    pages.add(target.page);
+    if (cascade) for (const p of d.pages) {
+      if (ancestors(d.pages,p).some(a => a.id === target.page)) pages.add(p.id);
+    }
+  }
+  for (const b of d.blocks) {
+    if (pages.has(b.page) || (b.window && pages.has(b.window))) ids.add(b.id);
+  }
+  for (const b of d.blocks) if (b.ref && ids.has(b.ref)) ids.add(b.id);
+  const removed = d.blocks.filter(b => ids.has(b.id));
+  const links = d.links.filter(l => ids.has(l.start) || ids.has(l.end));
+  const returning = d.blocks.filter(b => !ids.has(b.id) && pages.has(b.place));
+  const lifted = d.blocks.filter(b => !ids.has(b.id) && b.parent && ids.has(b.parent));
+  return {pages,ids,removed,links,returning,lifted};
+}
+
+export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
+  const {pages,ids,removed,returning,lifted} = planRemoval(d,target,cascade);
+  const current = pageBy(d);
+  const root = 'page' in target ? pageBy(d,target.page) : undefined;
+  for (const b of lifted) {
+    while (b.parent && ids.has(b.parent)) b.parent = blockBy(d,b.parent).parent;
+  }
+  for (const b of returning) {
+    b.place = b.page;
+    b.group = '';
+    b.compact = false;
+  }
+  d.links = d.links.filter(l => !ids.has(l.start) && !ids.has(l.end));
+  d.blocks = d.blocks.filter(b => !ids.has(b.id));
+  d.pages = d.pages.filter(p => !pages.has(p.id));
+  const entrances = new Set(d.blocks.map(b => b.window));
+  const lost = new Set(removed.map(b => b.window));
+  for (const p of d.pages) {
+    if (p.focus && ids.has(p.focus)) p.focus = '';
+    if (p.parent && pages.has(p.parent)) {
+      p.parent = root?.parent || '';
+      p.hidden = false;
+    }
+    if (lost.has(p.id) && !entrances.has(p.id)) {
+      p.hidden = false;
+      for (const a of ancestors(d.pages,p)) { a.hidden = false; a.folded = false; }
+    }
+  }
+  const groups = new Map<string,number>();
+  for (const b of d.blocks) if (b.group) groups.set(b.group,(groups.get(b.group) || 0)+1);
+  for (const b of d.blocks) if (b.group && groups.get(b.group) === 1) {
+    b.group = ''; b.compact = false;
+  }
+  if (root) {
+    const siblings = d.pages.filter(p => p.section === root.section);
+    let fallback = (root.parent && pageBy(d,root.parent)) || siblings.find(p => !p.hidden) || siblings[0];
+    if (!fallback) {
+      fallback = addPage(d,root.section);
+      append(d,fallback.id);
+    }
+    if (!siblings.some(p => !p.hidden && !p.parent)) {
+      const top = ancestors(d.pages,fallback)[0] || fallback;
+      top.hidden = false;
+    }
+    if (pages.has(current.id)) d.current = fallback.id;
+  }
+}

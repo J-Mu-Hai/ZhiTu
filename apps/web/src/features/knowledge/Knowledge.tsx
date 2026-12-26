@@ -1,7 +1,7 @@
 'use client';
 
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Cloud, Download, FileText, ListTree, Network, Shapes, Undo2, X } from 'lucide-react';
+import { ChevronRight, Cloud, Download, FileText, ListTree, Shapes, Undo2, X } from 'lucide-react';
 import { WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
 import { WebMemories } from '@/features/profile/WebMemories';
 import { assetDownloadUrl, uploadAsset, v1Fetch, webAuth } from '@/lib/v1-api';
@@ -9,13 +9,15 @@ import type { CanvasEntry, NoteBlock, NotePage, TextNodeEntry } from '@/lib/v1-t
 import { useLibrary } from './useLibrary';
 import { addPage, ancestors, append, blockBy, download, exportText, pageBy, title, uid } from './model';
 import { DeskContext, type Desk } from './desk';
+import type { Removal } from './deletion';
+import { DeleteDialog } from './DeleteDialog';
 import { Board } from './Board';
 import { Document } from './Document';
 import { Inspector, Naming, Navigation } from './Navigation';
 import { ImportNotes } from './ImportNotes';
 import { Compare, NodeMenu, Picker, Relation, Selection } from './Actions';
 
-const views = [['doc','文档',FileText],['canvas','自由画布',Shapes],['graph','逻辑网络',Network]] as const;
+const views = [['doc','文档',FileText],['canvas','自由画布',Shapes]] as const;
 
 export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const {data:d, change, undo, canUndo, status, flush, message, setMessage} = useLibrary();
@@ -23,6 +25,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const [panel,setPanel] = useState(false);
   const [legacy,setLegacy] = useState(false);
   const [dialog,show] = useState('');
+  const [removal,setRemoval] = useState<Removal>();
   const [id,setId] = useState('');
   const [relation,setRelation] = useState<{start:string; end?:string; existing?:string}>({start:''});
   const [editing,edit] = useState('');
@@ -149,6 +152,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   }
   const desk: Desk = {d,p,change,open,locate,select,selected:active,editing,insert,add,upload,jump,error:setMessage,
     edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
+    remove: target => { setRemoval(target); show('删除'); },
     menu: i => { setId(i); show('节点'); },
     link: (start,end,existing) => {setRelation({start,end,existing});show('关系');}};
   return <DeskContext.Provider value={desk}>
@@ -187,6 +191,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         <div className="kb-dialog-inner">
           <button className="kb-close" aria-label="关闭" onClick={close}><X/></button>
           {dialog === '导入' ? <ImportNotes close={close}/> : dialog === '节点' ? <NodeMenu id={id} close={close}/>
+          : dialog === '删除' && removal ? <DeleteDialog target={removal} close={close}/>
           : dialog === '关系' ? <Relation {...relation} close={close}/> : dialog === '比较' ? <Compare/>
           : ['引用知识','嵌入已有画布'].includes(dialog) ? <Picker type={dialog} close={close}/>
           : dialog === '导出' ? <>

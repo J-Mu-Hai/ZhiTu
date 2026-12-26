@@ -7,7 +7,7 @@ import { useDesk } from './desk';
 import { Board } from './Board';
 
 function Window({b, path}: {b: NoteBlock; path: string[]}) {
-  const { d, open, change, menu } = useDesk();
+  const { d, open, change, menu, remove } = useDesk();
   const page = pageBy(d, b.window);
   const cycle = path.includes(page.id);
   const expand = !cycle && (b.display === '展开为章节' || b.display === '只展开内容');
@@ -35,6 +35,7 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
       }}>◢</button>
     </div>}
     {cycle && <small>循环嵌入 · 点击跳转</small>}
+    <button className="kb-alert" onClick={() => remove({ids:[b.id]})}>移除窗口</button>
     {path.length > 1 && <button onClick={() => menu(b.id)}>窗口设置</button>}
   </section>;
 }
