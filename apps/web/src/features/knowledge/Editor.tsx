@@ -4,13 +4,13 @@ import 'katex/dist/katex.min.css';
 import { memo, useLayoutEffect, useEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
-import { append, blockBy, collect, heading, uid } from './model';
+import { blockBy, heading } from './model';
 import { splitHeadings } from './markdown';
 import { Formula, FormulaEditor, normalizeMath } from './formula';
 import { Demo, DemoEditor } from './Demo';
 
-const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(math, { throwOnError: false });
-const templates: Record<string, string> = {
+export const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(math, { throwOnError: false });
+export const templates: Record<string, string> = {
   '文字': '', '标题': '## ', '列表': '- ', '表格': '| 列一 | 列二 |\n| --- | --- |\n|   |   |\n',
   '代码': '```\n\n```\n', '引用': '> ',
 };
@@ -39,13 +39,12 @@ export function Editor({ b, compact = false, large = false }: { b: NoteBlock; co
 }
 
 function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compact?: boolean; large?:boolean }) {
-  const { d, change, edit, insert, upload, beside, p, select, link } = useDesk();
+  const { d, change, edit, insert, upload, beside, p } = useDesk();
   const ref = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const live = blockBy(d, b.id) ?? b;
   const titleField = live.title !== undefined;
   const [slash, setSlash] = useState(-1);
-  const [range, setRange] = useState<[number, number]>();
   // The card inside React Flow receives its block through the node store, which
   // updates one render behind the library. Keep the editor's own draft so an IME
   // composition is never reset by that stale value prop between keystrokes.
@@ -92,35 +91,6 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
   function openBody() {
     setBodyOpen(true);
     requestAnimationFrame(() => ref.current?.focus());
-  }
-  function extract(action: string) {
-    if (!range) return;
-    const [start, end] = range;
-    const chosen = draft.slice(start, end);
-    const id = start === 0 ? b.id : uid();
-    change(n => {
-      const item = blockBy(n,b.id);
-      const before = item.text.slice(0,start);
-      const after = item.text.slice(end);
-      const parent = item.heading && start ? item.id : item.parent;
-      function afterBlock(previous: NoteBlock, text: string) {
-        const next = append(n,item.page,text,parent);
-        next.place = item.place;
-        n.blocks.pop();
-        n.blocks.splice(n.blocks.indexOf(previous)+1,0,next);
-        return next;
-      }
-      item.text = before;
-      const target = start ? afterBlock(item,chosen) : item;
-      target.id = id;
-      target.text = chosen;
-      target.heading = true;
-      if (after.trim()) afterBlock(target,after);
-      if (action === '提为子页') collect(n,[id],true);
-    });
-    edit('');
-    if (action === '关联已有知识') link(id);
-    if (action === '设为知识节点') select([id]);
   }
   function update(text: string) {
     change(next => {
@@ -190,10 +160,6 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
         setDraft(value);
         update(value);
       }}
-      onSelect={e => {
-        const {selectionStart:a,selectionEnd:z,value} = e.currentTarget;
-        setRange(!large && !compact && !b.source && b.page === p.id && value.slice(a,z).trim() ? [a,z] : undefined);
-      }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={e => {
         composing.current = false;
@@ -227,10 +193,6 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
         }
         if (!large && !compact && p.view === 'doc' && event.relatedTarget !== titleRef.current) edit('');
       }}/>}
-    {range && <div className="kb-wrap" onMouseDown={e => e.preventDefault()}>
-      {['设为知识节点','关联已有知识','提为子页'].map(action =>
-        <button key={action} onClick={() => extract(action)}>{action}</button>)}
-    </div>}
     {slash >= 0 && <div className="kb-slash" role="menu" onMouseDown={e => e.preventDefault()}>
       {commands.map(key => <button role="menuitem" key={key} onClick={() => choose(key)}>{key}</button>)}
     </div>}
