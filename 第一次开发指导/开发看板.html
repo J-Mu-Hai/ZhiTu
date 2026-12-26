@@ -472,6 +472,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-056　知识库画布节点边框</h3>
 <ul><li>状态：REVIEW。依赖 ZT-055。所有节点在未选中、无悬停时显示实线边框，选中时使用主题色加粗，切换状态不改变节点尺寸。</li></ul>
 </article>
+<article id="ZT-057" class="record">
+<h3>ZT-057　知识库体验反馈与复核</h3>
+<ul><li>状态：REVIEW。依赖 ZT-056。见 <a href="%E7%9F%A5%E8%AF%86%E5%BA%93%E4%BD%93%E9%AA%8C%E4%BC%98%E5%8C%96%E6%B8%85%E5%8D%95.md">知识库体验优化清单</a>。保留零散反馈原话，按 GitHub 版本核实已做改动，单列尚待确认的观察。验收时可任选一个实际卡点，检查能否追踪到复核结果。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -759,6 +763,8 @@ td:first-child { min-width: 100px; }
 <ul><li>自由画布双击空白改为创建小尺寸文本节点，先编辑标题（支持中文组合输入），按 Enter 进入正文并扩展到常用正文尺寸；新增可选 <code>title</code> 字段，旧节点继续使用原 <code>text</code>。单击添加菜单中的「文本节点」使用相同行为。</li><li>移除随缩放切换标题、摘要、全文和放大字号的逻辑，节点内容与尺寸不再随缩放变化；节点菜单移除「画布展示」设置。自由画布仍保留缩放、逻辑连线与键盘 <code>0</code> 恢复 100%。</li><li>隔离环境知识库 12 项浏览器用例与手机触控用例通过；TypeScript、ESLint、知识库后端测试与 Ruff 通过。</li></ul>
 <h2>2026-12-26 · ZT-056 知识库画布节点边框</h2>
 <ul><li>移除普通文本节点的透明样式及其判断，所有卡片统一使用灰紫色实线边框，选中时增加主题色外轮廓。</li><li>首轮隔离测试因未设置 V1_WEB_ORIGINS 导致注册受阻。配置独立测试来源后，桌面中文输入、标题正文与缩放、390×844 手机触控模拟共 3 项通过（40.1 秒）。未验证 Android 真机。</li></ul>
+<h2>2026-12-26 · ZT-057 知识库体验优化清单</h2>
+<ul><li>对比远程分支，以 codex/zt052-knowledge 的 a3d2b01 为基线。核对中文输入、公式、演示、添加菜单、标题正文、缩放和边框等改动。依据 ADR-024 记录当前缩放行为。</li><li>调用项目解析器复核信息论示例，得到 4 页、3 个窗口、20 条关系。演示导出 Markdown 再导入得到普通文本。两个观察独立记录，未将其认定为用户反馈的原因。本次仅改文档，未重新运行界面和真机测试。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>
