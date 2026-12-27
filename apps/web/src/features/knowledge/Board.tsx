@@ -18,7 +18,11 @@ import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
 import { demoSeed } from './Demo';
 
-type CardNode = Node<{block: NoteBlock; summary?:Region;scale:number;snap?:boolean; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
+type CardNode = Node<{block: NoteBlock; summary?:Region;snap?:boolean; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
+
+function titleFont(b:NoteBlock){
+  return Math.min(Math.max(20,b.font||16),Math.max(14,(b.canvas.height-16)/1.4));
+}
 
 function presentation(b: NoteBlock, editing: string) {
   if (!b.window && !b.ref && editing === b.id) return '原位编辑';
@@ -62,7 +66,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
   return <div className="kb-card"
     title={!writing && !b.window ? '双击查看详情 · 右键或 Alt + 左键拖动连线' : undefined}
     data-snap={data.snap} data-active={selected} data-mode={writing ? '原位编辑' : mode}
-    style={{ fontSize: data.logic ? Math.max(b.font||16,Math.min(42,13/data.scale)) : b.font || 16 }} onDoubleClick={e => {
+    style={{fontSize:data.logic?titleFont(b):b.font||16}} onDoubleClick={e => {
       e.stopPropagation();
       if (!writing && !(e.target as HTMLElement).closest('textarea,input,button,a')) enter();
     }}>
@@ -95,11 +99,11 @@ function cardBox(b:NoteBlock, editing:string, override?:NoteBlock['canvas']) {
 type Relation = Edge<{start:Center;end:Center;boxes:Center[];logical:boolean},'relation'>;
 function RelationEdge(props: EdgeProps<Relation>) {
   if (!props.data) return null;
-  const {start,end,boxes,logical}=props.data;
-  const [path,labelX,labelY]=route(start,end,boxes,logical);
+  const {start,end,boxes}=props.data;
+  const [path,labelX,labelY]=route(start,end,boxes);
   return <BaseEdge path={path} labelX={labelX} labelY={labelY} markerEnd={props.markerEnd}
     label={props.label} style={props.style} labelStyle={props.labelStyle}
-    labelBgStyle={props.labelBgStyle} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
+    labelBgStyle={props.labelBgStyle} interactionWidth={Math.max(5,Number(props.style?.strokeWidth)*7)} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
 }
 const edgeTypes = {relation: RelationEdge};
 const types = {card: Card};
@@ -114,7 +118,15 @@ function Surface({page, windowBlock}: Props) {
   const addTimer = useRef(0);
   useEffect(() => () => clearTimeout(addTimer.current), []);
   const {zoom,x:vx,y:vy} = useViewport();
-  const logic = zoom < .75;
+  // View preferences stay on this device. Zoom never changes the user's choice.
+  const key='zhitu.cards.v1:'+page.id+':'+(page.activeRegion||'');
+  const [titles,setTitles]=useState(()=>{
+    try{return !windowBlock && localStorage.getItem(key)==='title';}catch{return false;}
+  });
+  function displayMode(value:boolean){
+    setTitles(value);
+    try{localStorage.setItem(key,value?'title':'full');}catch{/* storage disabled */}
+  }
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
   const choose = windowBlock ? setLocal : select;
   function dismiss() {
@@ -137,7 +149,7 @@ function Surface({page, windowBlock}: Props) {
   if(!windowBlock) for(const b of all) {
     const chain=path(page,b.region);
     const inner=chain.slice(page.activeRegion?chain.findIndex(i=>i.id===page.activeRegion)+1:0);
-    const index=inner.findIndex((r,i)=>r.folded||zoom<(i===0 ? .19 : .32));
+    const index=inner.findIndex(r=>r.folded);
     if(index<0) continue;
     for(const item of inner.slice(index))hidden.add(item.id);
     const r=inner[index],id='region:'+r.id;
@@ -169,17 +181,32 @@ function Surface({page, windowBlock}: Props) {
   const [resize,setResize]=useState<{id:string;box:NoteBlock['canvas']}>();
   const preview:Preview=(id,box)=>setResize(box?{id,box}:undefined);
   const [positions,setPositions]=useState(new Map<string,{x:number;y:number}>());
+  const titleOnly=(b:NoteBlock)=>titles && !b.window && !b.compact && !summaries.has(b.id) && editing!==b.id;
+  const offsets=new Map<string,{x:number;y:number}>();
   const boxes = new Map(shown.map(b=>{
     const box=cardBox(b,editing,resize?.id===b.id?resize.box:undefined);
+    if(titleOnly(b)){
+      // Keep original centers and dimensions in storage, including on drag.
+      const units=Array.from(label(d,b)).reduce((n,c)=>n+(/^[ -~]$/.test(c) ? .57 : 1),0);
+      const font=titleFont(b);
+      const width=Math.min(box.width,Math.max(112,Math.min(300,Math.ceil(units*font)+36)));
+      const height=Math.min(box.height,Math.ceil(font*(units*font>width-28?2.8:1.45))+20);
+      const offset={x:(box.width-width)/2,y:(box.height-height)/2};
+      offsets.set(b.id,offset);
+      box.position={x:box.position.x+offset.x,y:box.position.y+offset.y};
+      box.width=width;box.height=height;
+      box.center.w=width/2;box.center.h=height/2;
+    }
     const position=positions.get(b.id);
     if (position) {
-      box.position=position;
-      box.center.x=position.x+box.center.w;
-      box.center.y=position.y+box.center.h;
+      const shift=offsets.get(b.id);
+      box.position={x:position.x+(shift?.x||0),y:position.y+(shift?.y||0)};
+      box.center.x=box.position.x+box.center.w;
+      box.center.y=box.position.y+box.center.h;
     }
     return [b.id,box];
   }));
-  const centers=Array.from(boxes.values(),b=>b.center);
+  const centers:Center[]=[];
   const groups = new Map<string,number>();
   for (const b of all) if (b.group) groups.set(b.group,(groups.get(b.group)||0)+1);
   const [hovered,hover]=useState('');
@@ -198,19 +225,18 @@ function Surface({page, windowBlock}: Props) {
     }
     if (edges.some(e => e.source === source && e.target === target && e.label === name && Boolean(e.style?.strokeDasharray)===!main && e.id.startsWith('parent-')===id.startsWith('parent-'))) return;
     const related = ids.includes(source) || ids.includes(target) || hovered===source || hovered===target;
-    const showName = !main || !['包含','递进'].includes(name);
-    const labeled = aggregate||related && showName && (ids.length===1||!!hovered) && !positions.size && !resize;
+    const labeled = aggregate;
     const faded = (!!hovered||ids.length>0) && !related;
     const color = main ? '#8163cc' : '#497d9b';
     edges.push({id, source, target, reconnectable:source===a&&target===b&&!id.startsWith('ref-'), data:{start,end,boxes:centers,logical:!main}, label: name, type: 'relation', animated: false,
       markerEnd: !main || id.startsWith('parent-') ? undefined : {type: MarkerType.ArrowClosed, color}, className:main?'kb-trunk':'kb-association',
-      style: {stroke:color, strokeDasharray:main?undefined:(6/zoom)+' '+(5/zoom), strokeWidth:(related?2.2:1.5)/zoom, opacity:faded ? .14 : related ? 1 : main ? .8 : .6},
-      labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(2,1/zoom), fill: '#665789'},
+      style: {stroke:color, strokeDasharray:main?undefined:(6/zoom)+' '+(5/zoom), strokeWidth:(related?2:main?1.45:1.18)/zoom, opacity:faded ? .14 : related ? 1 : main ? .8 : .6},
+      labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(5,1/zoom), fill: '#665789'},
       labelBgStyle:{opacity:labeled ? .96 : 0,fill:'#f4f0ff'}});
   }
   for (const b of d.blocks) {
     if (b.parent) edge('parent-' + b.id, b.parent, b.id, b.parentLabel || '包含', true);
-    if (logic && b.ref && page.filter !== '文档主干') edge('ref-' + b.id, b.id, b.ref, '引用');
+    if (b.ref && page.filter !== '文档主干') edge('ref-' + b.id, b.id, b.ref, '引用');
   }
   const spine = page.filter==='文档主干'
     ? new Map(ordered(documentBlocks(d,page.id)).map((b,i)=>[b.id,i])) : undefined;
@@ -225,6 +251,7 @@ function Surface({page, windowBlock}: Props) {
   const visible = page.filter === '局部关系' && focus && shown.some(i => i.id === focus)
     ? shown.filter(i => i.id === focus || edges.some(e => (e.source === focus && e.target === i.id) || (e.target === focus && e.source === i.id))) : shown;
   const visibleIds = new Set(visible.map(b=>b.id));
+  for(const b of visible)centers.push(boxes.get(b.id)!.center);
   const displayed = edges.filter(e=>visibleIds.has(e.source) && visibleIds.has(e.target) &&
     (page.filter!=='局部关系' || !focus || !visibleIds.has(focus) || e.source===focus || e.target===focus));
   const nodes: CardNode[] = visible.map(b => {
@@ -235,7 +262,7 @@ function Surface({page, windowBlock}: Props) {
         {type:'target',position:Position.Left,x:-6,y:height/2-6,width:12,height:12},
         {type:'source',position:Position.Right,x:width-6,y:height/2-6,width:12,height:12},
       ],
-      data:{block:b,scale:zoom,logic:!windowBlock&&zoom<.68,snap:drag?.target===b.id,summary:summaries.get(b.id)?.r,preview,embedded:!!windowBlock,count:summaries.get(b.id)?.count || (b.group ? groups.get(b.group)||1 : 1)},
+      data:{block:b,logic:titleOnly(b),snap:drag?.target===b.id,summary:summaries.get(b.id)?.r,preview,embedded:!!windowBlock,count:summaries.get(b.id)?.count || (b.group ? groups.get(b.group)||1 : 1)},
     };
   });
   const container = useRef<HTMLDivElement>(null);
@@ -459,7 +486,8 @@ function Surface({page, windowBlock}: Props) {
         const moves=new Map<string,{x:number;y:number}>();
         let moving=false;
         for (const c of changes) if (c.type==='position' && c.position) {
-          moves.set(c.id,c.position);
+          const shift=offsets.get(c.id);
+          moves.set(c.id,{x:c.position.x-(shift?.x||0),y:c.position.y-(shift?.y||0)});
           moving ||= !!c.dragging;
         }
         if (!moves.size) return;
@@ -515,6 +543,10 @@ function Surface({page, windowBlock}: Props) {
       <button aria-label="缩小画布"  onClick={()=>{remember();void flow.zoomOut({duration:160});}}>−</button>
       <button title="恢复 100%" onClick={()=>{remember();void flow.zoomTo(1,{duration:180});}}>{Math.round(zoom*100)}%</button>
       <button aria-label="放大画布" onClick={()=>{remember();void flow.zoomIn({duration:160});}}>＋</button>
+    {all.length>0 && <div className="kb-card-modes" role="group" aria-label="节点显示">
+      <button aria-pressed={!titles} onClick={()=>displayMode(false)}>全文</button>
+      <button aria-pressed={titles} onClick={()=>displayMode(true)}>仅标题</button>
+    </div>}
     </div>}
     {!windowBlock && all.length>0 && <button className="kb-fit" title="适应全部可见节点"
       onClick={fitAll}>适应全部</button>}
@@ -525,7 +557,7 @@ function Surface({page, windowBlock}: Props) {
       {drag.kind === 'box'
         ? <rect x={Math.min(drag.x,drag.x+drag.dx)} y={Math.min(drag.y,drag.y+drag.dy)}
             width={Math.max(8,Math.abs(drag.dx))} height={Math.max(8,Math.abs(drag.dy))} rx="3"/>
-        : start && end ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${vx} ${vy}) scale(${zoom})`} d={route(start,end,centers,false)[0]}/>
+        : start && end ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${vx} ${vy}) scale(${zoom})`} d={route(start,end,centers)[0]}/>
         : <line x1={drag.x} y1={drag.y} x2={drag.x+drag.dx} y2={drag.y+drag.dy}/>}
     </svg>}
     {add && <div className="kb-add-menu" style={{left: add.x, top: add.y}}
@@ -539,12 +571,12 @@ function Surface({page, windowBlock}: Props) {
       <small>双击写文本 · 长按框选 · 右键或 Alt + 左键拖线</small>
     </div>}
     {!all.length && <div className="kb-empty">双击空白处书写，或拖入图片和文件</div>}
-    {!windowBlock && (all.length>1 || logic) && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}
+    {!windowBlock && (all.length>1 || zoom<.75) && <select aria-label="关系范围" className="kb-scope" value={page.filter || '全部关系'}
       onChange={e => change(n => { pageBy(n,page.id).filter = e.target.value as NotePage['filter']; })}>
       <option>全部关系</option><option>文档主干</option><option>局部关系</option>
     </select>}
   </div>;
 }
 export function Board(props: Props) {
-  return <ReactFlowProvider><Surface {...props}/></ReactFlowProvider>;
+  return <ReactFlowProvider><Surface key={props.page.id+':'+(props.page.activeRegion||'')} {...props}/></ReactFlowProvider>;
 }

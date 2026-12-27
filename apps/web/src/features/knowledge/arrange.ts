@@ -65,7 +65,7 @@ function layered(lines:Vertex[][]):Tile {
     move(x:number,y:number) {
       for (const v of line) v.move(x+centers.get(v)!-v.width/2,y+(this.height-v.height)/2);
     },
-  }]),gap,62);
+  }]),gap,Math.min(168,62+Math.max(0,Math.max(...lines.map(line=>line.length))-3)*24));
 }
 
 function component(nodes:Vertex[]) {

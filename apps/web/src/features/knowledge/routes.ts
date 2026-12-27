@@ -1,56 +1,47 @@
-
-
 export type Center={x:number;y:number;w:number;h:number};
-type Point={x:number;y:number};
-const transpose=({x,y,w,h}:Center):Center=>({x:y,y:x,w:h,h:w});
-const swap=({x,y}:Point)=>({x:y,y:x});
 
-// Try a clear channel between rows, then either outer side. Work in board units.
-function channel(a:Center,b:Center,others:Center[],offset:number) {
-  const mid=(a.y+b.y+Math.sign(b.y-a.y)*(a.h-b.h))/2;
-  const tracks=[mid,Math.min(a.y-a.h,b.y-b.h)-offset,Math.max(a.y+a.h,b.y+b.h)+offset];
-  const low=Math.min(a.x,b.x), high=Math.max(a.x,b.x);
-  function blocked(x:number,y:number,target:number) {
-    return others.some(c=>Math.abs(c.x-x)<c.w+5 && Math.max(y,target)>c.y-c.h-5 && Math.min(y,target)<c.y+c.h+5);
-  }
-  for (const y of tracks) {
-    if (Math.abs(y-a.y)<a.h+8 || Math.abs(y-b.y)<b.h+8) continue;
-    if (blocked(a.x,a.y,y) || blocked(b.x,b.y,y)) continue;
-    if (others.some(c=>Math.abs(y-c.y)<c.h+5 && low<c.x+c.w+5 && high>c.x-c.w-5)) continue;
-    return [{x:a.x,y:a.y+Math.sign(y-a.y)*a.h},{x:a.x,y},{x:b.x,y},{x:b.x,y:b.y+Math.sign(y-b.y)*b.h}];
-  }
+// Clip the center ray to the real rectangle. For a crowded row of siblings,
+// facing top/bottom ports can keep the entire segment in the gap between rows.
+function rim(a:Center,b:Center) {
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const ratio=Math.max(Math.abs(dx)/a.w,Math.abs(dy)/a.h);
+  return ratio?{x:a.x+dx/ratio,y:a.y+dy/ratio}:{x:a.x+a.w,y:a.y};
 }
 
-function rounded([a,b,c,d]:Point[]):[string,number,number] {
-  const r=Math.min(12,Math.hypot(b.x-a.x,b.y-a.y)/2,Math.hypot(c.x-b.x,c.y-b.y)/2,Math.hypot(d.x-c.x,d.y-c.y)/2);
-  const near=(p:Point,q:Point)=>(p.x+Math.sign(q.x-p.x)*r)+','+(p.y+Math.sign(q.y-p.y)*r);
-  return [`M${a.x},${a.y} L${near(b,a)} Q${b.x},${b.y} ${near(b,c)} L${near(c,b)} Q${c.x},${c.y} ${near(c,d)} L${d.x},${d.y}`,
-    (b.x+c.x)/2,(b.y+c.y)/2];
+function crosses(a:{x:number;y:number},b:{x:number;y:number},box:Center) {
+  let lo=0,hi=1;
+  for(const axis of ['x','y'] as const){
+    const delta=b[axis]-a[axis],center=box[axis]-a[axis],r=axis==='x'?box.w:box.h;
+    if(!delta){if(Math.abs(center)>=r)return false;continue;}
+    const u=(center-r)/delta,v=(center+r)/delta;
+    lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+    if(lo>=hi)return false;
+  }
+  return true;
 }
 
-export function route(start:Center,end:Center,boxes:Center[],logical:boolean):[string,number,number] {
+export function route(start:Center,end:Center,boxes:Center[]):[string,number,number] {
   const dx=end.x-start.x,dy=end.y-start.y;
-  const gy=Math.abs(dy)-start.h-end.h, gx=Math.abs(dx)-start.w-end.w;
-  const vertical=gy>gx || (!logical && gy>=32 && gy<=110);
-  const others=boxes.filter(c=>c!==start && c!==end);
-  const offset=logical?30:16;
-  const across=()=>channel(start,end,others,offset);
-  const along=()=>channel(transpose(start),transpose(end),others.map(transpose),offset)?.map(swap);
-  // A long cross-reference can follow the outside of a column instead of
-  // sharing the central spine with the main reading sequence.
-  const useSide = logical && gy>120 && gx<0;
-  const points=vertical && !useSide ? across() || along() : along() || across();
-  if (points && (logical || others.some(c=>
-    Math.abs(c.x-(start.x+end.x)/2)<Math.abs(dx)/2+c.w &&
-    Math.abs(c.y-(start.y+end.y)/2)<Math.abs(dy)/2+c.h))) return rounded(points);
-  // Intersect the center ray with each rectangle. Exit positions vary continuously with the bearing.
-  function rim(a:Center,b:Center) {
-    const x=b.x-a.x,y=b.y-a.y;
-    const scale=1/(Math.max(Math.abs(x)/a.w,Math.abs(y)/a.h)||1);
-    return {x:a.x+x*scale,y:a.y+y*scale};
+  const vertical=Math.abs(dy)>start.h+end.h;
+  const horizontal=Math.abs(dx)>start.w+end.w;
+  const options=[[rim(start,end),rim(end,start)]];
+  if(vertical){
+    const port=(a:Center,b:Center)=>({
+      x:a.x+.78*a.w*Math.tanh((b.x-a.x)/(Math.max(a.w*3,680))),
+      y:a.y+Math.sign(b.y-a.y)*a.h,
+    });
+    // Prefer a consistent fan for adjacent rows, so outer siblings don't cross inner branches.
+    const facing=[port(start,end),port(end,start)];
+    if(Math.abs(dy)-start.h-end.h>=24)options.unshift(facing);
+    else options.push(facing);
   }
-  const a=rim(start,end),b=rim(end,start);
-  const bend=Math.min(1,Math.abs(gy-gx)/100)*.42;
-  const x=vertical?0:(b.x-a.x)*bend, y=vertical?(b.y-a.y)*bend:0;
-  return [`M${a.x},${a.y} C${a.x+x},${a.y+y} ${b.x-x},${b.y-y} ${b.x},${b.y}`,(a.x+b.x)/2,(a.y+b.y)/2];
+  if(horizontal){
+    const port=(a:Center,b:Center)=>({
+      x:a.x+Math.sign(b.x-a.x)*a.w,
+      y:a.y+.78*a.h*Math.tanh((b.y-a.y)/(a.h*3)),
+    });
+    options.push([port(start,end),port(end,start)]);
+  }
+  const [a,b]=options.find(([u,v])=>!boxes.some(c=>c!==start&&c!==end&&crosses(u,v,c)))||options[0];
+  return [`M${a.x},${a.y} L${b.x},${b.y}`,(a.x+b.x)/2,(a.y+b.y)/2];
 }

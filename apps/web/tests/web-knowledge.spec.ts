@@ -283,7 +283,7 @@ test('collect a growth note and edit the original from the library',async ({page
   await expect(page.getByLabel('画布节点 实验笔记')).toContainText('验证后的观察');
 });
 
-test('zoom reveals structure in place, Delete confirms and undo restores',async ({page},info)=>{
+test('manual title view survives zoom, Delete confirms and undo restores',async ({page},info)=>{
   await enter(page);
   await button(page,'写正文').click();
   await page.getByLabel('Markdown 正文').fill('## 学习方法\n如何巩固新知识\n### 主动回忆\n合上书复述要点');
@@ -308,11 +308,18 @@ test('zoom reveals structure in place, Delete confirms and undo restores',async 
   expect(await geometry()).toEqual(before);
   await page.screenshot({path:info.outputPath('zoom.png')});
   await page.mouse.wheel(0, 600);
-  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','仅标题');
+  await expect.poll(viewTransform).toMatch(/scale\(0\.[123]/);
+  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','全文');
   expect(await geometry()).toEqual(before);
+  await button(page,'仅标题').click();
+  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','仅标题');
+  expect(await geometry()).not.toEqual(before);
   await board.focus();
   await page.keyboard.press('0');
   await expect.poll(viewTransform).toMatch(/scale\(1\)$/);
+  await expect(first.locator('.kb-card')).toHaveAttribute('data-mode','仅标题');
+  await button(page,'全文').click();
+  expect(await geometry()).toEqual(before);
   await first.click();
   await page.keyboard.press('Delete');
   await expect(page.getByRole('dialog')).toContainText('保留 1 个直属子节点');
@@ -483,8 +490,12 @@ test('double-click creates a compact title node and Enter opens body writing',as
   await expect(card).toHaveAttribute('data-mode','全文');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 600);
+  await button(page,'仅标题').click();
   await expect(card).toHaveAttribute('data-mode','仅标题');
   await expect(card).not.toContainText('离散信息度量');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(button(page,'仅标题')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.kb-card[data-mode="摘要"], .kb-card[data-mode="仅标题"]')).toHaveCount(2);
 });
 
@@ -1325,4 +1336,21 @@ test('ZT066 independent copy remains separate after refresh, delete and undo',as
   await expect(rows).toHaveText(['副本内容']);
   await button(page,'关闭画布视野 练习').click();
   await expect(rows).toHaveText(['原始信息','编码效率']);
+});
+
+test('straight fan uses separate exits, no curves or penetration of a sibling',async()=>{
+  const {route}=await import('../src/features/knowledge/routes');
+  const root={x:0,y:0,w:151,h:93};
+  const children=Array.from({length:7},(_,i)=>({...root,x:(i-3)*334,y:344}));
+  const ports=children.map(child=>{
+    const [path]=route(root,child,[root,...children]);
+    expect(path).toMatch(/^M[^ ]+ L[^ ]+$/);
+    const [x1,y1,x2,y2]=path.slice(1).split(/,| L/).map(Number);
+    expect(y1).toBe(root.h);
+    expect(y2).toBe(child.y-child.h);
+    expect(Math.abs(x2-child.x)).toBeLessThan(child.w);
+    return x1;
+  });
+  expect(ports).toEqual([...ports].sort((a,b)=>a-b));
+  expect(new Set(ports).size).toBe(7);
 });

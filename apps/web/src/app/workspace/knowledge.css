@@ -366,3 +366,17 @@
 .kb .zr-trail select {max-width:46vw;color:#6749a5;background:white;border:1px solid #e3dafa;border-radius:8px;padding:6px;}
 .kb .kb-dialog button[aria-pressed=true],.kb .zr-meter button[aria-pressed=true] {color:#573493;background:#ede5ff;}
 .kb .kb-dialog .kb-list button {overflow-wrap:anywhere;white-space:normal;}
+
+.web-workspace .kb .kb-card-modes {
+  display:flex; gap:2px; padding:2px 3px; border-left:1px solid var(--line);
+}
+.web-workspace .kb .kb-card-modes button { padding:4px 8px; white-space:nowrap; }
+.web-workspace .kb .kb-card-modes button[aria-pressed=true] {font-weight:600;}
+.web-workspace .kb .kb-card[data-mode=仅标题] {border-radius:12px; text-align:center;}
+.web-workspace .kb .kb-card[data-mode=仅标题] strong { -webkit-line-clamp:2; line-height:1.32; font-weight:600; }
+.kb-board .kb-card:not(:hover,:focus-within) .kb-card-content {scrollbar-color:transparent transparent;}
+.kb-board .react-flow__edge:hover .react-flow__edge-path {stroke:#6742c1;}
+@media(max-width:540px) {
+  .web-workspace .kb .kb-fit { bottom:54px; }
+  .web-workspace .kb .zr-meter button { padding-inline:5px; min-width:23px; }
+}
