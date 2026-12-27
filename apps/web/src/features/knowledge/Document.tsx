@@ -1,3 +1,4 @@
+import {setText} from './editing';
 import {MiniWindow} from './SpaceUI';
 import { ArrowUpRight, Ellipsis, FilePlus2, GitFork, ImagePlus, Plus, Shapes } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
@@ -69,6 +70,19 @@ function Rows({ page, path }: {page: string; path: string[]}) {
         select(chosen ? selected.filter(id=>id!==b.id) : [...selected,b.id]);
       }}>
       {headers}<div className="kb-handles">
+        {!special&&!b.window&&!b.ref&&<select aria-label="段落样式" value={heading(b.text)||(b.heading?level:0)}
+          onChange={e=>{
+            const depth=Number(e.target.value);
+            change(n=>{
+              const item=blockBy(n,b.id);
+              const text=item.text.replace(/^#{1,6}[ \t]+/,'');
+              setText(n,item,(depth?'#'.repeat(depth)+' ':'')+text,!depth);
+            });
+            edit(b.id);
+          }}>
+          <option value="0">正文</option>
+          {[1,2,3,4,5,6].map(i=><option key={i} value={i}>标题 {i}</option>)}
+        </select>}
         <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={16}/></button>
       </div>
       {b.window ? <Window b={b} path={path}/> : b.ref
@@ -115,7 +129,15 @@ export function Document() {
     e.preventDefault();
     for (const file of e.dataTransfer.files) upload(file);
   }}>
-    <article className="kb-paper">
+    <article className="kb-paper" onClick={e=>{
+      if(e.target!==e.currentTarget||e.ctrlKey||e.metaKey)return;
+      const fields=e.currentTarget.querySelectorAll<HTMLElement>('.kb-paper-text');
+      const last=fields[fields.length-1];
+      if(last&&e.clientY>last.getBoundingClientRect().bottom){
+        last.focus();
+        window.getSelection()?.collapse(last,last.childNodes.length);
+      }else if(!rows.length)add();
+    }}>
       <input className="kb-title" aria-label="页面标题" placeholder="未命名页面" value={region?.title??p.title}
         onChange={e => change(n => { (pageBy(n).regions?.find(r=>r.id===p.activeRegion)??pageBy(n)).title = e.target.value; })}
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) {

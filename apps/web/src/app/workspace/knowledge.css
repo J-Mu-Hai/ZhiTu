@@ -289,26 +289,11 @@
   & .kb-insert-line button { font-size:12px; padding:3px 7px; color:var(--purple); line-height:1.6; }
   & .kb-insert-line { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
   & .kb-insert-line button { background:var(--wash); }
-  & .kb-live-preview { margin-top:24px; border-top:1px solid var(--line); padding-top:14px; }
-  & .kb-live-preview small { color:var(--muted); }
   & .kb-detail .kb-editor textarea { min-height:26vh; max-height:53vh; font-size:16px; overflow:auto; }
   & .kb-detail .kb-formula-editor textarea { min-height:22vh; font-size:16px; }
   & .kb-detail .kb-demo-editor textarea { min-height:42vh; }
   & .kb-card[data-mode=原位编辑] { overflow:visible; }
   & .kb-card[data-mode=原位编辑] > :is(.kb-demo-editor,.kb-formula-editor) { max-height:100%; overflow:auto; }
-}
-@media (min-width:1000px) {
-  .kb-detail[data-full=true] article:has(.kb-live-preview) {
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px;
-    align-items:start; max-width:1580px; padding-top:32px;
-  }
-  .web-workspace .kb .kb-detail[data-full=true] .kb-live-preview {
-    margin:0; padding:0 0 0 28px; border-top:none; border-left:1px solid var(--line);
-    max-height:calc(100dvh - 145px); overflow:auto;
-  }
-  .web-workspace .kb .kb-detail[data-full=true] .kb-editor textarea {
-    max-height:calc(100dvh - 210px); min-height:48vh;
-  }
 }
 
 .kb-no-pages { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; color:var(--muted); }
@@ -320,7 +305,7 @@
 .kb-board .react-flow__edge:hover .react-flow__edge-text,
 .kb-board .react-flow__edge:hover .react-flow__edge-textbg { opacity:1 !important; }
 .kb-board .react-flow__edge:hover .react-flow__edge-path { opacity:1 !important; }
-.kb-board .react-flow__edge .react-flow__edge-textwrapper { pointer-events:none; }
+.kb-board .react-flow__edge:hover .react-flow__edge-textwrapper { pointer-events:all; cursor:pointer; }
 .kb-board .kb-card[data-mode=原位编辑] .kb-formula-editor { display:flex; flex-direction:column; }
 .kb-board .kb-card[data-mode=原位编辑] .kb-formula-editor textarea { flex-shrink:0; }
 .web-workspace .kb .kb-fit { position:absolute; right:124px; top:12px; min-height:36px; padding:7px 10px; background:white; border:1px solid var(--line); border-radius:10px; color:var(--purple); font-size:13px; }
@@ -388,3 +373,18 @@
   .web-workspace .kb .zr-meter {left:4px;max-width:calc(100% - 8px);overflow-x:auto;}
   .web-workspace .kb .kb-direction {right:112px;}
 }
+
+.kb .kb-row > .kb-handles {flex-direction:column;left:-50px;align-items:center;}
+.kb .kb-handles select {width:46px;padding:3px 0;font-size:11px;border:0;color:var(--purple);background:var(--pale);cursor:pointer;appearance:none;text-align:center;}
+.kb .kb-paper-text[data-level="1"]::first-line {font-size:1.65em;}
+.kb .kb-detail .kb-paper-text {min-height:40vh;cursor:text;}
+.kb .kb-card-content :is(.kb-markdown,.kb-card-title) {cursor:text;}
+.kb .kb-paper-text [data-markdown] {cursor:text;}
+.kb .react-flow__edge-interaction {cursor:pointer;vector-effect:non-scaling-stroke;}
+.kb .react-flow__edge:focus .react-flow__edge-path {stroke:#6742c1;}
+@media(max-width:760px){
+  .kb .kb-row > .kb-handles {flex-direction:row;left:auto;}
+  .kb .kb-handles select {width:60px;font-size:13px;}
+}
+
+.kb .kb-selection select {max-width:130px;flex:none;color:var(--purple);background:var(--pale);padding:5px 8px;border:0;border-radius:7px;}

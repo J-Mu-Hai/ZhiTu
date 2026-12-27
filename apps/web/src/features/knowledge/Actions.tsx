@@ -1,3 +1,6 @@
+import {branch} from './editing';
+import {inside} from './regions';
+import {setText} from './editing';
 import {checkEntrance,spacePath} from './spaces';
 import {CreateRegion} from './RegionTools';
 import { useState } from 'react';
@@ -86,6 +89,12 @@ export function Relation({ start, end, existing, close }: Close & {start: string
         <div key={b.id} style={{paddingLeft:ancestors(preview.blocks, b).length * 18}}>{label(preview,b)}</div>)}</div>
       <button className="primary" onClick={() => { change(n => Object.assign(n, preview)); close(); }}>确认调整</button>
     </> : <div className="kb-wrap">
+      {before&&!before.logical&&<button onClick={()=>{
+        change(n=>{
+          const edge=n.links.find(l=>l.id===before.id)!;
+          [edge.start,edge.end]=[edge.end,edge.start];
+        });close();
+      }}>反转连线</button>}
       {existing && <button onClick={() => prepare(true)}>移除关系</button>}
       <button className="primary" disabled={!target || !name.trim()} onClick={() => prepare(false)}>
         {restructuring ? '预览调整' : '保存关系'}
@@ -107,7 +116,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
         {child ? '进入空间' : b.ref ? '定位原文' : b.kind === 'formula' ? '编辑公式' : b.kind === 'demo' ? '编辑演示' : '原位编辑'}</button>
       {p.view !== 'doc' && !child && <button onClick={()=>detail(id)}>查看详情</button>}
       <button onClick={() => link(id)}>建立关系</button>
-      {!b.window && !b.ref && <button onClick={() => update({heading:!b.heading, text: b.heading ? b.text.replace(/^#+\s+/, '') : b.text})}>
+      {!b.window && !b.ref && <button onClick={() => change(n=>{const item=blockBy(n,id);setText(n,item,b.heading?b.text.replace(/^#+\s+/,''):'## '+b.text,!!b.heading);})}>
         {b.heading ? '转为正文' : '设为知识节点'}</button>}
       {!child && <button onClick={() => { change(n => collect(n, [id], true)); close(); }}>提为子页</button>}
     </div>
@@ -148,6 +157,22 @@ export function Selection({ compare }: {compare: () => void}) {
   return <div className="kb-selection">
     <button onClick={() => select([])}>× 已选 {items.length}</button>
     <CreateRegion/>
+    {p.view==='canvas'&&<button onClick={()=>select(branch(d,d.blocks.filter(b=>b.place===p.id&&inside(p,b)),selected))}>选中分支</button>}
+    {items.length===1&&<select aria-label="节点连线" value="" onChange={e=>{
+      const id=e.target.value;
+      const edge=d.links.find(l=>l.id===id);
+      if(edge)link(edge.start,edge.end,edge.id);
+      else if(id.startsWith('parent-')){
+        const child=blockBy(d,id.slice(7));
+        link(child.parent!,child.id,id);
+      }
+    }}>
+      <option value="">查看连线</option>
+      {d.blocks.filter(b=>b.parent&&(b.parent===first.id||b===first)).map(b=>
+        <option key={b.id} value={'parent-'+b.id}>{b===first?'←':'→'} {b.parentLabel||'包含'} · {label(d,b===first?blockBy(d,b.parent!):b)}</option>)}
+      {d.links.filter(l=>l.start===first.id||l.end===first.id).map(l=>
+        <option key={l.id} value={l.id}>{l.start===first.id?'→':'←'} {l.label} · {label(d,blockBy(d,l.start===first.id?l.end:l.start))}</option>)}
+    </select>}
     <button className="kb-alert" onClick={() => remove({ids:selected})}>{items.length === 1 && first.window ? '移除窗口' : items.length === 1 && first.ref ? '移除引用' : '删除所选'}</button>
     {items.length === 1 && !first.window && !first.ref && <button onClick={()=>edit(first.id)}>直接编辑</button>}
     {p.view !== 'doc' && items.length === 1 && !first.window && <button onClick={()=>detail(first.id)}>查看详情</button>}

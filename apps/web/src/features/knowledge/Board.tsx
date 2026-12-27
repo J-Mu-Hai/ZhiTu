@@ -1,3 +1,4 @@
+import {branch} from './editing';
 import {MiniWindow} from './SpaceUI';
 import {RegionFrames,colors} from './RegionTools';
 import {path,bounds as regionBounds,inside} from './regions';
@@ -10,7 +11,7 @@ import {
   SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
 import { ArrowUpRight, Network, Pencil, Ellipsis, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage, Region } from '@/lib/v1-types';
 import { append, blockBy, connect, documentBlocks, label, ordered, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
@@ -18,7 +19,7 @@ import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
 import { demoSeed } from './Demo';
 
-type CardNode = Node<{block: NoteBlock; summary?:Region;snap?:boolean; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
+type CardNode = Node<{multi:boolean;block: NoteBlock; summary?:Region;snap?:boolean; logic: boolean; embedded: boolean; count: number; preview:Preview}, 'card'>;
 
 function titleFont(b:NoteBlock){
   return Math.min(Math.max(20,b.font||16),Math.max(14,(b.canvas.height-16)/1.4));
@@ -46,6 +47,16 @@ function Card({data, selected}: NodeProps<CardNode>) {
   const { region,change,d, menu, open, editing, edit, detail, select, remove } = useDesk();
   const {block: b, count} = data;
 
+  const pending=useRef<{title:boolean;offset:number}|null>(null);
+  const card=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(editing!==b.id||!pending.current)return;
+    const {title,offset}=pending.current;
+    pending.current=null;
+    const field=card.current?.querySelector<HTMLInputElement|HTMLTextAreaElement>(title?'input.kb-node-title':'textarea');
+    field?.focus({preventScroll:true});
+    field?.setSelectionRange(offset,offset);
+  },[editing,b.id]);
   const summary=data.summary;
   if(summary) return <div className="zr-summary" style={{color:colors[summary.color||'紫'],fontSize:b.font}}
     onDoubleClick={()=>region(summary.id)}>
@@ -63,9 +74,27 @@ function Card({data, selected}: NodeProps<CardNode>) {
     else if (b.ref || b.kind === 'formula' || b.kind === 'demo' || b.title?.trim() || b.text.trim()) detail(b.id);
     else { select([b.id]); edit(b.id); }
   };
-  return <div className="kb-card"
-    title={!writing && !b.window ? '双击查看详情 · 右键或 Alt + 左键拖动连线' : undefined}
+  return <div ref={card} className="kb-card"
+    title={!writing && !b.window ? '点文字编辑 · 双击留白查看详情 · Ctrl 拖动分支 · 右键拖动连线' : undefined}
     data-snap={data.snap} data-active={selected} data-mode={writing ? '原位编辑' : mode}
+    onClick={e=>{
+      if(writing||data.multi||b.ref||b.window||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.detail>1)return;
+      const target=e.target as HTMLElement;
+      if(target.closest('a,button,textarea,input,iframe,.react-flow__handle'))return;
+      if(b.kind==='formula'&&target.closest('.katex')){edit(b.id);return;}
+      if(b.kind&&b.kind!=='text')return;
+      const hit=document.caretRangeFromPoint?.(e.clientX,e.clientY);
+      const node=hit?.startContainer;
+      if(!hit||!node||node.nodeType!==Node.TEXT_NODE||!target.closest('.kb-card-content')||!target.contains(node))return;
+      const line=document.createRange();
+      line.selectNodeContents(node);
+      if(!Array.from(line.getClientRects()).some(r=>r.left<=e.clientX&&r.right>=e.clientX&&r.top<=e.clientY&&r.bottom>=e.clientY))return;
+      const title=!!node.parentElement?.closest('.kb-card-title')||(mode==='仅标题'&&!!b.title);
+      const source=title?b.title!:b.text;
+      const start=source.indexOf(node.textContent||'');
+      pending.current={title,offset:start<0?source.length:start+hit.startOffset};
+      edit(b.id);
+    }}
     style={{fontSize:data.logic?titleFont(b):b.font||16}} onDoubleClick={e => {
       e.stopPropagation();
       if (!writing && !(e.target as HTMLElement).closest('textarea,input,button,a')) enter();
@@ -103,7 +132,7 @@ function RelationEdge(props: EdgeProps<Relation>) {
   const [path,labelX,labelY]=route(start,end,boxes,right);
   return <BaseEdge path={path} labelX={labelX} labelY={labelY} markerEnd={props.markerEnd}
     label={props.label} style={props.style} labelStyle={props.labelStyle}
-    labelBgStyle={props.labelBgStyle} interactionWidth={Math.max(5,Number(props.style?.strokeWidth)*7)} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
+    labelBgStyle={props.labelBgStyle} interactionWidth={24} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
 }
 const edgeTypes = {relation: RelationEdge};
 const types = {card: Card};
@@ -138,6 +167,7 @@ function Surface({page, windowBlock}: Props) {
   const exceptions=new Set(modes.exceptions);
   const isTitle=(id:string)=>modes.titles!==exceptions.has(id);
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
+  const movingBranch=useRef('');
   const choose = windowBlock ? setLocal : select;
   function dismiss() {
     clearTimeout(addTimer.current);
@@ -149,7 +179,10 @@ function Surface({page, windowBlock}: Props) {
       else if (pageBy(n, page.id)) pageBy(n, page.id).canvas = v;
     },false);
   }
-  const {drag,down,ignoreClick} = useBoardMouse(choose,link,menu,saveViewport,dismiss);
+  const {drag,down,ignoreClick} = useBoardMouse(choose,link,id=>{
+    if(ids.length&&!ids.includes(id)&&!windowBlock)link(ids[0],id);
+    else menu(id);
+  },saveViewport,dismiss);
   const camera = windowBlock ? windowBlock.camera : page.canvas;
   const indexed = new Map(d.blocks.map(b=>[b.id,b]));
   const all = d.blocks.filter(b => b.place === page.id && (windowBlock || inside(page,b)));
@@ -287,7 +320,7 @@ function Surface({page, windowBlock}: Props) {
         {type:'target',position:Position.Left,x:-6,y:height/2-6,width:12,height:12},
         {type:'source',position:Position.Right,x:width-6,y:height/2-6,width:12,height:12},
       ],
-      data:{block:b,logic:titleOnly(b),snap:drag?.target===b.id,summary:summaries.get(b.id)?.r,preview,embedded:!!windowBlock,count:summaries.get(b.id)?.count || (b.group ? groups.get(b.group)||1 : 1)},
+      data:{multi,block:b,logic:titleOnly(b),snap:drag?.target===b.id,summary:summaries.get(b.id)?.r,preview,embedded:!!windowBlock,count:summaries.get(b.id)?.count || (b.group ? groups.get(b.group)||1 : 1)},
     };
   });
   const container = useRef<HTMLDivElement>(null);
@@ -423,11 +456,13 @@ function Surface({page, windowBlock}: Props) {
   ];
   return <div ref={container} className="kb-board" aria-label={windowBlock ? '嵌入画布' : '自由画布视野'}
     onMouseDownCapture={e=>{
+      const node=(e.target as HTMLElement).closest<HTMLElement>('.react-flow__node');
+      movingBranch.current=e.button===0&&(e.ctrlKey||e.metaKey)?node?.dataset.id||'':'';
       if(e.button===0&&(e.target as HTMLElement).classList.contains('react-flow__pane'))remember();
       down(e);
     }}
     onContextMenuCapture={e => {
-      if (!(e.target as HTMLElement).closest('textarea,input,[contenteditable]')) {
+      if (!(e.target as HTMLElement).closest('textarea,input,[contenteditable],.react-flow__edge')) {
         e.preventDefault(); e.stopPropagation();
       }
     }}
@@ -516,6 +551,18 @@ function Surface({page, windowBlock}: Props) {
           moving ||= !!c.dragging;
         }
         if (!moves.size) return;
+        const root=movingBranch.current;
+        const anchor=moves.get(root);
+        if(anchor){
+          const origin=blockBy(d,root).canvas;
+          const dx=anchor.x-origin.x,dy=anchor.y-origin.y;
+          moves.clear();
+          for(const id of branch(d,all,[root])){
+            const {x,y}=blockBy(d,id).canvas;
+            moves.set(id,{x:x+dx,y:y+dy});
+          }
+        }
+        if(!moving)movingBranch.current='';
         if (moving) { setPositions(moves); return; }
         setPositions(new Map());
         change(n=>{
@@ -548,6 +595,10 @@ function Surface({page, windowBlock}: Props) {
             connect(n,c.source,c.target,label,false);
           }
         });
+      }}
+      onEdgeContextMenu={(event,e)=>{
+        event.preventDefault();
+        if(e.reconnectable)link(e.source,e.target,e.id);
       }}
       onEdgeClick={(_, e) => {
         if(e.id.startsWith('aggregate:')||summaries.has(e.source)||summaries.has(e.target))return;

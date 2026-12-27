@@ -520,6 +520,10 @@ td:first-child { min-width: 100px; }
 <h3>ZT-068　局部显示与分支整理</h3>
 <ul><li>状态：REVIEW。依赖 ZT-067。对应 UX-039 至 UX-041。单选与框选切换详略、向右或向下整理，检查信道的不均衡分支和多路汇合。</li></ul>
 </article>
+<article id="ZT-069" class="record">
+<h3>ZT-069　直接编辑与画布操作</h3>
+<ul><li>状态：REVIEW。依赖 ZT-068。对应 UX-042 至 UX-046，复核原位编辑、详情实时渲染、分支拖动、连线和标题层级。</li></ul>
+</article>
 </section>
 <section id="decisions" class="document">
 <div class="section-header"><h2>决策记录</h2><a href="decisions.md">查看 Markdown</a></div>
@@ -688,6 +692,10 @@ td:first-child { min-width: 100px; }
 <article id="ADR-034" class="record">
 <h3>ADR-034 选择范围和整理方向</h3>
 <ul><li>有选择时只切换选中普通节点的显示，无选择时重设当前视图的默认显示并清除例外。保留旧的全文或标题偏好，按浏览器记录例外和整理方向。按全文尺寸预留位置，切换详略时保持节点中心，避免重新展开时互相覆盖。</li><li>默认向下。选择方向立即执行整理。按主干分组，树形按后代所需空间分配连续位置，多上游按层对齐，弱化长边对同层排序的干扰。虚线、线名和节点正文都不决定层级。旧画布由用户主动整理，不推断缺失的联系。</li></ul>
+</article>
+<article id="ADR-035" class="record">
+<h3>ADR-035　文档标题与画布编辑的边界</h3>
+<ul><li>ZT-069。正文与文本详情共用可编辑排版。公式等对象保留 Markdown 源码，输入法组合期间不重绘。点卡片文字按落点编辑，留白用于选中或拖动，详情入口独立保留。</li><li>段落样式支持正文和六级标题。标题行首退格移除标记，正文和标识保留。标题级别变化时更新同一范围内自动生成的层级，带显式名称的父级关系及独立连线保留。画布拖动只改坐标，不重新排列文章。</li><li>Ctrl 或 ⌘ 拖动按当前空间的父子和有向实线查找后代，汇合与回环去重，不沿虚线或引用传播。选中分支也可手动多选后拖动。</li><li>操作参考 <a href="https://graphif.dev/docs/prg/features/stage-object/association/connectable-association/edge/line-edge">Project Graph 连线</a> 与 <a href="https://graphif.dev/docs/prg/features/feature/tree">节点树</a>。保留知途的关系类型选择与汇总线保护。选中后右键点另一个节点快速连接，多选可勾选批量连接。点击实际连线或使用选区的查看连线菜单进入编辑，有向递进关系可反转。</li></ul>
 </article>
 </section>
 <section id="log" class="document">
@@ -878,6 +886,8 @@ td:first-child { min-width: 100px; }
 <ul><li>接续 22de6bf。左下角支持当前选择或全部普通节点切换标题与全文，记忆混合偏好。右上角支持向右与向下整理。树形分支分配连续空间，多上游保留汇合布局，虚线不参与分层。</li><li>生产构建 20261227-120129-22de6bf 知识库 42 项全部通过，含单选刷新、框选、向右汇合、不均衡树及虚线、区域和触控。类型同步、Ruff、ESLint、TypeScript 通过。另用 12 节点信道示例实测向右展开和两节点全文。未使用用户本地原图数据，未在 Windows 真机验证。</li></ul>
 <h2>2026-12-27 · ZT-067、ZT-068 补充包本地集成</h2>
 <ul><li>Windows 本地从 25648b8 接入 ZhiTu-UX-068.bundle 的 22de6bf 和 33bbc13，沿用 codex/zt068-layout 分支。个人版前端已重新编译，5173 知识库页面和 8000 后端接口均返回 200。未变更个人数据库。</li><li>隔离开发环境选跑 15 项，首轮 10 项通过、5 项超时。单进程复测这 5 项全部通过。覆盖手动详略与刷新、框选、直线端点、向右整理、分支和汇合、撤销、区域及模拟触控。TypeScript 和 ESLint 通过。未在本地重跑全量生产测试，Android 真机待验收。</li></ul>
+<h2>2026-12-27 · ZT-069 直接编辑与画布操作</h2>
+<ul><li>基线 1016b7d，分支 codex/zt069-editing。已先将五项反馈记录为 UX-042 至 UX-046。保留用户数据库与原 5173 体验端口，浏览器测试使用独立数据库 8096 和前端 5196。</li><li>已实现卡片文字落点、可直接编辑的文本详情、公式原位排版、标题样式和退格、分支拖动、连线选择与反转。初测 10 项中 8 项通过，失败的是桌面和触控下多行粘贴的公式显示。已调整对多行 DOM 的识别。复验命令使用 Playwright web-knowledge.spec.ts，覆盖 ZT069、direct document、touch editing 等。</li><li>末行公式后增加光标停靠点，避免触控替换正文时保留旧公式。最终 19 项专项测试通过，输出 logs/zt069-accepted.txt。TypeScript、ESLint 通过。原体验端口页面和脚本、后端接口均返回 200，脚本已包含分支拖动与原位编辑。未运行全量生产验收或 Android 真机测试。待负责人验收，未推送。</li></ul>
 </section>
 <section id="rules" class="document">
 <div class="section-header"><h2>开发规则</h2><a href="AGENTS.md">查看 Markdown</a></div>

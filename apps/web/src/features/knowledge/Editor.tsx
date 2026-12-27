@@ -1,10 +1,11 @@
+import {setText} from './editing';
 import MarkdownIt from 'markdown-it';
 import math from '@vscode/markdown-it-katex';
 import 'katex/dist/katex.min.css';
 import { memo, useLayoutEffect, useEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
-import { blockBy, heading } from './model';
+import { blockBy } from './model';
 import { splitHeadings } from './markdown';
 import { Formula, FormulaEditor, normalizeMath } from './formula';
 import { Demo, DemoEditor } from './Demo';
@@ -96,8 +97,7 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
     change(next => {
       const item = blockBy(next, b.id);
       if (!item || item.text === text) return;
-      if (heading(text) || heading(item.text)) item.heading = !!heading(text);
-      item.text = text;
+      setText(next,item,text);
     });
   }
   // Use original Markdown offsets, never KaTeX's generated text or normalized delimiters.
@@ -185,7 +185,7 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
         if (live && live.text !== draft) setDraft(live.text);
         setSlash(-1);
         const text = live?.text ?? draft;
-        if (!large && !b.source?.shared && /^#{1,6}\s/m.test(text) && text.includes('\n#')) {
+        if (!large && !compact && !b.source?.shared && /^#{1,6}\s/m.test(text) && text.includes('\n#')) {
           change(next => {
             const item = blockBy(next, b.id);
             if (item) splitHeadings(next, item);

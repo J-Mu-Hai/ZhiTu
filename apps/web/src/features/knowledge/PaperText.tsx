@@ -1,3 +1,4 @@
+import {setText} from './editing';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { append, blockBy, collect, heading, uid } from './model';
@@ -52,6 +53,9 @@ function draw(root: HTMLElement, text: string) {
     start = to;
   }
   prose(lines.slice(start).join('\n'));
+  // Chromium needs a caret stop after a terminal non-editable block.
+  if(fragment.lastElementChild?.hasAttribute('data-markdown')&&!fragment.lastChild?.textContent)
+    fragment.append(document.createElement('br'));
   root.replaceChildren(fragment);
 }
 
@@ -66,7 +70,41 @@ function source(node: Node): string {
   }).join('');
 }
 
-export function PaperText({ b, level }: { b: NoteBlock; level: number }) {
+// A multiline paste can arrive as DIV/BR siblings, including split math delimiters.
+function hasMarkup(root:HTMLElement){
+  const hasObjects=(text:string)=>Array.from(text.matchAll(objects)).some(m=>m[0].length>2);
+  if(!root.querySelector('[data-markdown]'))return hasObjects(source(root));
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    const node=walker.currentNode;
+    if(!node.parentElement?.closest('[data-markdown]')&&hasObjects(node.textContent||''))return true;
+  }
+  return false;
+}
+
+function caretOffset(root:HTMLElement){
+  const selection=window.getSelection();
+  if(!selection?.isCollapsed||!selection.anchorNode||!root.contains(selection.anchorNode))return;
+  const range=document.createRange();
+  range.selectNodeContents(root);
+  range.setEnd(selection.anchorNode,selection.anchorOffset);
+  return source(range.cloneContents()).length;
+}
+
+function restoreCaret(root:HTMLElement,offset:number){
+  const selection=window.getSelection();
+  for(const node of root.childNodes){
+    const length=source(node).length;
+    if(node.nodeType===Node.TEXT_NODE&&offset<=length){
+      selection?.collapse(node,Math.max(0,offset));return;
+    }
+    if(offset<length){selection?.collapse(root,Array.from(root.childNodes).indexOf(node)+1);return;}
+    offset-=length;
+  }
+  selection?.collapse(root,root.childNodes.length);
+}
+
+export function PaperText({ b, level, large=false }: { b: NoteBlock; level: number; large?:boolean }) {
   const {change, edit, editing, detail, upload, insert, select, link, p} = useDesk();
   const ref = useRef<HTMLDivElement>(null);
   const last = useRef<string | undefined>(undefined);
@@ -74,6 +112,8 @@ export function PaperText({ b, level }: { b: NoteBlock; level: number }) {
   const [slash,setSlash] = useState(false);
   const [range, setRange] = useState<[number, number]>();
   const active = editing === b.id;
+  const composing=useRef(false);
+  const raw=useRef(false);
   useLayoutEffect(() => {
     const root = ref.current!;
     if (last.current !== b.text) {
@@ -94,14 +134,23 @@ export function PaperText({ b, level }: { b: NoteBlock; level: number }) {
     last.current = value;
     change(n => {
       const item = blockBy(n,b.id);
-      if (heading(value) || heading(item.text)) item.heading = !!heading(value);
-      item.text = value;
+      if(item)setText(n,item,value);
     });
   }
   function input() {
     const value = read();
     write(value);
+    const root=ref.current!;
     const sel = window.getSelection();
+    // Keep ordinary keystrokes and IME composition entirely native.
+    if(!composing.current&&!raw.current&&hasMarkup(root)){
+      const offset=caretOffset(root);
+      if(offset!==undefined){
+        const position=offset+(root.dataset.prefix||'').length;
+        draw(root,value);
+        restoreCaret(root,position-(root.dataset.prefix||'').length);
+      }
+    }
     setRange(undefined);
     setSlash(!!sel?.isCollapsed && sel.anchorNode?.nodeType === Node.TEXT_NODE &&
       /(?:^|\s)\/$/.test(sel.anchorNode.textContent?.slice(0,sel.anchorOffset) || ''));
@@ -163,38 +212,67 @@ export function PaperText({ b, level }: { b: NoteBlock; level: number }) {
     {b.title !== undefined && <input className="kb-card-title" aria-label="节点标题" value={b.title}
       placeholder="标题" onChange={e=>change(n=>{ blockBy(n,b.id).title=e.target.value; })}
       onKeyDown={e=>{if(e.key==='Enter' && !e.nativeEvent.isComposing) ref.current?.focus();}}/>}
-    <div ref={ref} role="textbox" aria-multiline="true" aria-label={active?'Markdown 正文':'正文'}
-      className="kb-markdown kb-paper-text" data-level={b.heading || heading(b.text) ? level : undefined}
+    <div ref={ref} role="textbox" aria-multiline="true" aria-label={large?'节点正文':active?'Markdown 正文':'正文'}
+      className="kb-markdown kb-paper-text" data-level={heading(b.text)||(b.heading?level:undefined)}
       contentEditable="plaintext-only" suppressContentEditableWarning
-      onFocus={()=>edit(b.id)} onInput={input} onCompositionEnd={input} onSelect={selection}
+      onFocus={()=>edit(b.id)} onInput={input} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;input();}} onSelect={selection}
       onPaste={e=>{
         const file=e.clipboardData.files[0];
         if(file) {e.preventDefault(); upload(file,b.id);}
       }}
       onClick={e=>{
         const link=(e.target as HTMLElement).closest('a');
+        const atom=(e.target as HTMLElement).closest<HTMLElement>('[data-markdown]');
+        if(atom&&!link&&window.getSelection()?.isCollapsed){
+          const root=e.currentTarget;
+          root.focus({preventScroll:true});
+          const box=atom.getBoundingClientRect();
+          const after=e.clientX>=box.left+box.width/2;
+          window.getSelection()?.collapse(root,Array.from(root.childNodes).indexOf(atom)+Number(after));
+        }
         if(link) {e.preventDefault(); window.open(link.href,'_blank','noopener,noreferrer');}
       }}
-      onDoubleClick={e=>{if ((e.target as HTMLElement).closest('[data-markdown]') && !(e.target as HTMLElement).closest('a')) detail(b.id);}}
+      onDoubleClick={e=>{
+        const atom=(e.target as HTMLElement).closest<HTMLElement>('[data-markdown]');
+        if(!atom||atom.closest('a')||(e.target as HTMLElement).closest('a'))return;
+        e.preventDefault();
+        const node=document.createTextNode(atom.dataset.markdown!);
+        atom.replaceWith(node);raw.current=true;ref.current?.focus();
+        window.getSelection()?.collapse(node,node.length);
+      }}
       onKeyDown={e=>{
         if(e.nativeEvent.isComposing) return;
+        if(e.key==='Backspace'&&heading(b.text)&&caretOffset(e.currentTarget)===0){
+          e.preventDefault();
+          const value=b.text.replace(/^#{1,6}[ \t]+/,'');
+          write(value);draw(e.currentTarget,value);restoreCaret(e.currentTarget,0);return;
+        }
+        if(!large&&(e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.shiftKey){
+          const root=e.currentTarget,at=caretOffset(root),up=e.key==='ArrowUp';
+          if(at===(up?0:source(root).length)){
+            const fields=Array.from(root.closest('.kb-paper')!.querySelectorAll<HTMLElement>('.kb-paper-text'));
+            const neighbor=fields[fields.indexOf(root)+(up?-1:1)];
+            if(neighbor){e.preventDefault();neighbor.focus();restoreCaret(neighbor,up?source(neighbor).length:0);}
+          }
+        }
         if(e.key==='Escape') { e.preventDefault(); e.currentTarget.blur(); }
-        if(e.key==='F2') { e.preventDefault(); detail(b.id); }
+        if(!large&&e.key==='F2') { e.preventDefault(); detail(b.id); }
       }}
       onBlur={e=>{
         setSlash(false); setRange(undefined);
+        if(raw.current){raw.current=false;draw(e.currentTarget,last.current||'');}
         if(original.current !== undefined) {
           const initial = original.current;
           original.current = undefined;
           const value=last.current!;
-          if(!b.source?.shared && /\n#{1,6}[ \t]/.test(value) && chunks(value).length > chunks(initial).length) {
+          if(!large&&!b.source?.shared && /\n#{1,6}[ \t]/.test(value) && chunks(value).length > chunks(initial).length) {
             change(n=>{const item=blockBy(n,b.id); if(item) splitHeadings(n,item);},false);
           }
           draw(e.currentTarget,value);
         }
         if(active) edit('');
       }}/>
-    {range && <div className="kb-wrap kb-paper-selection" onMouseDown={e=>e.preventDefault()}>
+    {!large&&range && <div className="kb-wrap kb-paper-selection" onMouseDown={e=>e.preventDefault()}>
       {['设为知识节点','关联已有知识','提为子页'].map(action =>
         <button key={action} onClick={()=>{ setRange(undefined); extract(action); }}>{action}</button>)}
     </div>}
