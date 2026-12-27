@@ -96,11 +96,11 @@ function cardBox(b:NoteBlock, editing:string, override?:NoteBlock['canvas']) {
   const {x,y}=override ?? b.canvas;
   return {position:{x,y},width,height,center:{x:x+width/2,y:y+height/2,w:width/2,h:height/2}};
 }
-type Relation = Edge<{start:Center;end:Center;boxes:Center[];logical:boolean},'relation'>;
+type Relation = Edge<{start:Center;end:Center;boxes:Center[];logical:boolean;right:boolean},'relation'>;
 function RelationEdge(props: EdgeProps<Relation>) {
   if (!props.data) return null;
-  const {start,end,boxes}=props.data;
-  const [path,labelX,labelY]=route(start,end,boxes);
+  const {start,end,boxes,right}=props.data;
+  const [path,labelX,labelY]=route(start,end,boxes,right);
   return <BaseEdge path={path} labelX={labelX} labelY={labelY} markerEnd={props.markerEnd}
     label={props.label} style={props.style} labelStyle={props.labelStyle}
     labelBgStyle={props.labelBgStyle} interactionWidth={Math.max(5,Number(props.style?.strokeWidth)*7)} labelBgBorderRadius={5} labelBgPadding={[5,3]}/>;
@@ -120,13 +120,23 @@ function Surface({page, windowBlock}: Props) {
   const {zoom,x:vx,y:vy} = useViewport();
   // View preferences stay on this device. Zoom never changes the user's choice.
   const key='zhitu.cards.v1:'+page.id+':'+(page.activeRegion||'');
-  const [titles,setTitles]=useState(()=>{
-    try{return !windowBlock && localStorage.getItem(key)==='title';}catch{return false;}
+  const [modes,setModes]=useState<{titles:boolean;exceptions:string[]}>(()=>{
+    const fallback={titles:false,exceptions:[]};
+    if(windowBlock)return fallback;
+    try{
+      const raw=localStorage.getItem(key);
+      if(!raw||raw==='full'||raw==='title')return {...fallback,titles:raw==='title'};
+      const saved=JSON.parse(raw);
+      if(typeof saved.titles==='boolean'&&Array.isArray(saved.exceptions))return saved;
+    }catch{/* fall back when storage is disabled */}
+    return fallback;
   });
-  function displayMode(value:boolean){
-    setTitles(value);
-    try{localStorage.setItem(key,value?'title':'full');}catch{/* storage disabled */}
-  }
+  const [direction,setDirection]=useState<'right'|'down'>(()=>{
+    try{return localStorage.getItem(key+':direction')==='right'?'right':'down';}catch{return 'down';}
+  });
+  const right=direction==='right';
+  const exceptions=new Set(modes.exceptions);
+  const isTitle=(id:string)=>modes.titles!==exceptions.has(id);
   const ids = (windowBlock ? local : selected).filter(id => blockBy(d,id)?.place === page.id);
   const choose = windowBlock ? setLocal : select;
   function dismiss() {
@@ -181,7 +191,22 @@ function Surface({page, windowBlock}: Props) {
   const [resize,setResize]=useState<{id:string;box:NoteBlock['canvas']}>();
   const preview:Preview=(id,box)=>setResize(box?{id,box}:undefined);
   const [positions,setPositions]=useState(new Map<string,{x:number;y:number}>());
-  const titleOnly=(b:NoteBlock)=>titles && !b.window && !b.compact && !summaries.has(b.id) && editing!==b.id;
+  const targets=shown.filter(b=>!b.window&&!b.compact&&!summaries.has(b.id)&&(!ids.length||ids.includes(b.id)));
+  const countTitles=targets.filter(b=>isTitle(b.id)).length;
+  const mixed=countTitles>0&&countTitles<targets.length;
+  function displayMode(value:boolean){
+    if(!targets.length)return;
+    if(ids.length){
+      for(const b of targets){
+        if(value===modes.titles)exceptions.delete(b.id);
+        else exceptions.add(b.id);
+      }
+    }
+    const next=ids.length?{titles:modes.titles,exceptions:[...exceptions]}:{titles:value,exceptions:[]};
+    setModes(next);
+    try{localStorage.setItem(key,JSON.stringify(next));}catch{/* session only */}
+  }
+  const titleOnly=(b:NoteBlock)=>isTitle(b.id) && !b.window && !b.compact && !summaries.has(b.id) && editing!==b.id;
   const offsets=new Map<string,{x:number;y:number}>();
   const boxes = new Map(shown.map(b=>{
     const box=cardBox(b,editing,resize?.id===b.id?resize.box:undefined);
@@ -228,7 +253,7 @@ function Surface({page, windowBlock}: Props) {
     const labeled = aggregate;
     const faded = (!!hovered||ids.length>0) && !related;
     const color = main ? '#8163cc' : '#497d9b';
-    edges.push({id, source, target, reconnectable:source===a&&target===b&&!id.startsWith('ref-'), data:{start,end,boxes:centers,logical:!main}, label: name, type: 'relation', animated: false,
+    edges.push({id, source, target, reconnectable:source===a&&target===b&&!id.startsWith('ref-'), data:{start,end,boxes:centers,logical:!main,right}, label: name, type: 'relation', animated: false,
       markerEnd: !main || id.startsWith('parent-') ? undefined : {type: MarkerType.ArrowClosed, color}, className:main?'kb-trunk':'kb-association',
       style: {stroke:color, strokeDasharray:main?undefined:(6/zoom)+' '+(5/zoom), strokeWidth:(related?2:main?1.45:1.18)/zoom, opacity:faded ? .14 : related ? 1 : main ? .8 : .6},
       labelStyle: {opacity: labeled ? 1 : 0, fontSize: 12*Math.min(5,1/zoom), fill: '#665789'},
@@ -305,14 +330,14 @@ function Surface({page, windowBlock}: Props) {
     const zoom=Math.max(.01,Math.min(1,(area.width-36)/width,(area.height-132)/height));
     void flow.setViewport({zoom,x:area.width/2-(left+width/2)*zoom,y:area.height/2-(top+height/2)*zoom});
   }
-  function tidy() {
+  function tidy(axis=direction) {
     const bounds = container.current?.getBoundingClientRect();
     if (!bounds) return;
     dismiss();
     edit('');
     change(next=>{
       remember();
-      const box = arrange(next,page.id,page.activeRegion&&ids.length<2?all.map(b=>b.id):ids,!!page.activeRegion);
+      const box = arrange(next,page.id,page.activeRegion&&ids.length<2?all.map(b=>b.id):ids,!!page.activeRegion,axis);
       if (!box) return;
       const zoom = Math.max(.01,Math.min(1,(bounds.width-40)/box.width,(bounds.height-88)/box.height));
       const viewport = {
@@ -544,20 +569,29 @@ function Surface({page, windowBlock}: Props) {
       <button title="恢复 100%" onClick={()=>{remember();void flow.zoomTo(1,{duration:180});}}>{Math.round(zoom*100)}%</button>
       <button aria-label="放大画布" onClick={()=>{remember();void flow.zoomIn({duration:160});}}>＋</button>
     {all.length>0 && <div className="kb-card-modes" role="group" aria-label="节点显示">
-      <button aria-pressed={!titles} onClick={()=>displayMode(false)}>全文</button>
-      <button aria-pressed={titles} onClick={()=>displayMode(true)}>仅标题</button>
+      <span>{ids.length?'选中 '+targets.length:'全部'}{mixed?' · 混合':''}</span>
+      <button disabled={!targets.length} aria-pressed={!!targets.length&&!countTitles} onClick={()=>displayMode(false)}>全文</button>
+      <button disabled={!targets.length} aria-pressed={!!targets.length&&countTitles===targets.length} onClick={()=>displayMode(true)}>仅标题</button>
     </div>}
     </div>}
     {!windowBlock && all.length>0 && <button className="kb-fit" title="适应全部可见节点"
       onClick={fitAll}>适应全部</button>}
+    {!windowBlock && all.length>1 && <select className="kb-direction" aria-label="整理方向" title="选择方向并整理" value={direction} onChange={e=>{
+      const next=e.target.value==='right'?'right':'down';
+      setDirection(next);
+      try{localStorage.setItem(key+':direction',next);}catch{/* session only */}
+      tidy(next);
+    }}>
+      <option value="down">↓ 向下</option><option value="right">→ 向右</option>
+    </select>}
     {!windowBlock && all.length>1 && <button className="kb-arrange" type="button"
       title={ids.length>1 ? '只整理选中的节点及同组成员' : '整理当前画布，可撤销'}
-      onClick={tidy}><Network size={16}/>{ids.length>1 ? '整理选中' : '自动整理'}</button>}
+      onClick={()=>tidy()}><Network size={16}/>{ids.length>1 ? '整理选中' : '自动整理'}</button>}
     {drag && <svg className="kb-drag" aria-hidden="true">
       {drag.kind === 'box'
         ? <rect x={Math.min(drag.x,drag.x+drag.dx)} y={Math.min(drag.y,drag.y+drag.dy)}
             width={Math.max(8,Math.abs(drag.dx))} height={Math.max(8,Math.abs(drag.dy))} rx="3"/>
-        : start && end ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${vx} ${vy}) scale(${zoom})`} d={route(start,end,centers)[0]}/>
+        : start && end ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${vx} ${vy}) scale(${zoom})`} d={route(start,end,centers,right)[0]}/>
         : <line x1={drag.x} y1={drag.y} x2={drag.x+drag.dx} y2={drag.y+drag.dy}/>}
     </svg>}
     {add && <div className="kb-add-menu" style={{left: add.x, top: add.y}}

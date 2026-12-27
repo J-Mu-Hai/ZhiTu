@@ -20,7 +20,7 @@ function crosses(a:{x:number;y:number},b:{x:number;y:number},box:Center) {
   return true;
 }
 
-export function route(start:Center,end:Center,boxes:Center[]):[string,number,number] {
+export function route(start:Center,end:Center,boxes:Center[],right=false):[string,number,number] {
   const dx=end.x-start.x,dy=end.y-start.y;
   const vertical=Math.abs(dy)>start.h+end.h;
   const horizontal=Math.abs(dx)>start.w+end.w;
@@ -40,7 +40,9 @@ export function route(start:Center,end:Center,boxes:Center[]):[string,number,num
       x:a.x+Math.sign(b.x-a.x)*a.w,
       y:a.y+.78*a.h*Math.tanh((b.y-a.y)/(a.h*3)),
     });
-    options.push([port(start,end),port(end,start)]);
+    const facing=[port(start,end),port(end,start)];
+    if(right && Math.abs(dx)-start.w-end.w>=24)options.unshift(facing);
+    else options.push(facing);
   }
   const [a,b]=options.find(([u,v])=>!boxes.some(c=>c!==start&&c!==end&&crosses(u,v,c)))||options[0];
   return [`M${a.x},${a.y} L${b.x},${b.y}`,(a.x+b.x)/2,(a.y+b.y)/2];

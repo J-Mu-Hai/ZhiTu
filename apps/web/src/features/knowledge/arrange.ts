@@ -68,10 +68,50 @@ function layered(lines:Vertex[][]):Tile {
   }]),gap,Math.min(168,62+Math.max(0,Math.max(...lines.map(line=>line.length))-3)*24));
 }
 
+// Reserve a contiguous lane for every subtree, including unbalanced branches.
+// Work iteratively so long chains do not require deep recursion.
+function tree(queue:Vertex[]):Tile {
+  const spans=new Map<Vertex,number>();
+  const heights:number[]=[], branches:number[]=[];
+  for(const v of [...queue].reverse()){
+    let width=-gap;
+    for(const child of v.next)width+=spans.get(child)!+gap;
+    spans.set(v,Math.max(v.width,width));
+    heights[v.rank]=Math.max(heights[v.rank]||0,v.height);
+    branches[v.rank]=Math.max(branches[v.rank]||0,v.next.size);
+  }
+  const levels:number[]=[];
+  let height=0;
+  heights.forEach((h,i)=>{
+    if(i)height+=Math.min(180,76+Math.max(0,branches[i-1]-3)*22);
+    levels.push(height+h/2);
+    height+=h;
+  });
+  const width=spans.get(queue[0])!;
+  return {width,height,move(left,top){
+    const center=new Map([[queue[0],left+width/2]]);
+    for(const v of queue){
+      const x=center.get(v)!;
+      v.move(x-v.width/2,top+levels[v.rank]-v.height/2);
+      let next=x-([...v.next].reduce((sum,c)=>sum+spans.get(c)!+gap,0)-gap)/2;
+      for(const c of v.next){
+        const w=spans.get(c)!;
+        center.set(c,next+w/2);
+        next+=w+gap;
+      }
+    }
+  }};
+}
+
+function transpose(t:Tile):Tile {
+  return {width:t.height,height:t.width,move(x,y){t.move(y,x);}};
+}
+
 function component(nodes:Vertex[]) {
   // Both article hierarchies and reading sequences constrain the layers.
   const directed = nodes;
   const queue = directed.filter(t=>!t.incoming);
+  const isTree=queue.length===1 && nodes.every(v=>v.incoming<=1);
   const pending = new Set(directed);
   for (let i=0;pending.size;i++) {
     // Legacy labels may form cycles. Break ties locally without editing any edge.
@@ -84,12 +124,19 @@ function component(nodes:Vertex[]) {
       if (!--w.incoming) queue.push(w);
     }
   }
+  if(isTree)return tree(queue);
+  // Skip long cross-level links in alignment when an immediate predecessor
+  // exists. The links themselves still participate in ranking and drawing.
+  for(const v of queue){
+    for(const w of v.near)if(Math.abs(w.rank-v.rank)>1 &&
+      [...v.near].some(n=>n.rank-v.rank===Math.sign(w.rank-v.rank)))v.near.delete(w);
+  }
   const lines:Vertex[][] = [];
   for (const v of queue) (lines[v.rank] ??= []).push(v);
   return layered(lines);
 }
 
-function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],parent=''):Tile {
+function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],parent='',right=false):Tile {
   // Each immediate child occupies one tile, even when collapsed. Hide only on screen.
   const owners=new Map<string,Region>();
   const byRegion=new Map(regions.map(r=>[r.id,r]));
@@ -107,7 +154,7 @@ function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],pa
   const byId = new Map<string,Vertex>();
   for (const members of groups.values()) {
     const region=owners.get(members[0].id);
-    const sub=region && layout(members,links,regions,region.id);
+    const sub=region && layout(members,links,regions,region.id,right);
     const pad=region?.padding||32;
     const tile:Tile = sub ? {
       width:Math.max(285,sub.width+2*pad),height:sub.height+2*pad+40,
@@ -116,7 +163,7 @@ function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],pa
       width:canvas.width,height:canvas.height,
       move(x:number,y:number) { Object.assign(canvas,{x,y}); },
     })),16);
-    const node:Vertex = {...tile,next:new Set(),near:new Set(),incoming:0,rank:0};
+    const node:Vertex = {...(right?transpose(tile):tile),next:new Set(),near:new Set(),incoming:0,rank:0};
     for (const b of members) byId.set(b.id,node);
   }
   function join(from:string,to:string) {
@@ -133,12 +180,18 @@ function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],pa
   const parts:Tile[] = [], loose:Tile[] = [];
   for (const root of unseen) {
     unseen.delete(root);
-    if (!root.near.size) { loose.push(root); continue; }
+    if (!root.near.size) { loose.push(right?transpose(root):root); continue; }
     const queue = [root];
     for (const v of queue) for (const w of v.near) if (unseen.delete(w)) queue.push(w);
-    parts.push(component(queue));
+    const part=component(queue);
+    parts.push(right?transpose(part):part);
   }
   if (loose.length) parts.push(grid(loose));
+  if(right && parts.length>1){
+    // Align independent topics at the left margin in their original order.
+    return {width:Math.max(...parts.map(t=>t.width)),height:parts.reduce((h,t)=>h+t.height+92,-92),
+      move(x,y){for(const part of parts){part.move(x,y);y+=part.height+92;}}};
+  }
   // Wrap whole components according to their real footprint, including long chains.
   const limit=Math.max(...parts.map(t=>t.width),Math.sqrt(parts.reduce((a,t)=>a+(t.width+64)*(t.height+64),0)*1.45));
   const lines:Tile[][]=[[]];
@@ -151,7 +204,7 @@ function layout(blocks:NoteBlock[],links:Library['links'],regions:Region[]=[],pa
   return rows(lines,64,64);
 }
 
-export function arrange(d:Library,page:string,selection:string[] = [], scoped=false) {
+export function arrange(d:Library,page:string,selection:string[] = [], scoped=false, direction:'down'|'right'='down') {
   const all = d.blocks.filter(b=>b.place===page);
   const chosen = new Set(selection);
   const groups = new Set(all.filter(b=>b.group && chosen.has(b.id)).map(b=>b.group));
@@ -159,7 +212,7 @@ export function arrange(d:Library,page:string,selection:string[] = [], scoped=fa
   const moving = all.filter(b=>!local || chosen.has(b.id) || (!scoped && b.group && groups.has(b.group)));
   if (!moving.length) return;
   const owner=d.pages.find(p=>p.id===page);
-  const tile = layout(moving,d.links,owner?.regions,scoped?owner?.activeRegion:'');
+  const tile = layout(moving,d.links,owner?.regions,scoped?owner?.activeRegion:'',direction==='right');
   let x = 48, y = 64;
   if (local) {
     x = Math.min(...moving.map(b=>b.canvas.x));

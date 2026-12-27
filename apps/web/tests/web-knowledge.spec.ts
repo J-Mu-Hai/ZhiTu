@@ -495,8 +495,8 @@ test('double-click creates a compact title node and Enter opens body writing',as
   await expect(card).not.toContainText('离散信息度量');
   await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
   await page.reload();
-  await expect(button(page,'仅标题')).toHaveAttribute('aria-pressed','true');
-  await expect(page.locator('.kb-card[data-mode="摘要"], .kb-card[data-mode="仅标题"]')).toHaveCount(2);
+  await expect(page.locator('.kb-card[data-mode="仅标题"]')).toHaveCount(1);
+  await expect(page.locator('.kb-card[data-mode="全文"]')).toHaveCount(1);
 });
 
 test('held rectangle, menu dismissal, panning and right drag work together',async ({page})=>{
@@ -524,6 +524,9 @@ test('held rectangle, menu dismissal, panning and right drag work together',asyn
   await move(rect.width-10,y+195);
   await mouse.up();
   await expect(board.locator('.kb-card[data-active=true]')).toHaveCount(2);
+  await button(page,"仅标题").click();
+  await expect(board.locator(".kb-card[data-mode=仅标题]")).toHaveCount(2);
+  await button(page,"全文").click();
   const left = async (i:number)=>(await cards.nth(i).boundingBox())!.x;
   const old = await left(1);
   await move(firstBox.x-rect.x+80,y+95); await mouse.down(); await move(firstBox.x-rect.x+118,y+95); await mouse.up();
@@ -1353,4 +1356,36 @@ test('straight fan uses separate exits, no curves or penetration of a sibling',a
   });
   expect(ports).toEqual([...ports].sort((a,b)=>a-b));
   expect(new Set(ports).size).toBe(7);
+});
+
+test('rightward arrangement keeps converging paths aligned',async ({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill(diamond);
+  await button(page,'确认导入').click();
+  await button(page,'自由画布').click();
+  await page.getByLabel('整理方向').selectOption('right');
+  const cards=page.locator('.kb-card');
+  const x=async (i:number)=>(await cards.nth(i).boundingBox())!.x;
+  await expect.poll(async ()=>await x(2)-await x(0)).toBeGreaterThan(50);
+  expect(await x(2)).toBeCloseTo(await x(3),0);
+  expect(await x(1)).toBeGreaterThan(await x(3));
+});
+
+test('uneven channel branches stay together despite dashed cross-links',async ()=>{
+  const {parseImport}=await import('../src/features/knowledge/markdown');
+  const {arrange}=await import('../src/features/knowledge/arrange');
+  const blocks=['root','a','b','a1','b1','a2','a3','a4'].map(id=>'<!-- zt:block '+id+' -->\n'+id);
+  const links=['root a','root b','a a1','b b1','a a2','a a3','a1 a4'].map(pair=>'<!-- zt:link '+pair.replace(' ',' 包含 ')+' -->');
+  const d=parseImport(['<!-- zt:page ch -->','# 信道',...blocks,...links,'<!-- zt:link a4 参考 b1 .. -->'].join('\n'),'course',false);
+  const run=()=>arrange(d,d.current,[],false,'right');
+  run();
+  const [root,a,b,a1,b1,a2,a3,a4]=d.blocks.map(v=>v.canvas);
+  expect(root.x+root.width).toBeLessThan(a.x);
+  expect(a.x).toBe(b.x);
+  expect(a1.x+a1.width).toBeLessThan(a4.x);
+  expect(Math.max(...[a,a1,a2,a3,a4].map(v=>v.y+v.height))).toBeLessThan(Math.min(b.y,b1.y));
+  const snapshot=structuredClone(d);
+  run();
+  expect(d).toEqual(snapshot);
 });

@@ -380,3 +380,11 @@
   .web-workspace .kb .kb-fit { bottom:54px; }
   .web-workspace .kb .zr-meter button { padding-inline:5px; min-width:23px; }
 }
+
+.web-workspace .kb .kb-card-modes span {align-self:center;white-space:nowrap;padding:0 6px;color:var(--muted);}
+.web-workspace .kb .kb-direction {position:absolute;top:12px;right:124px;min-height:36px;font-size:13px;border-radius:10px;box-shadow:var(--lift);color:var(--purple);padding:5px;}
+@media(min-width:761px){.web-workspace .kb .kb-fit {right:212px;}}
+@media(max-width:370px){
+  .web-workspace .kb .zr-meter {left:4px;max-width:calc(100% - 8px);overflow-x:auto;}
+  .web-workspace .kb .kb-direction {right:112px;}
+}
