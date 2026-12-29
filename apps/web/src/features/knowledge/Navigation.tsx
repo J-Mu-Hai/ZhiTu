@@ -1,5 +1,6 @@
+import {TabTitle} from './TabTitle';
 import {inside} from './regions';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, ChevronDown, ChevronRight, Minus, FileText, ListTree, Plus, Search, Trash2, X } from 'lucide-react';
 import { MobileWorkspace, WorkspaceSidebar, WorkspaceSidebarTarget } from '@/components/shell/WorkspaceSidebar';
@@ -10,25 +11,51 @@ import { useDesk } from './desk';
 export function Navigation({show, rename}: {
   show:(name:string)=>void; rename:(id:string)=>void;
 }) {
-  const { d, p, change, open, select, edit, remove, selected } = useDesk();
+  const { d, p, change, open, select, edit, editing, remove, selected } = useDesk();
   const mobile = useContext(MobileWorkspace);
   const sidebar = useContext(WorkspaceSidebarTarget);
   const section = d.sections.find(s => s.id === p.section)!;
   const root = ancestors(d.pages,p)[0] || p;
   const sections = d.sections.filter(s=>s.book === section.book);
   const roots = d.pages.filter(i=>!i.parent && sections.some(s=>s.id === i.section));
-  const visible = (p.view === 'canvas' ? d.blocks.filter(b=>b.place === p.id) : documentBlocks(d,p.id)).filter(b=>inside(p,b));
-  const nodes = ordered(p.view==='canvas'?readingOrder(d,visible):visible).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref));
+  const visible = useMemo(()=>(p.view === 'canvas' ? d.blocks.filter(b=>b.place === p.id) : documentBlocks(d,p.id)).filter(b=>inside(p,b)),[d,p]);
+  const nodes = useMemo(()=>ordered(p.view==='canvas'?readingOrder(d,visible):visible).filter(b=>!b.window && (b.title || b.text || b.kind || b.ref)),[p.view,d,visible]);
   const children = d.pages.filter(i=>i.parent === p.id && !i.hidden && (!p.activeRegion||visible.some(b=>b.window===i.id)));
   const entries = visible.filter(b=>b.window && !children.some(c=>c.id===b.window));
   const [collapsed,setCollapsed] = useState(new Set<string>());
   const [font,setFont] = useState(14);
-  const groupKey = 'pages:'+p.id;
-  const rootKey = 'root:'+p.id;
-  const keyFor = (id:string)=>p.id+'/'+id;
+  const scope = (p.view || 'doc')+':'+p.id+'/';
+  const groupKey = 'pages:'+scope;
+  const rootKey = 'root:'+scope;
+  const keyFor = (id:string)=>scope+id;
   const parents = new Set(nodes.map(b=>b.parent).filter(Boolean));
   const allKeys = [rootKey,groupKey,...nodes.map(b=>keyFor(b.id))];
   const closed = collapsed.has(rootKey);
+  const tree = useRef<HTMLDivElement>(null);
+  const current = editing || selected.at(-1);
+  const prior = useRef({page:p.id, view:p.view, current, nodes, links:d.links});
+  const pending = useRef('');
+  useLayoutEffect(()=>{
+    const prev=prior.current;
+    prior.current={page:p.id,view:p.view,current,nodes,links:d.links};
+    if(prev.page!==p.id || prev.view!==p.view){pending.current='';return;}
+    const oldParents=new Map(prev.nodes.map(b=>[b.id,b.parent]));
+    const moved=nodes.find(b=>!oldParents.has(b.id)||oldParents.get(b.id)!==b.parent);
+    const edges=new Map(prev.links.filter(l=>!l.logical).map(l=>[l.id,l]));
+    const changed=d.links.find(l=>!l.logical && (edges.get(l.id)?.end!==l.end||edges.get(l.id)?.start!==l.start));
+    const target=pending.current || moved?.id || changed?.end || (current!==prev.current && current);
+    pending.current='';
+    if(!target)return;
+    const item=nodes.find(b=>b.id===target);
+    if(!item)return;
+    const keys=[rootKey,...ancestors(visible,item).map(a=>scope+a.id)];
+    if(keys.some(k=>collapsed.has(k))){
+      pending.current=target;
+      setCollapsed(new Set([...collapsed].filter(k=>!keys.includes(k))));
+      return;
+    }
+    tree.current?.querySelector<HTMLElement>('[data-node="'+CSS.escape(target)+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[p.id,p.view,current,nodes,d.links,rootKey,visible,scope,collapsed]);
   function toggle(key:string) {
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key); else next.add(key);
@@ -37,7 +64,7 @@ export function Navigation({show, rename}: {
   function foldButton(key:string, name:string) {
     const folded = collapsed.has(key);
     return <button className="kb-disclosure" aria-label={(folded?'展开 ':'折叠 ')+name}
-      aria-expanded={!folded} onClick={()=>toggle(key)}>{folded?<ChevronRight/>:<ChevronDown/>}</button>;
+      aria-expanded={!folded} onClick={()=>toggle(key)}>{p.view==='canvas' ? (folded?<ChevronRight/>:<ChevronDown/>) : (folded?<Plus size={14}/>:<Minus size={14}/>)}</button>;
   }
   const target = document.getElementById('knowledge-sections');
   const strip = useRef<HTMLDivElement>(null);
@@ -75,7 +102,7 @@ export function Navigation({show, rename}: {
     <div className="kb-strip" ref={strip}>{roots.map(i=>{
       const name = tabName(d,i);
       return <div key={i.id} className="kb-tab" data-open={i.id===root.id&&!p.activeRegion}>
-        <button aria-pressed={i.id===root.id&&!p.activeRegion} title={name} onDoubleClick={()=>rename(i.id)} onClick={()=>open(i.id)}>{name}</button>
+        <TabTitle id={i.id} name={name} active={i.id===root.id&&!p.activeRegion} rename={()=>rename(i.id)} open={()=>open(i.id)}/>
         <button className="kb-tab-close" aria-label={'删除画布 '+name} title={'删除画布 '+name}
           onClick={()=>remove({page:i.id})}><Trash2 size={13}/></button>
       </div>;
@@ -94,9 +121,9 @@ export function Navigation({show, rename}: {
         </div>
         {p.parent && <button onClick={()=>open(p.parent!)}>← 返回上一级</button>}
         <div className="kb-caption kb-tree-title">{foldButton(rootKey,'当前目录')}{!p.id?'目录为空':p.parent ? title(p) : tabName(d,p)}</div>
-        {!closed && <div className="kb-tree" style={{fontSize:font}}>
+        {!closed && <div ref={tree} className="kb-tree" style={{fontSize:font}}>
           <RegionTree/>
-          {nodes.filter(b=>!ancestors(visible,b).some(a=>collapsed.has(keyFor(a.id)))).map(b=><div className="kb-tree-row" key={b.id} data-current={selected.includes(b.id)}
+          {nodes.filter(b=>!ancestors(visible,b).some(a=>collapsed.has(keyFor(a.id)))).map(b=><div className="kb-tree-row" key={b.id} data-node={b.id} data-current={editing ? editing===b.id : selected.includes(b.id)}
             style={{paddingLeft:Math.min(60,ancestors(visible,b).length*14)}}>
             {parents.has(b.id) ? foldButton(keyFor(b.id),label(d,b)) : <span className="kb-leaf"/>}
             <button className="kb-name" title={label(d,b)} aria-label={'定位 '+label(d,b)} onClick={()=>open(p.id,b.id)}>{label(d,b)}</button>

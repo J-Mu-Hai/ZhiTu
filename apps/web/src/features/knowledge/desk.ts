@@ -11,7 +11,7 @@ export type Desk = {
   d: Library; p: NotePage; change: Change;
   open: (page: string, target?: string) => void;
   locate: (id: string) => void;
-  select: (ids: string[]) => void;
+  select: (ids: string[], batch?: boolean) => void;
   selected: string[];
   editing: string; edit: (id: string) => void;
   detail: (id:string)=>void;

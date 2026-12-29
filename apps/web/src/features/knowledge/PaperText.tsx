@@ -1,3 +1,4 @@
+import {addHeading,paragraphStyle,sectionIds} from './outline';
 import {setText} from './editing';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
@@ -105,7 +106,7 @@ function restoreCaret(root:HTMLElement,offset:number){
 }
 
 export function PaperText({ b, level, large=false }: { b: NoteBlock; level: number; large?:boolean }) {
-  const {change, edit, editing, detail, upload, insert, select, link, p} = useDesk();
+  const {change, edit, editing, detail, upload, insert, select, link, p, d, remove} = useDesk();
   const ref = useRef<HTMLDivElement>(null);
   const last = useRef<string | undefined>(undefined);
   const original = useRef<string | undefined>(undefined);
@@ -137,10 +138,49 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
       if(item)setText(n,item,value);
     });
   }
+  function focusNode(id:string,end=true){
+    original.current=undefined;
+    edit(id);
+    requestAnimationFrame(()=>{
+      const field=document.querySelector<HTMLElement>('.kb-row[data-block="'+CSS.escape(id)+'"] .kb-paper-text');
+      if(!field)return;
+      field.focus({preventScroll:true});
+      restoreCaret(field,end?source(field).length:0);
+      field.scrollIntoView({block:'nearest'});
+    });
+  }
+  function style(depth:number){
+    let id=b.id;
+    change(n=>{id=paragraphStyle(n,b.id,depth);});
+    focusNode(id);
+  }
   function input() {
     const value = read();
-    write(value);
     const root=ref.current!;
+    if(!large&&!b.source?.shared&&!composing.current&&!raw.current){
+      const previous=last.current||'';
+      if(value.includes('\n#')&&chunks(value).length>chunks(previous).length){
+        const [first,...rest]=chunks(value);
+        let id=b.id;
+        change(n=>{
+          let cursor=blockBy(n,b.id);
+          setText(n,cursor,first);
+          for(const part of rest)cursor=addHeading(n,cursor,part);
+          id=cursor.id;
+        });
+        last.current=undefined;
+        focusNode(id);
+        return;
+      }
+      if(heading(source(root))){
+        const offset=caretOffset(root)??value.length;
+        write(value);
+        draw(root,value);
+        restoreCaret(root,offset-(root.dataset.prefix||'').length);
+        return;
+      }
+    }
+    write(value);
     const sel = window.getSelection();
     // Keep ordinary keystrokes and IME composition entirely native.
     if(!composing.current&&!raw.current&&hasMarkup(root)){
@@ -242,6 +282,31 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
       }}
       onKeyDown={e=>{
         if(e.nativeEvent.isComposing) return;
+        if(!large){
+          const root=e.currentTarget,offset=caretOffset(root);
+          const depth=heading(b.text);
+          const blockText=source(root);
+          const selection=window.getSelection();
+          if(e.key==='Delete'||e.key==='Backspace'){
+            const whole=selection&&!selection.isCollapsed&&selection.rangeCount&&
+              source(selection.getRangeAt(0).cloneContents())===blockText;
+            if((e.ctrlKey&&e.shiftKey||whole||!blockText)&&!b.title){
+              e.preventDefault();remove({ids:[b.id],section:sectionIds(d,b)});return;
+            }
+          }
+          if(!b.source?.shared){
+            if(e.key==='Backspace'&&depth&&offset===0){e.preventDefault();style(0);return;}
+            if(e.key==='Tab'&&depth){
+              e.preventDefault();style(Math.max(1,Math.min(6,depth+(e.shiftKey?-1:1))));return;
+            }
+            if(e.key==='Enter'&&depth&&!e.shiftKey&&offset!==undefined&&offset>0&&offset===blockText.split('\n')[0].length){
+              e.preventDefault();
+              let id=b.id;
+              change(n=>{id=addHeading(n,blockBy(n,b.id),'#'.repeat(depth)+' ',true).id;});
+              focusNode(id);return;
+            }
+          }
+        }
         if(e.key==='Backspace'&&heading(b.text)&&caretOffset(e.currentTarget)===0){
           e.preventDefault();
           const value=b.text.replace(/^#{1,6}[ \t]+/,'');

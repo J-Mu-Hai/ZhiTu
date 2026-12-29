@@ -13,7 +13,7 @@ import {
 import { ArrowUpRight, Network, Pencil, Ellipsis, Trash2 } from 'lucide-react';
 import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage, Region } from '@/lib/v1-types';
-import { append, blockBy, connect, documentBlocks, label, ordered, original, pageBy, uid } from './model';
+import { detachParent, append, blockBy, connect, documentBlocks, label, ordered, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
 import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
@@ -591,7 +591,7 @@ function Surface({page, windowBlock}: Props) {
           } else if(edge.id.startsWith('parent-')){
             const child=blockBy(n,edge.id.slice(7));
             const label=child.parentLabel||'包含';
-            child.parent='';delete child.parentLabel;
+            detachParent(n,child);
             connect(n,c.source,c.target,label,false);
           }
         });

@@ -1,3 +1,4 @@
+import { extractDemos } from './demoImport';
 import { arrange } from './arrange';
 import type { Library, NoteBlock, NotePage } from '@/lib/v1-types';
 import { addPage, append, connect, heading } from './model';
@@ -51,6 +52,7 @@ const valid = (id: string) => /^[a-z][a-z0-9_-]{0,39}$/.test(id);
 // Build in isolation. Only confirmation merges the result into an open library.
 export function parseImport(text: string, section: string, split: boolean, filename = '') {
   const imported = parsePages(text,section,split,filename);
+  extractDemos(imported);
   for (const page of imported.pages) arrange(imported,page.id);
   return imported;
 }

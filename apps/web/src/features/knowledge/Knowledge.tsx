@@ -33,14 +33,14 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const [legacy,setLegacy] = useState(false);
   const [request,prepare]=useState<SpaceRequest>();
   const [tabs,setTabs]=useState<string[]>([]);
-  const [trail,setTrail]=useState<NotePage[]>([]);
   const [dialog,show] = useState('');
   const [removal,setRemoval] = useState<Removal>();
   const [id,setId] = useState('');
   const [relation,setRelation] = useState<{start:string; end?:string; existing?:string}>({start:''});
   const [editing,edit] = useState('');
   const lastEdited = useRef({page:'', id:''});
-  const [selected,select] = useState<string[]>([]);
+  const [{selected,batch},setSelection] = useState({selected:[] as string[],batch:false});
+  function select(selected:string[],batch=false){ setSelection({selected,batch}); }
   const [jump,setJump] = useState<Desk['jump']>({id:'',seq:0});
   const [source,setSource] = useState<TextNodeEntry>();
   const [excerpt,setExcerpt] = useState('');
@@ -48,6 +48,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
   const anchor = useRef('');
   const modal = useRef<HTMLDialogElement>(null);
   const ready = !!d;
+  const workspace=useRef<HTMLElement>(null);
   useEffect(() => {
     if (!canvas || !node) return;
     const controller = new AbortController();
@@ -62,6 +63,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     if (dialog && ready) modal.current?.showModal();
   }, [dialog, ready]);
   function close() {
+    if(dialog==='删除')requestAnimationFrame(()=>workspace.current?.focus({preventScroll:true}));
     if (dialog === '收录') window.history.replaceState(null,'','/workspace/memory');
     show(''); setId('');
   }
@@ -77,16 +79,12 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     const b = blockBy(d,i);
     return b && inside(p,b) && (b.place === p.id || (view === 'doc' && b.page === p.id));
   });
-  function open(page:string, target = '',restore?:NotePage) {
-    if(!restore&&p.id&&(page!==p.id||target))setTrail(t=>[...t.slice(-29),p]);
+  function open(page:string, target = '') {
     if(pageBy(d!,page)?.independent)setTabs(t=>[...new Set([...t,page])]);
     change(n => {
       n.current = page;
       const dest=pageBy(n);
-      if(restore){
-        switchRegion(dest,dest.regions?.some(r=>r.id===restore.activeRegion)?restore.activeRegion!:'');
-        Object.assign(dest,{view:restore.view,canvas:restore.canvas,scroll:restore.scroll});
-      }else if(target&&(!inside(dest,blockBy(n,target))||dest.view==='doc'&&path(dest,blockBy(n,target).region).some(r=>['子页入口','仅画布显示'].includes(r.display||''))))
+      if(target&&(!inside(dest,blockBy(n,target))||dest.view==='doc'&&path(dest,blockBy(n,target).region).some(r=>['子页入口','仅画布显示'].includes(r.display||''))))
         switchRegion(dest,blockBy(n,target).region||'');
       else if(!target&&dest===pageBy(n,p.id))switchRegion(dest,'');
       ancestors(n.pages,pageBy(n)).forEach(a => {a.folded = false;});
@@ -112,6 +110,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
       pageBy(n).view = next;
       pageBy(n).focus = focus;
     },false);
+    select(selected);
     edit('');
     setJump(j => ({id:focus,seq:j.seq+1}));
   }
@@ -224,9 +223,6 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     setJump(j=>({id:action==='locate'?'region:'+id:'',seq:j.seq+1}));
     if(action!=='locate')sidebar?.dismiss();
   }
-  const history=trail.filter(t=>pageBy(d,t.id));
-  const last=history.at(-1);
-  const back=last?()=>{setTrail(history.slice(0,-1));open(last.id,'',last);}:undefined;
   const desk: Desk = {space:q=>{prepare(q);show('空间操作');},region,d,p,change,open,locate,select,selected:active,editing,insert,beside,add,upload,jump,error:setMessage,
     edit: i => { if (i) lastEdited.current = {page:p.id,id:i}; edit(i); },
     remove: target => { setRemoval(target); show('删除'); },
@@ -234,7 +230,11 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
     menu: i => { setId(i); show('节点'); },
     link: (start,end,existing) => {setRelation({start,end,existing});show('关系');}};
   return <DeskContext.Provider value={desk}>
-    <section className="kb kb-root" data-view={view}>
+    <section className="kb kb-root" ref={workspace} tabIndex={-1} data-view={view} onKeyDownCapture={e=>{
+      if(dialog||view!=='doc'||!canUndo||e.nativeEvent.isComposing||!(e.ctrlKey||e.metaKey)||e.shiftKey||e.key.toLowerCase()!=='z')return;
+      if((e.target as HTMLElement).closest('textarea,input'))return;
+      e.preventDefault();undo();select([]);
+    }}>
       <Navigation show={show} rename={i => {setId(i);show('页面操作');}}/>
       <input ref={file} type="file" hidden aria-label="上传附件" onChange={e => {
         if (e.target.files?.[0]) void upload(e.target.files[0],anchor.current); e.target.value = '';
@@ -257,17 +257,17 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
           <button disabled={!p.id} aria-label="大纲与搜索" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListTree/></button>
         </div>
       </header>
-      {p.id&&<SpaceBar tabs={tabs} back={back} drop={id=>{
+      {p.id&&<SpaceBar tabs={tabs} drop={id=>{
         if(id===p.id){
           const fallback=pageBy(d,p.parent||'')||d.pages.find(i=>i.id!==id);
           if(!fallback)return;
-          open(fallback.id,'',fallback);
+          open(fallback.id);
         }
         setTabs(t=>t.filter(i=>i!==id));
       }}/>}
       {p.activeRegion && <div className="zr-trail"><button onClick={()=>region('')}>← 返回全局</button>
         {path(p,p.activeRegion).map(r=><button key={r.id} onClick={()=>region(r.id)}> / {r.title}</button>)}</div>}
-      {!!active.length && <Selection compare={() => show('比较')}/>}
+      {view === 'canvas' && !!active.length && <Selection compare={() => show('比较')}/>}
       {message && <div role="alert" className="kb-error">{message}
         {status === '未保存' && <><button onClick={() => download('知识库草稿.json',JSON.stringify(d))}>备份草稿</button>
           <button onClick={() => {setMessage(''); void flush();}}>重新保存</button></>}
@@ -287,6 +287,7 @@ export function Knowledge({canvas,node}: {canvas?: string; node?: string}) {
         </div> : view === 'doc' ? <Document key={p.id+p.activeRegion}/> : <Board page={p} key={p.id+view+undoVersion+p.activeRegion}/>}
         {p.id && panel && <Inspector close={() => setPanel(false)}/>}
       </div>
+      {view === 'doc' && batch && !!active.length && <Selection compare={() => show('比较')}/>}
       {dialog && <dialog aria-label={dialog} key={dialog} className="kb-dialog" ref={modal} onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
         <div className="kb-dialog-inner">
           <button className="kb-close" aria-label="关闭" onClick={close}><X/></button>

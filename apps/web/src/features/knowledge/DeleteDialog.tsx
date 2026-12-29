@@ -17,6 +17,10 @@ export function DeleteDialog({target,close}:{target:Removal;close:()=>void}) {
   const onlyEntrance = !page && count === 0;
   return <>
     <h2>{onlyEntrance ? '移除' : '删除'}「{name}」？</h2>
+    {'section' in target&&target.section&&target.section.length>1&&<label>
+      <input type="checkbox" checked={cascade} onChange={e=>setCascade(e.target.checked)}/>
+      删除整个章节（含下级共 {target.section.length} 个节点）
+    </label>}
     {page && d.pages.some(p => p.parent === page.id) && <label>
       <input type="checkbox" checked={cascade} onChange={e => setCascade(e.target.checked)}/>
       同时删除下级页面和子画布

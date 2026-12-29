@@ -77,14 +77,13 @@ export function MiniWindow({id}:{id:string}){
   </div>;
 }
 
-export function SpaceBar({back,tabs,drop}:{back?:()=>void;tabs:string[];drop:(id:string)=>void}){
+export function SpaceBar({tabs,drop}:{tabs:string[];drop:(id:string)=>void}){
   const {p,d,open,locate}=useDesk();
   const local=new Set(d.blocks.filter(b=>b.place===p.id&&inside(p,b)).map(b=>b.id));
   const external=arcs(d).filter(e=>local.has(e.start)!==local.has(e.end));
   const pages=d.pages.filter(i=>i.independent&&(tabs.includes(i.id)||i===p));
-  if(!external.length&&!pages.length&&!back)return null;
+  if(!external.length&&!pages.length)return null;
   return <div className="zr-trail">
-    {back&&<button onClick={back}>← 返回原视野</button>}
     {!!external.length&&<select aria-label="外部关联" value="" onChange={e=>locate(e.target.value)}>
       <option value="">外部关联 · {external.length}</option>
       {external.map(e=>{

@@ -1,3 +1,4 @@
+import {TabTitle} from './TabTitle';
 import type {Region,NoteBlock,NotePage} from '@/lib/v1-types';
 import {useDesk} from './desk';
 import {pageBy} from './model';
@@ -34,7 +35,7 @@ export function RegionTree(){
 export function RegionTabs(){
   const {p,region}=useDesk();
   return <>{p.regions?.filter(r=>r.opened!==false).map(r=><div key={r.id} className="kb-tab" data-open={p.activeRegion===r.id}>
-    <button aria-pressed={p.activeRegion===r.id} onClick={()=>region(r.id)}>▱ {r.title}</button>
+    <TabTitle region id={r.id} name={'▱ '+r.title} active={p.activeRegion===r.id} open={()=>region(r.id)}/>
     <button className="kb-tab-close" aria-label={'关闭视野 '+r.title} onClick={()=>region(r.id,'close')}>×</button>
   </div>)}</>;
 }

@@ -640,11 +640,22 @@ test('node detail renders math and directory folds independently',async ({page},
   await page.getByLabel('页面标题').click();
   await button(page,'折叠 信息论').click();
   await expect(button(page,'定位 量化')).toHaveCount(0);
-  await expect(page.locator('.kb-readable .katex')).toHaveCount(1);
   await expect(page.locator('.kb-row')).toHaveCount(2);
   await button(page,'展开 信息论').click();
+  await button(page,'全部收起').click();
+  await expect(page.locator('.kb-tree')).toHaveCount(0);
+  await button(page,'全部展开').click();
+  await expect(button(page,'定位 量化')).toBeVisible();
+  await expect(page.locator('.kb-readable .katex')).toHaveCount(1);
+  await expect(page.locator('.kb-row')).toHaveCount(2);
   await button(page,'放大目录字号').click();
   await expect(button(page,'定位 量化')).toHaveCSS('font-size','15px');
+  await button(page,'自由画布').click();
+  await button(page,'折叠 信息论').click();
+  await expect(button(page,'定位 量化')).toHaveCount(0);
+  await button(page,'文档').click();
+  await expect(button(page,'定位 量化')).toBeVisible();
+  await button(page,'自由画布').click();
   await button(page,'全部收起').click();
   await expect(page.locator('.kb-tree')).toHaveCount(0);
   await button(page,'全部展开').click();
@@ -860,8 +871,8 @@ test('renaming a parent and a directed link preserves direction and reading orde
   await expect(page.locator('.react-flow__edge').filter({hasText:'说明'})).toHaveCount(1);
   await button(page,'文档').click();
   await expect(page.locator('.kb-readable')).toHaveText(['首先','附注','其次']);
-  await button(page,'折叠 首先').click();
-  await expect(button(page,'定位 附注')).toHaveCount(0);
+  await expect(button(page,'折叠 首先')).toBeVisible();
+  await expect(button(page,'定位 附注')).toBeVisible();
   await expect(button(page,'定位 其次')).toBeVisible();
 });
 
@@ -877,6 +888,7 @@ test.describe('touch editing',()=>{
   test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   test('switch from full screen to card editing and insert beside a formula',async ({page})=>{
     await enter(page);
+    await expect(page.locator('.kb-left .kb-disclosure .lucide-chevron-right')).toHaveCount(0);
     await button(page,'写正文').tap();
     await page.getByLabel('Markdown 正文').fill('## 量化\n\n$$\nx^2\n$$');
     await button(page,'自由画布').tap();
@@ -1229,7 +1241,8 @@ test('ZT066 region conversion, external navigation, recovery and document',async
   await expect(cards).toHaveCount(2);
   await page.getByLabel('外部关联').selectOption({index:2});
   await expect(cards).toHaveCount(3);
-  await button(page,'← 返回原视野').click();
+  await expect(page.getByText('← 返回原视野')).toHaveCount(0);
+  await page.locator('.zr-trail').getByRole('button',{name:'信息论',exact:true}).click();
   await expect(cards).toHaveCount(2);
   await button(page,'文档').click();
   await expect(page.locator('.kb-readable')).toHaveCount(2);
@@ -1408,14 +1421,14 @@ test('ZT069 direct text click, live detail and heading removal',async({page})=>{
   await fields.last().click();
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('Backspace');
-  await expect(page.getByLabel('段落样式').last()).toHaveValue('0');
+  await expect(fields).toHaveCount(1);
   await expect(fields.last()).toContainText('小标题');
   await button(page,'自由画布').click();
   await expect(page.locator('.react-flow__edge')).toHaveCount(0);
-  await expect(page.locator('.kb-card')).toHaveCount(2);
+  await expect(page.locator('.kb-card')).toHaveCount(1);
   await button(page,'文档').click();
-  await fields.last().click();
-  await page.getByLabel('段落样式').last().selectOption('3');
+  await button(page,'撤销').click();
+  await expect(fields).toHaveCount(2);
   await button(page,'自由画布').click();
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await page.locator('.kb-card').last().dblclick({position:{x:10,y:100}});
@@ -1489,4 +1502,217 @@ test('ZT069 outline edits preserve explicit links and branch traversal terminate
   expect(b.parent).toBe(a.id);expect(c.parent).toBe(b.id);
   expect(d.links).toEqual(links);
   expect(d.blocks.map(i=>i.canvas)).toEqual(geometry);
+});
+
+test('ZT071 live heading keyboard, sibling, merge, deletion and undo',async({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  const fields=page.locator('.kb-row .kb-paper-text');
+  const type=async(text:string)=>page.keyboard.type(text,{delay:35});
+  await type('# Root');
+  await page.keyboard.press('Shift+Enter');
+  await type('body');
+  await page.keyboard.press('Enter');
+  await type('## ');
+  await expect(fields).toHaveCount(2,{timeout:4000});
+  await type('Alpha');
+  await page.keyboard.press('Enter');
+  await expect(fields).toHaveCount(3);
+  await type('Beta');
+  await expect(fields.nth(2)).toHaveText('Beta');
+  await page.keyboard.press('Tab');
+  await expect(fields.last()).toHaveAttribute('data-level','3');
+  await page.keyboard.press('Shift+Tab');
+  await expect(fields.last()).toHaveAttribute('data-level','2');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Backspace');
+  await expect(fields).toHaveCount(2);
+  await expect(fields.last()).toContainText(/Alpha\s+Beta/);
+  await page.keyboard.press('Control+z');
+  await expect(fields).toHaveCount(3);
+  await fields.first().click();
+  await page.getByLabel('删除此节点').first().click();
+  await expect(page.getByRole('dialog')).toContainText('保留 2 个直属子节点');
+  await button(page,'确认删除').click();
+  await expect(fields).toHaveCount(2);
+  await expect(fields.first()).toHaveAttribute('data-level','1');
+  await page.keyboard.press('Control+z');
+  await expect(fields).toHaveCount(3);
+  await fields.first().click();
+  await page.getByLabel('删除此节点').first().click();
+  await page.getByRole('checkbox',{name:/删除整个章节/}).check();
+  await button(page,'确认删除').click();
+  await expect(fields).toHaveCount(0);
+  await button(page,'撤销').click();
+  await button(page,'自由画布').click();
+  await expect(page.locator('.kb-card')).toHaveCount(3);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+});
+
+test('ZT071 merge remaps incoming references, preserves assets and promotes descendants',async()=>{
+  const {fresh,pageBy,append,connect,detachParent}=await import('../src/features/knowledge/model');
+  const {paragraphStyle}=await import('../src/features/knowledge/outline');
+  const d=fresh(),p=pageBy(d);
+  d.blocks=[];
+  const a=append(d,p.id,'# A'),b=append(d,p.id,'## B\n![图](/asset)',a.id);
+  const c=append(d,p.id,'### C',b.id),e=append(d,p.id,'# D');
+  const ref=append(d,p.id);ref.ref=b.id;
+  connect(d,b.id,e.id,'关联',true,true);
+  paragraphStyle(d,b.id,0);
+  expect(a.text).toContain('B\n![图](/asset)');
+  expect(c).toMatchObject({parent:a.id,text:'## C'});
+  expect(ref.ref).toBe(a.id);
+  expect(d.links[0]).toMatchObject({start:a.id,end:e.id,logical:true});
+  connect(d,c.id,e.id,'递进');
+  expect(e.text).toBe('# D');
+  connect(d,c.id,e.id,'包含',false);
+  expect(e.text).toBe('### D');
+  detachParent(d,e);
+  expect(e.text).toBe('# D');
+});
+
+test('ZT072 cross-branch arrows order the directory and text without changing parents',async({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  await page.getByLabel('Markdown 原文').fill([
+    '<!-- zt:page rank -->','# 顺序',
+    '<!-- zt:block a -->','甲章','<!-- zt:block aa -->','甲节',
+    '<!-- zt:block b -->','乙章','<!-- zt:block bb -->','乙节',
+    '<!-- zt:link a 包含 aa -- -->','<!-- zt:link b 包含 bb -- -->'
+  ].join('\n'));
+  await button(page,'确认导入').click();
+  const tree=page.locator('.kb-tree-row .kb-name');
+  await expect(tree).toHaveText(['甲章','甲节','乙章','乙节']);
+  await button(page,'自由画布').click();
+  await button(page,'适应全部').click();
+  const cards=page.locator('.kb-card');
+  await button(page,'折叠 甲章').click();
+  await cards.filter({hasText:'乙节'}).click();
+  await cards.filter({hasText:'甲节'}).click({button:'right'});
+  await button(page,'有向 → 递进').click();
+  const result=['乙章','乙节','甲章','甲节'];
+  await expect(tree).toHaveText(result);
+  await button(page,'文档').click();
+  await button(page,'定位 甲节').click();
+  await expect(page.locator('.kb-selection')).toHaveCount(0);
+  await expect(page.getByLabel('节点操作')).toHaveCount(0);
+  await expect(page.getByLabel('删除此节点')).toHaveCount(4);
+  await expect(page.locator('.kb-readable')).toHaveText(result);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(tree).toHaveText(result);
+  await expect(page.locator('.kb-tree-row').nth(1)).toHaveCSS('padding-left','14px');
+  await expect(page.locator('.kb-readable')).toHaveText(result);
+});
+
+test('ZT073 document directory follows editing before saving or blurring',async({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill(Array.from({length:36},(_,i)=>'## 章节'+i).join('\n'));
+  const fields=page.locator('.kb-row .kb-paper-text');
+  await expect(fields).toHaveCount(36);
+  await button(page,'定位 章节0').click();
+  await fields.last().click();
+  const current=page.locator('.kb-tree-row[data-current=true] .kb-name');
+  await expect(current).toHaveText('章节35');
+  await expect(current).toBeInViewport();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText('更新');
+  expect(await current.textContent()).toBe('章节35更新');
+  await expect(fields.last()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(current.locator('..')).toHaveCSS('padding-left','14px');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('新小节');
+  await expect(current).toHaveText('新小节');
+  await expect(current).toBeInViewport();
+});
+
+test('ZT074 complete HTML becomes an interactive child while ordinary snippets remain code',async({page})=>{
+  await enter(page);
+  await button(page,'导入').click();
+  const html='<!doctype html><html><head><title>计数</title></head><body><button id="inc">0</button><script>const b=document.querySelector("#inc");b.onclick=()=>b.textContent=+b.textContent+1;</script></body></html>';
+  await page.getByLabel('Markdown 原文').fill(['# 实验课','## 操作','讲解','```html','<b>仅示例</b>','```','**交互演示：计数实验**','```html',html,'```','后续说明'].join('\n'));
+  await expect(page.getByRole('dialog')).toContainText('1 个交互演示');
+  await button(page,'确认导入').click();
+  await expect(page.locator('.kb-row pre')).toHaveText('<b>仅示例</b>\n');
+  await expect(page.locator('.kb-row').last()).toContainText('后续说明');
+  const frame=page.frameLocator('.kb-demo-frame').locator('#inc');
+  await frame.click();
+  await expect(frame).toHaveText('1');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await button(page,'自由画布').click();
+  await button(page,'定位 计数实验').click();
+  await frame.click();
+  await expect(frame).toHaveText('1');
+  await expect(page.locator('.kb-card .kb-demo-frame')).toHaveCount(1);
+});
+
+test('ZT074 demo round trip preserves the three sources',async()=>{
+  const {fresh,pageBy,exportText}=await import('../src/features/knowledge/model');
+  const {parseImport}=await import('../src/features/knowledge/markdown');
+  const d=fresh(), p=pageBy(d);
+  const source={kind:'demo',text:'实验一',html:'<button>运行</button>',css:'button{color:red}',js:'document.title="完成"'};
+  Object.assign(d.blocks[0],source);
+  const result=parseImport(exportText(d,p),p.section,false);
+  expect(result.blocks.filter(b=>b.kind==='demo')).toMatchObject([source]);
+});
+
+test.describe('ZT074 mobile',()=>{
+  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  test('inline demo receives touches in a document',async({page})=>{
+    await enter(page);
+    await button(page,'导入').tap();
+    await page.getByLabel('Markdown 原文').fill(['# 触控','## 实验','```html','<html><body><button>起点</button><script>document.querySelector("button").onclick=e=>e.target.textContent="完成"</script></body></html>','```'].join('\n'));
+    await button(page,'确认导入').tap();
+    const target=page.frameLocator('.kb-demo-frame').locator('button');
+    await target.tap();
+    await expect(target).toHaveText('完成');
+  });
+});
+
+test('ZT075 swap distant tabs, keep active page and undo',async({page})=>{
+  await enter(page);
+  const field=page.getByLabel('页面标题');
+  for(const name of ['第一章','第二章','第三章']){
+    if(name!=='第一章')await button(page,'新建画布').click();
+    await field.fill(name);
+  }
+  const tabs=page.locator('[data-tab-group=page]');
+  await tabs.first().dragTo(tabs.last());
+  await expect(tabs).toHaveText(['第三章','第二章','第一章']);
+  await expect(field).toHaveValue('第三章');
+  await button(page,'撤销').click();
+  await expect(tabs).toHaveText(['第一章','第二章','第三章']);
+  await tabs.last().dragTo(tabs.first());
+  await expect(tabs).toHaveText(['第三章','第二章','第一章']);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(tabs).toHaveText(['第三章','第二章','第一章']);
+  await tabs.first().press('Alt+ArrowRight');
+  await expect(tabs).toHaveText(['第二章','第三章','第一章']);
+  await tabs.first().click();
+  await expect(field).toHaveValue('第二章');
+});
+
+test.describe('ZT075 touch tabs',()=>{
+  test.use({viewport:{width:430,height:850},hasTouch:true,isMobile:true});
+  test('drag by grip',async({page})=>{
+    await enter(page);
+    const title=page.getByLabel('页面标题');
+    await title.fill('甲');
+    await button(page,'新建画布').tap();
+    await title.fill('乙');
+    const tabs=page.locator('[data-tab-group=page]');
+    const grip=(await tabs.first().locator('.kb-grip').boundingBox())!;
+    const end=(await tabs.last().boundingBox())!;
+    const client=await page.context().newCDPSession(page);
+    const y=grip.y+grip.height/2;
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:grip.x+14,y}]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:end.x+end.width/2,y}]});
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect(tabs).toHaveText(['乙','甲']);
+    await expect(title).toHaveValue('乙');
+  });
 });

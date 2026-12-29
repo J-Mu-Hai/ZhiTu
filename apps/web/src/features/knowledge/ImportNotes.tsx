@@ -13,6 +13,7 @@ export function ImportNotes({ close }: { close: () => void }) {
     try { return parseImport(text, p.section, split, name); }
     catch (e) { return (e as Error).message; }
   }, [text, p.section, split, name]);
+  const demos = typeof preview === 'string' ? 0 : preview.blocks.filter(b=>b.kind==='demo').length;
   const repeated = typeof preview !== 'string' && preview.pages.some(a => d.pages.some(
     b => (a.origin && a.origin === b.origin) || a.title === b.title));
   return <>
@@ -29,6 +30,7 @@ export function ImportNotes({ close }: { close: () => void }) {
     {typeof preview === 'string' ? <p role="alert">{text && preview}</p> : <>
       <strong>导入预览 · {preview.pages.length} 页 · {preview.blocks.filter(b => b.window).length} 个窗口 · {preview.links.length + (preview.pages.some(i => i.origin) ? preview.blocks.filter(b => b.parent).length : 0)} 条关系</strong>
       <div className="kb-list">{preview.pages.map(page => <div key={page.id} style={{paddingLeft: ancestors(preview.pages, page).length * 18}}>{title(page)}</div>)}</div>
+      {demos>0 && <p>包含 {demos} 个交互演示，确认后将在隔离窗口运行脚本。请只导入可信来源的演示。</p>}
       {repeated && <p role="alert">存在同名页面或重复 ID，将新建副本，保留原页。</p>}
     </>}
     <button className="primary" disabled={typeof preview === 'string'} onClick={() => {

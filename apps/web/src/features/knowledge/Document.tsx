@@ -1,6 +1,6 @@
-import {setText} from './editing';
+import {paragraphStyle,sectionIds} from './outline';
 import {MiniWindow} from './SpaceUI';
-import { ArrowUpRight, Ellipsis, FilePlus2, GitFork, ImagePlus, Plus, Shapes } from 'lucide-react';
+import { ArrowUpRight, FilePlus2, GitFork, ImagePlus, Plus, Shapes } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { ancestors, blockBy, documentBlocks, regionRows, heading, label, ordered, pageBy, title } from './model';
@@ -45,7 +45,7 @@ function Window({b, path}: {b: NoteBlock; path: string[]}) {
 }
 
 function Rows({ page, path }: {page: string; path: string[]}) {
-  const { d, select, selected, editing, edit, menu, locate, link, change } = useDesk();
+  const { d, select, selected, editing, edit, locate, link, change, remove } = useDesk();
   const items=regionRows(d,pageBy(d,page),b=>page!==d.current||inside(pageBy(d),b));
   return <>{items.map(({b,headers:sections,hidden}) => {
     const headers=sections.map(r=><button className="kb-entry" key={r.id} onClick={()=>{
@@ -67,23 +67,20 @@ function Rows({ page, path }: {page: string; path: string[]}) {
             !target.closest('.kb-readable') || target.closest('a,button,input,textarea,iframe')) return;
         e.preventDefault();
         e.stopPropagation();
-        select(chosen ? selected.filter(id=>id!==b.id) : [...selected,b.id]);
+        select(chosen ? selected.filter(id=>id!==b.id) : [...selected,b.id],true);
       }}>
       {headers}<div className="kb-handles">
         {!special&&!b.window&&!b.ref&&<select aria-label="段落样式" value={heading(b.text)||(b.heading?level:0)}
           onChange={e=>{
             const depth=Number(e.target.value);
-            change(n=>{
-              const item=blockBy(n,b.id);
-              const text=item.text.replace(/^#{1,6}[ \t]+/,'');
-              setText(n,item,(depth?'#'.repeat(depth)+' ':'')+text,!depth);
-            });
-            edit(b.id);
+            let focus=b.id;
+            change(n=>{focus=paragraphStyle(n,b.id,depth);});
+            edit(focus);
           }}>
           <option value="0">正文</option>
           {[1,2,3,4,5,6].map(i=><option key={i} value={i}>标题 {i}</option>)}
         </select>}
-        <button aria-label="节点操作" onClick={() => menu(b.id)}><Ellipsis size={16}/></button>
+        {!b.window&&!b.ref&&<button className="kb-alert" aria-label="删除此节点" title="删除此节点或章节" onClick={()=>remove({ids:[b.id],section:sectionIds(d,b)})}>×</button>}
       </div>
       {b.window ? <Window b={b} path={path}/> : b.ref
         ? <button className="kb-entry" onClick={() => locate(b.ref!)}><ArrowUpRight size={16}/>{label(d, b)}</button>

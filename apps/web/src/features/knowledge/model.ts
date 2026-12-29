@@ -79,12 +79,18 @@ export function move<T extends {id: string; parent?: string; folded?: boolean}>(
 
 export function ordered(items: NoteBlock[], visible = false) {
   const ids = new Set(items.map(b => b.id));
+  const children = new Map<string, NoteBlock[]>();
+  for (const item of items) {
+    const parent = item.parent && ids.has(item.parent) ? item.parent : '';
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(item);
+  }
   const result: NoteBlock[] = [];
   function visit(b: NoteBlock) {
     result.push(b);
-    if (!visible || !b.folded) items.filter(c => c.parent === b.id).forEach(visit);
+    if (!visible || !b.folded) children.get(b.id)?.forEach(visit);
   }
-  items.filter(b => !b.parent || !ids.has(b.parent)).forEach(visit);
+  children.get('')?.forEach(visit);
   return result;
 }
 
@@ -92,12 +98,31 @@ export function ordered(items: NoteBlock[], visible = false) {
 // original order. No caption or canvas coordinate participates in this decision.
 export function readingOrder(d:Library,items:NoteBlock[]) {
   const byId = new Map(items.map(b=>[b.id,b]));
+  // A cross-branch arrow orders the two branches at their first divergence.
+  // Keep each subtree together and never move a child ahead of its own parent.
+  function lineage(node:NoteBlock) {
+    const chain=[node];
+    while(node.parent){
+      const parent=byId.get(node.parent);
+      if(!parent||chain.includes(parent))break;
+      chain.push(parent);
+      node=parent;
+    }
+    return chain.reverse();
+  }
   const incoming = new Map<string,Set<string>>();
   const outgoing = new Map<string,string[]>();
   for (const l of d.links) {
     if (l.logical) continue;
-    const a = byId.get(l.start), b = byId.get(l.end);
-    if (!a || !b || a.page!==b.page || (a.parent||'')!==(b.parent||'')) continue;
+    let a = byId.get(l.start), b = byId.get(l.end);
+    if (!a || !b || a.page!==b.page || a===b) continue;
+    if ((a.parent||'')!==(b.parent||'')) {
+      const left=lineage(a), right=lineage(b);
+      let i=0;
+      while(left[i] && left[i]===right[i])i++;
+      a=left[i]; b=right[i];
+      if(!a||!b||a.page!==b.page||(a.parent||'')!==(b.parent||''))continue;
+    }
     if (!incoming.has(a.id)) incoming.set(a.id,new Set());
     if (!incoming.has(b.id)) incoming.set(b.id,new Set());
     incoming.get(b.id)!.add(a.id);
@@ -221,6 +246,25 @@ export function checkOrder(d: Library) {
   d.blocks.forEach(b => visit(b.id));
 }
 
+export function shiftDepth(d:Library,root:NoteBlock,delta:number,includeRoot=true){
+  for(const b of d.blocks){
+    if(b.source?.shared||!heading(b.text)||b.place!==root.place||b.page!==root.page)continue;
+    if(b===root?!includeRoot:!ancestors(d.blocks,b).includes(root))continue;
+    const depth=Math.min(6,Math.max(1,heading(b.text)+delta));
+    b.text='#'.repeat(depth)+' '+b.text.replace(/^#{1,6}[ \t]+/,'');
+  }
+}
+
+export function detachParent(d:Library,item:NoteBlock){
+  const parent=item.parent&&blockBy(d,item.parent);
+  if(parent&&heading(item.text)){
+    const root=ancestors(d.blocks,item)[0];
+    shiftDepth(d,item,(heading(root.text)||1)-heading(item.text));
+  }
+  item.parent='';
+  delete item.parentLabel;
+}
+
 export function connect(d: Library, start: string, end: string, name: string, directed = true, logical = false) {
   if (start === end) throw Error('请选择两个不同的节点。');
   if (!/^\S{1,10}$/u.test(name)) throw Error('关系名限 1 至 10 个非空白字符。');
@@ -232,6 +276,7 @@ export function connect(d: Library, start: string, end: string, name: string, di
   }
   if (!directed) {
     if (a.page !== b.page) throw Error('跨页内容请用引用或关联。');
+    if(heading(b.text))shiftDepth(d,b,(heading(a.text)||ancestors(d.blocks,a).length+1)+1-heading(b.text));
     b.parent = a.id;
     b.parentLabel = name;
     a.heading = true;
@@ -307,6 +352,7 @@ export function exportText(d: Library, p: NotePage, name=title(p), include:(b:No
     if (b.ref || b.window) body = '[' + label(d, b) + '](#' + (b.ref || b.window) + ')';
     else if (b.kind === 'formula') body = '$$\n' + (b.formula || '') + '\n$$';
     else if (b.kind === 'demo') body = [
+      '**交互演示：'+(b.text.trim() || '交互演示')+'**', '',
       '```html', b.html || '', '```', '', '```css', b.css || '', '```', '', '```js', b.js || '', '```',
     ].join('\n');
     else if (b.title !== undefined) body = (b.title.trim() ? prefix + b.title.trim() + '\n\n' : '') + b.text;

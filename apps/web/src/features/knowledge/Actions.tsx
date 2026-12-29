@@ -6,7 +6,7 @@ import {CreateRegion} from './RegionTools';
 import { useState } from 'react';
 import type { Library, NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
-import { ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, uid } from './model';
+import { detachParent, ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, uid } from './model';
 import { Render } from './Editor';
 
 type Close = {close: () => void};
@@ -37,7 +37,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
       close();
       return;
     }
-    if (primary && end) { blockBy(next,end).parent=''; delete blockBy(next,end).parentLabel; }
+    if (primary && end) { detachParent(next,blockBy(next,end)); }
     if (existing) next.links = next.links.filter(l => l.id !== existing);
     try {
       if (!remove) connect(next, start, target, name.trim(),kind!=='child',kind==='logic');

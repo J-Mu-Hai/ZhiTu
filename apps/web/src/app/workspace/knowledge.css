@@ -136,7 +136,11 @@
   & .kb-demo-tabs button[aria-pressed=true] { background: var(--pale); color: var(--purple); }
   & .kb-demo-body { min-height: 0; display: flex; flex-direction: column; }
   & .kb-demo-body textarea { flex: 1; width: 100%; min-height: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; resize: none; }
-  & .kb-row .kb-demo { height: 280px; }
+  & .kb-row .kb-demo, & .kb-detail .kb-demo { height: clamp(360px, 65dvh, 720px); }
+  & .kb-demo-title { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  & .kb-demo-title button { color:var(--purple); flex:none; }
+  & .kb-demo:not(:fullscreen) .kb-demo-title span:last-child, & .kb-demo:fullscreen .kb-demo-title span:first-child { display:none; }
+  & .kb-demo:fullscreen { background:white; padding:12px; height:100dvh; width:100vw; }
   & .kb-card .kb-demo { height: 100%; min-height: 0; }
   & .kb-card .kb-demo-editor, & .kb-card .kb-formula-editor { height: 100%; overflow: auto; }
   & .kb-add-menu { position: absolute; z-index: 10; min-width: 230px; max-width: min(320px, calc(100% - 16px)); padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: white; box-shadow: 0 10px 35px #21183a24; display: grid; gap: 8px; }
@@ -388,3 +392,17 @@
 }
 
 .kb .kb-selection select {max-width:130px;flex:none;color:var(--purple);background:var(--pale);padding:5px 8px;border:0;border-radius:7px;}
+
+.kb .kb-row > .kb-handles {flex-flow:row wrap;justify-content:center;width:48px;gap:0;}
+.kb .kb-row > .kb-handles button {padding:2px 4px;min-height:22px;}
+@media(max-width:760px){.kb .kb-row > .kb-handles {width:auto;}}
+
+.web-workspace .kb-tabs .kb-tab {
+  & [data-tab-id] { cursor:grab; user-select:none; }
+  & [data-tab-id]:active { cursor:grabbing; }
+  & .kb-drop-tab { background:var(--pale); box-shadow:inset 0 -3px var(--purple); }
+  & .kb-grip { display:none; }
+  @media (pointer:coarse), (max-width:760px) {
+    & .kb-grip { display:inline-flex; align-items:center; justify-content:center; width:28px; height:100%; margin-left:-10px; vertical-align:middle; touch-action:none; color:var(--muted); }
+  }
+}

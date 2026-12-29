@@ -10,11 +10,17 @@ export const demoSeed = {
 };
 
 function buildDocument(html: string, css: string, js: string) {
-  return `<!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head>
-<body>${html}<script>${js}<\/script></body>
-</html>`;
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">`;
+  const style = css ? '<style>'+css+'</style>' : '';
+  const script = js ? '<script>'+js+'</script>' : '';
+  if (/^\s*(?:<!doctype html>\s*)?<html[\s>]/i.test(html)) {
+    // Keep the original document intact in storage, including inline styles and scripts.
+    const page = html.replace(/^(\s*(?:<!doctype html>\s*)?<html[^>]*>\s*)(<head(?:\s[^>]*)?>)?/i,
+      (_,root,header)=>root+(header || '<head>')+head);
+    const styled = /<\/head>/i.test(page) ? page.replace(/<\/head>/i,()=>style+'</head>') : page.replace(head,()=>head+style);
+    return /<\/body>/i.test(styled) ? styled.replace(/<\/body>/i,()=>script+'</body>') : styled+script;
+  }
+  return '<!doctype html><html lang="zh-CN"><head>'+head+style+'</head><body>'+html+script+'</body></html>';
 }
 
 export function Demo({ title = '', html = '', css = '', js = '' }: {
@@ -22,8 +28,15 @@ export function Demo({ title = '', html = '', css = '', js = '' }: {
 }) {
   const source = useMemo(() => buildDocument(html, css, js), [html, css, js]);
   return <div className="kb-demo">
-    {title.trim() && <strong className="kb-demo-title">{title}</strong>}
-    <iframe className="kb-demo-frame" title={title.trim() || '交互演示'} sandbox="allow-scripts allow-modals allow-forms" srcDoc={source}/>
+    {title.trim() && <div className="kb-demo-title"><strong>{title}</strong>
+      <button type="button" className="nodrag nopan" onClick={e=>{
+        e.stopPropagation();
+        const panel=e.currentTarget.closest<HTMLElement>('.kb-demo');
+        if(document.fullscreenElement)void document.exitFullscreen();
+        else void panel?.requestFullscreen?.();
+      }}><span>全屏演示</span><span>退出全屏</span></button>
+    </div>}
+    <iframe className="kb-demo-frame nodrag nopan nowheel" title={title.trim() || '交互演示'} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={source}/>
   </div>;
 }
 

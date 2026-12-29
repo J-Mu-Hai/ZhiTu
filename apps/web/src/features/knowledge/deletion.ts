@@ -1,11 +1,11 @@
 import type { Library } from '@/lib/v1-types';
-import { ancestors, blockBy, pageBy } from './model';
+import { ancestors, blockBy, pageBy, shiftDepth } from './model';
 
-export type Removal = {ids: string[]} | {page: string};
+export type Removal = {ids: string[];section?:string[]} | {page: string};
 
 export function planRemoval(d: Library, target: Removal, cascade: boolean) {
   const pages = new Set<string>();
-  const ids = new Set('ids' in target ? target.ids : []);
+  const ids = new Set('ids' in target ? (cascade&&target.section?target.section:target.ids) : []);
   if ('page' in target) {
     pages.add(target.page);
     if (cascade) for (const p of d.pages) {
@@ -28,7 +28,9 @@ export function applyRemoval(d: Library, target: Removal, cascade: boolean) {
   const current = pageBy(d);
   const root = 'page' in target ? pageBy(d,target.page) : undefined;
   for (const b of lifted) {
-    while (b.parent && ids.has(b.parent)) { b.parent = blockBy(d,b.parent).parent; delete b.parentLabel; }
+    let levels=0;
+    while (b.parent && ids.has(b.parent)) { b.parent = blockBy(d,b.parent).parent; delete b.parentLabel; levels++; }
+    shiftDepth(d,b,-levels);
   }
   for (const b of returning) {
     b.place = b.page; b.region='';
