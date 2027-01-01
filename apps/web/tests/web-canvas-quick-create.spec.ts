@@ -42,7 +42,7 @@ test('a new text node lands immediately and takes its title from the first line'
   await expect(page.getByLabel('画布节点 产品构想')).toBeVisible();
   await expect(page.getByLabel('画布节点 无标题')).toHaveCount(0);
   const title = detail.getByRole('textbox', { name: '标题（选填）' });
-  await expect(title).toHaveValue('');
+  await expect(title).toHaveText('');
   await title.fill('独立标题');
   await expect(page.getByLabel('画布节点 独立标题')).toBeVisible();
   await title.fill('');

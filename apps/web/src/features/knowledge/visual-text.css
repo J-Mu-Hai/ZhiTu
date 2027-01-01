@@ -1,0 +1,20 @@
+.zt-visual { outline:none; white-space:pre-wrap; overflow-wrap:anywhere; cursor:text; min-height:1.45em; user-select:text; }
+.zt-visual:empty::before {content:attr(data-placeholder);color:#90899f;pointer-events:none;}
+.zt-visual [data-markdown] {white-space:normal;}
+.zt-visual [data-markdown]:has(.katex) {cursor:pointer;}
+.zt-visual .kb-paper-object {display:block; overflow-x:auto;}
+.zt-visual .kb-paper-object .katex-display {margin:.35em 0;}
+.zt-visual[data-level]::first-line {font-size:1.15em;font-weight:650;}
+.zt-visual[data-level="2"]::first-line {font-size:1.4em;}
+.kb-node-title.zt-visual {font-size:1.05em;font-weight:650;line-height:1.45;padding-bottom:4px;}
+.zt-growth-title {border:1px solid #dad5e6;border-radius:8px;padding:8px 10px;}
+.kb-card-title strong, .zt-visual strong {font-weight:800;}
+.zt-math-editor {max-width:100%; min-width:0; overflow:auto; background:white; border-radius:8px; color:#292338;}
+.kb-card > .zt-math-editor {height:100%;}
+.zt-math-editor math-field {width:100%; min-height:44px; font-size:1.15em; border-radius:7px; border:1px solid #cec3ef; --caret-color:#7248c4; --selection-background-color:#e7defb;}
+.zt-math-editor math-field::part(menu-toggle) { display:none; }
+.zt-math-editor .kb-formula-tools {display:flex;flex-wrap:wrap;gap:4px; margin:5px 0;}
+.zt-math-editor .kb-formula-tools button {font-size:12px; padding:5px; background:#f4f1fc; color:#544579; border-radius:5px;}
+.zt-math-editor .kb-formula-tools button:last-child {background:#7050bf; color:white;}
+.kb-editor .zt-visual + .zt-math-editor {position:absolute; top:100%;left:0; width:100%;z-index:3;box-shadow:var(--lift);}
+.web-workspace .kb .kb-editor .zt-visual:empty::before { content:attr(data-placeholder); }

@@ -5,106 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { append, blockBy, collect, heading, uid } from './model';
 import { chunks, splitHeadings } from './markdown';
-import { commands, markdown, templates } from './Editor';
-import { normalizeMath } from './formula';
+import { commands, templates } from './Editor';
+import { draw, source, hasMarkup, caretOffset, restoreCaret } from './paperDom';
+import { VisualText } from './VisualText';
 import { useDesk } from './desk';
-
-// Keep Markdown as the source of truth. The browser owns the caret and IME;
-// rendered objects retain their exact source, never KaTeX's duplicated DOM text.
-const objects = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\\\$|\$\$[\s\S]+?\$\$|\$(?!\$)(?:\\.|[^$\n\\])+\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\\begin\{(equation\*?|align\*?|alignat\*?|gather\*?|multline\*?|eqnarray\*?|flalign\*?)\}[\s\S]*?\\end\{\1\}|!?\[[^\]\n]*\]\([^\n)]+\)|\*\*[^\n]+?\*\*|__[^\n]+?__|~~[^\n]+?~~/g;
-
-function draw(root: HTMLElement, text: string) {
-  // Reuse unchanged formula elements across focus changes.
-  const existing = Array.from(root.querySelectorAll<HTMLElement>('[data-markdown]'));
-  const fragment = document.createDocumentFragment();
-  const prefix = text.match(/^#{1,6}[ \t]+/)?.[0] || '';
-  root.dataset.prefix = prefix;
-  const body = text.slice(prefix.length);
-  function atom(source: string, block: boolean) {
-    const saved = existing.shift();
-    if (saved?.dataset.markdown === source) {
-      fragment.append(saved);
-      return;
-    }
-    const el = document.createElement('span');
-    el.contentEditable = 'false';
-    el.dataset.markdown = source;
-    el.innerHTML = block ? markdown.render(normalizeMath(source)) : markdown.renderInline(normalizeMath(source));
-    if (block) el.className = 'kb-paper-object';
-    fragment.append(el);
-  }
-  function prose(source: string) {
-    let pos = 0;
-    for (const m of source.matchAll(objects)) {
-      if (m[0] === '\\$') continue;
-      fragment.append(source.slice(pos,m.index));
-      atom(m[0], /^(?:\$\$|\\\[|\\begin|```|~~~)/.test(m[0]));
-      pos = m.index + m[0].length;
-    }
-    fragment.append(source.slice(pos));
-  }
-  // Keep tables, lists, quotes and code intact, including their indentation.
-  const lines = body.split('\n');
-  let start = 0;
-  for (const token of markdown.parse(body, {})) {
-    if (token.level || !token.map || !['table_open','bullet_list_open','ordered_list_open','blockquote_open','fence','code_block'].includes(token.type)) continue;
-    const [from,to] = token.map;
-    if (from > start) prose(lines.slice(start,from).join('\n')+'\n');
-    atom(lines.slice(from,to).join('\n'),true);
-    if (to < lines.length) fragment.append('\n');
-    start = to;
-  }
-  prose(lines.slice(start).join('\n'));
-  // Chromium needs a caret stop after a terminal non-editable block.
-  if(fragment.lastElementChild?.hasAttribute('data-markdown')&&!fragment.lastChild?.textContent)
-    fragment.append(document.createElement('br'));
-  root.replaceChildren(fragment);
-}
-
-function source(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
-  if (node instanceof HTMLElement && node.dataset.markdown !== undefined) return node.dataset.markdown;
-  if (node.nodeName === 'BR') return node.nextSibling ? '\n' : '';
-  // Chromium may paste lines as sibling divs even in plaintext-only mode.
-  return Array.from(node.childNodes,(child,i) => {
-    const line = i > 0 && (child.nodeName === 'DIV' || child.previousSibling?.nodeName === 'DIV');
-    return (line ? '\n' : '') + source(child);
-  }).join('');
-}
-
-// A multiline paste can arrive as DIV/BR siblings, including split math delimiters.
-function hasMarkup(root:HTMLElement){
-  const hasObjects=(text:string)=>Array.from(text.matchAll(objects)).some(m=>m[0].length>2);
-  if(!root.querySelector('[data-markdown]'))return hasObjects(source(root));
-  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-  while(walker.nextNode()){
-    const node=walker.currentNode;
-    if(!node.parentElement?.closest('[data-markdown]')&&hasObjects(node.textContent||''))return true;
-  }
-  return false;
-}
-
-function caretOffset(root:HTMLElement){
-  const selection=window.getSelection();
-  if(!selection?.isCollapsed||!selection.anchorNode||!root.contains(selection.anchorNode))return;
-  const range=document.createRange();
-  range.selectNodeContents(root);
-  range.setEnd(selection.anchorNode,selection.anchorOffset);
-  return source(range.cloneContents()).length;
-}
-
-function restoreCaret(root:HTMLElement,offset:number){
-  const selection=window.getSelection();
-  for(const node of root.childNodes){
-    const length=source(node).length;
-    if(node.nodeType===Node.TEXT_NODE&&offset<=length){
-      selection?.collapse(node,Math.max(0,offset));return;
-    }
-    if(offset<length){selection?.collapse(root,Array.from(root.childNodes).indexOf(node)+1);return;}
-    offset-=length;
-  }
-  selection?.collapse(root,root.childNodes.length);
-}
 
 export function PaperText({ b, level, large=false }: { b: NoteBlock; level: number; large?:boolean }) {
   const {change, edit, editing, detail, upload, insert, select, link, p, d, remove} = useDesk();
@@ -279,9 +183,8 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
     else insert(key,b.id);
   }
   return <div className="kb-readable">
-    {b.title !== undefined && <input className="kb-card-title" aria-label="节点标题" value={b.title}
-      placeholder="标题" onChange={e=>change(n=>{ blockBy(n,b.id).title=e.target.value; })}
-      onKeyDown={e=>{if(e.key==='Enter' && !e.nativeEvent.isComposing) ref.current?.focus();}}/>}
+    {b.title !== undefined && <VisualText title label="节点标题" value={b.title} className="kb-card-title"
+      onChange={value=>change(n=>{blockBy(n,b.id).title=value;})} onEnter={()=>ref.current?.focus()}/>}
     <div ref={ref} role="textbox" aria-multiline="true" aria-label={large?'节点正文':active?'Markdown 正文':'正文'}
       className="kb-markdown kb-paper-text" data-level={heading(b.text)||(b.heading?level:undefined)}
       contentEditable="plaintext-only" suppressContentEditableWarning
@@ -369,7 +272,7 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
         if(active) edit('');
       }}/>
     {range && <div className="kb-wrap kb-paper-selection" onMouseDown={e=>e.preventDefault()}>
-      {!b.text.slice(...range).trim().includes('\n') && <TextMarks apply={format}/>}
+      <TextMarks apply={format}/>
       {!large&&!b.source&&(b.spatial?b.place:b.page)===p.id&&['设为知识节点','关联已有知识','提为子页'].map(action =>
         <button key={action} onClick={()=>{ setRange(undefined); extract(action); }}>{action}</button>)}
     </div>}

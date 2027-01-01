@@ -22,7 +22,7 @@ export function label(d: Library, item: NoteBlock) {
     ? '公式 · ' + b.formula.replace(/\s+/g, ' ').slice(0, 36)
     : '公式';
   if (b.kind === 'demo') return b.text.trim() || '交互演示';
-  if (b.title?.trim()) return b.title.trim();
+  if (b.title?.trim()) return b.title.trim().replace(/\[(.*?)\]\(zt:\w+\)/g,'$1').replace(/(\*\*|~~)(.+?)\1/g,'$2');
   return b.text.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!?\[(.*?)\]\(.*?\)/g, '$1').replace(/(\*\*|~~)(.+?)\1/g, '$2').slice(0, 60) || '未命名节点';
 }
 

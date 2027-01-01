@@ -1,13 +1,15 @@
 'use client';
 
-import { TextMarks, emphasize, markKey, textMarks, type Mark } from '@/components/TextMarks';
+import { markdown } from '@/features/knowledge/renderMarkdown';
+import { normalizeMath } from '@/features/knowledge/formula';
+import 'katex/dist/katex.min.css';
 import { useSurfaceTouch } from './useSurfaceTouch';
 import { requestId } from '@/lib/request-id';
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
 import { NodeColors } from '@/components/NodeColors';
 
 import Link from 'next/link';
-import { DiaryBodyEditor } from '@/features/journal/DiaryBodyEditor';
+import { VisualText, RichTitle } from '@/features/knowledge/VisualText';
 import { File as FileIcon, FileText, Image as ImageIcon, Layers, MoreHorizontal, Clipboard, LayoutGrid, Folder, ArrowLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -19,10 +21,8 @@ import type {
   CanvasEntry, CanvasNodeOption, EdgeEntry, MarkdownWrite, NodePosition, PlanEntry, SpaceEntry, TextNodeEntry,
 } from '@/lib/v1-types';
 import { WebPlans } from './WebPlans';
-import MarkdownIt from 'markdown-it';
 
 const etag = (revision: number) => `"${revision}"`;
-const markdown = new MarkdownIt({ html: false, linkify: true }).use(textMarks);
 const initialView = { x: 0, y: 0, zoom: 1 };
 const clampZoom = (zoom: number) => Math.max(.15, Math.min(3, zoom));
 const clampPosition = (value: number) => Math.max(-1_000_000, Math.min(1_000_000, value));
@@ -47,35 +47,8 @@ const NODE_KIND_LABEL: Record<string, string> = {
   text: 'Markdown 笔记', image: '图片', file: '文件', subspace: '子空间', plan_ref: '计划引用',
 };
 const CanvasMarkdown = memo(function CanvasMarkdown({ source }: { source: string }) {
-  return <div className="web-canvas-markdown" dangerouslySetInnerHTML={{ __html: markdown.render(source) }}/>;
+  return <div className="web-canvas-markdown" dangerouslySetInnerHTML={{ __html: markdown.render(normalizeMath(source)) }}/>;
 });
-function NoteEditor({value,onChange}:{value:string;onChange:(value:string)=>void}){
-  const [selected,setSelected]=useState(false);
-  const root=useRef<HTMLDivElement>(null);
-  function selection(){
-    const sel=window.getSelection();
-    if(!sel?.rangeCount||sel.isCollapsed||!root.current?.contains(sel.getRangeAt(0).commonAncestorContainer))return '';
-    return sel.toString();
-  }
-  function apply(mark:Mark){
-    const text=selection();
-    const next=emphasize(text,mark);
-    if(text===next)return;
-    document.execCommand('insertText',false,next);
-    const sel=window.getSelection();
-    const node=sel?.focusNode;
-    if(sel&&node?.nodeType===Node.TEXT_NODE&&sel.focusOffset>=next.length)
-      sel.setBaseAndExtent(node,sel.focusOffset-next.length,node,sel.focusOffset);
-  }
-  return <div ref={root} onSelect={()=>{
-    const text=selection().trim();
-    setSelected(!!text&&!text.includes('\n'));
-  }} onKeyDown={e=>markKey(e,apply)} onBlur={()=>setSelected(false)}>
-    {selected && <TextMarks apply={apply}/>}
-    <DiaryBodyEditor ref={null} label="文本内容" value={value} disabled={false} onChange={onChange}/>
-  </div>;
-}
-
 function SubspaceThumbnail({ nodes }: { nodes: CanvasNodeOption[] }) {
   const preview = nodes.slice(0, 40);
   if (!preview.length) return null;
@@ -886,6 +859,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   function save(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const title = titleDraft.trim();
+    if(title.length>120){setError('标题含格式最多 120 个字符，请缩短标题或减少样式。');return;}
     if (!selected || (text === selected.markdown && (selected.node_type !== 'text' || title === selected.title))) return;
     const current = canvas?.nodes.find((node) => node.id === selected.id);
     if (!current) return;
@@ -972,7 +946,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     ));
     centerAt((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2, scale);
   }
-  const displayTitle = (node: TextNodeEntry) => node.title
+  const displayTitle = (node: TextNodeEntry) => node.title.replace(/\[(.*?)\]\(zt:\w+\)/g,'$1').replace(/(\*\*|~~)(.+?)\1/g,'$2')
     || node.markdown.split('\n').map((line) => line.trim().replace(/^#+/, '').trim()).find(Boolean)?.slice(0, 60)
     || '无标题';
   const outgoing = new Map<string, string[]>();
@@ -1856,7 +1830,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
               </header>
               {/* 图片卡不单独占一行标题：参考图里图片卡只有「图片」这行分类，剩下整块都是画面。 */}
               {node.node_type !== 'image' && <div className="web-canvas-node-heading">
-                <strong className="web-canvas-node-title-text">{displayTitle(node)}</strong>
+                <strong className="web-canvas-node-title-text">{node.node_type==='text'&&node.title?<RichTitle text={node.title}/>:displayTitle(node)}</strong>
                 {node.node_type === 'subspace' && node.child_canvas_id && <Link
                   className="web-canvas-node-enter" href={`/workspace/spaces/${node.child_canvas_id}`}
                   onPointerDown={(event) => event.stopPropagation()}
@@ -1981,9 +1955,9 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
           </form> : <button type="button" disabled={busy} onClick={() => setRenaming(true)}>重命名节点</button>}
           {inspectorNode.node_type === 'text' && selected?.id === inspectorNode.id
             ? <form onSubmit={save}>
-              {!readingNode && <label>标题（选填）<input value={titleDraft} maxLength={120} placeholder="无标题"
-                onChange={(event) => { setTitleDraft(event.target.value); setBodySaved(false); setError(''); }}/></label>}
-              {readingNode ? <CanvasMarkdown source={text}/> : <NoteEditor key={selected.id} value={text}
+              {!readingNode && <div>标题（选填）<VisualText title label="标题（选填）" className="zt-growth-title" value={titleDraft}
+                onChange={value=>{setTitleDraft(value);setBodySaved(false);setError('');}}/></div>}
+              {readingNode ? <CanvasMarkdown source={text}/> : <VisualText key={selected.id} label="文本内容" className="web-diary-body-editor" value={text}
                 onChange={(value) => { setText(value); setBodySaved(false); setError(''); }}/>}
               {<small className="web-canvas-saved web-canvas-save-status" role="status">
                 {bodySaved && !dirty ? '文本节点已保存' : ''}

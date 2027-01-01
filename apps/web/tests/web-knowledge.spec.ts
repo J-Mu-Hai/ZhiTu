@@ -397,7 +397,7 @@ test('canvas node keeps Chinese IME composition',async ({page})=>{
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
   await cdp.send('Input.insertText', { text: '你' });
-  await expect(editor).toHaveValue('你');
+  await expect(editor).toHaveText('你');
 });
 
 test('imported LaTeX renders, formula and interactive demo nodes work',async ({page})=>{
@@ -963,7 +963,8 @@ test.describe('touch editing',()=>{
     await expect(page.locator('.kb-live-preview')).toHaveCount(0);
     await button(page,'关闭').tap();
     await button(page,'直接编辑').tap();
-    await expect(page.getByLabel('节点正文')).toHaveValue('## 量化\n\n$$\ny^2\n$$');
+    await expect(page.getByLabel('节点正文').locator('.katex')).toHaveCount(1);
+    await expect(page.getByLabel('节点正文')).not.toContainText('##');
     await button(page,'文档').tap();
     const text=page.locator('.kb-paper-text');
     await text.tap();
@@ -1835,4 +1836,78 @@ test.describe('ZT077 touch selection',()=>{
     await expect(field.locator('.katex')).toHaveCount(1);
     await expect(field).toContainText('容量上限');
   });
+});
+
+test('ZT078 visual title, multiline styling and live inline math survive reload',async({page})=>{
+  await enter(page);
+  await button(page,'自由画布').click();
+  const board=(await page.locator('.kb-board').boundingBox())!;
+  await page.mouse.dblclick(board.x+board.width-355,board.y+250);
+  const title=page.getByLabel('节点标题');
+  await title.fill('信道容量');
+  await title.press('Control+a');
+  await button(page,'加粗').click();
+  await button(page,'文字红色').click();
+  await expect(title.locator('.zt-ink-red')).toHaveText('信道容量');
+  await title.press('Enter');
+  const body=page.getByLabel('节点正文');
+  await body.fill('第一行\n$x^2$\n第二行');
+  await expect(body.locator('.katex')).toHaveCount(1);
+  await body.press('Control+a');
+  await button(page,'加粗').click();
+  await button(page,'文字蓝色').click();
+  await expect(body.locator('.zt-ink-blue')).toHaveCount(2);
+  await expect(body).not.toContainText('**');
+  await expect(body).not.toContainText('zt:');
+  await expect(body.locator('.katex')).toHaveCount(1);
+  await body.press('Escape');
+  const card=page.locator('.kb-card').last();
+  await expect(card.locator('.zt-ink-blue strong')).toHaveCount(2);
+  await expect(card.locator('.zt-ink-red strong')).toHaveText('信道容量');
+  await card.locator('.kb-card-title').dblclick();
+  await expect(title).toBeFocused();
+  await expect(body.locator('.katex')).toHaveCount(1);
+  await body.locator('[data-markdown]').dblclick();
+  const math=page.locator('math-field');
+  await expect(math).toBeVisible();
+  await math.press('Control+a');
+  await page.keyboard.type('a+5');
+  await button(page,'完成').click();
+  await expect(body.locator('annotation')).toContainText('a+5');
+  await body.press('Escape');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(card.locator('.zt-ink-blue strong')).toHaveCount(2);
+  await expect(card.locator('.zt-ink-red strong')).toHaveText('信道容量');
+  await expect(card.locator('annotation')).toContainText('a+5');
+});
+
+test('ZT078 standalone formula edits visually without exposing source',async({page})=>{
+  await enter(page);
+  await button(page,'自由画布').click();
+  const board=(await page.locator('.kb-board').boundingBox())!;
+  await page.mouse.click(board.x+board.width-340,board.y+300);
+  await button(page,'公式节点').click();
+  const math=page.locator('math-field');
+  await expect(math).toBeVisible();
+  await expect(page.getByLabel('公式 LaTeX')).toHaveCount(0);
+  await math.press('Control+a');
+  await page.keyboard.type('3+4');
+  await button(page,'完成').click();
+  await expect(page.locator('.kb-formula annotation')).toContainText('3+4');
+});
+
+test('ZT078 document selection preserves heading and formula across lines',async({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  const field=page.getByLabel('Markdown 正文');
+  await field.fill('## 容量\n第一行\n$x^2$\n第二行');
+  await field.press('Control+a');
+  await button(page,'加粗').click();
+  await button(page,'文字紫色').click();
+  await expect(field.locator('.zt-ink-purple strong')).toHaveCount(3);
+  await expect(field.locator('.katex')).toHaveCount(1);
+  await expect(field).toHaveAttribute('data-level','2');
+  await button(page,'自由画布').click();
+  await expect(page.locator('.kb-card .zt-ink-purple strong')).toHaveCount(3);
 });

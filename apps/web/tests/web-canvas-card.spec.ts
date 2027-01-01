@@ -151,3 +151,22 @@ test('ZT077 growth note emphasis and dragging from the body',async({page})=>{
   await expect.poll(async ()=>(await body.boundingBox())!.x).toBeGreaterThan(pos.x+48);
   await expect(editor).toHaveCount(0);
 });
+
+test('ZT078 growth title and multiline formatting are visible while editing',async({page})=>{
+  await openBoard(page);
+  await createAtBoard(page,'text','模型');
+  const title=page.getByLabel('标题（选填）');
+  await title.fill('信道模型');
+  await title.press('Control+a');
+  await page.getByRole('button',{name:'文字绿色'}).click();
+  await expect(title.locator('.zt-ink-green')).toHaveText('信道模型');
+  const body=page.getByLabel('文本内容',{exact:true});
+  await body.fill('离散\n连续');
+  await body.press('Control+a');
+  await page.getByRole('button',{name:'加粗'}).click();
+  await page.getByRole('button',{name:'文字红色'}).click();
+  await expect(body.locator('.zt-ink-red')).toHaveCount(2);
+  await page.getByRole('button',{name:'保存文本'}).click();
+  await expect(page.locator('.web-canvas-node .zt-ink-red strong')).toHaveCount(2);
+  await expect(page.locator('.web-canvas-node .zt-ink-green')).toHaveText('信道模型');
+});

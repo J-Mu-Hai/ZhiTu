@@ -15,6 +15,7 @@ import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NotePage, Region } from '@/lib/v1-types';
 import { detachParent, append, blockBy, connect, documentBlocks, label, ordered, original, pageBy, uid } from './model';
 import { useDesk } from './desk';
+import { RichTitle, placeSelection } from './VisualText';
 import { BlockBody, Editor, Render } from './Editor';
 import { useBoardMouse } from './useBoardMouse';
 import { demoSeed } from './Demo';
@@ -53,9 +54,9 @@ function Card({data, selected}: NodeProps<CardNode>) {
     if(editing!==b.id||!pending.current)return;
     const {title,offset}=pending.current;
     pending.current=null;
-    const field=card.current?.querySelector<HTMLInputElement|HTMLTextAreaElement>(title?'input.kb-node-title':'textarea');
+    const field=card.current?.querySelector<HTMLElement>(title?'.kb-node-title':'.kb-paper-text');
     field?.focus({preventScroll:true});
-    field?.setSelectionRange(offset,offset);
+    if(field)placeSelection(field,offset);
   },[editing,b.id]);
   const summary=data.summary;
   if(summary) return <div className="zr-summary" style={{color:colors[summary.color||'紫'],fontSize:b.font}}
@@ -87,14 +88,24 @@ function Card({data, selected}: NodeProps<CardNode>) {
       if(b.kind&&b.kind!=='text'){enter();return;}
       const hit=document.caretRangeFromPoint?.(e.clientX,e.clientY);
       const node=hit?.startContainer;
+      const titleRow=target.closest('.kb-card-title');
+      if(titleRow&&b.title!==undefined){
+        const before=document.createRange();
+        before.selectNodeContents(titleRow);
+        if(hit&&node&&titleRow.contains(node))before.setEnd(node,hit.startOffset);
+        pending.current={title:true,offset:before.toString().length};
+        edit(b.id);return;
+      }
+      if(target.closest('.katex')){edit(b.id);return;}
       if(!hit||!node||node.nodeType!==Node.TEXT_NODE||!target.closest('.kb-card-content')||!target.contains(node)){enter();return;}
       const line=document.createRange();
       line.selectNodeContents(node);
       if(!Array.from(line.getClientRects()).some(r=>r.left<=e.clientX&&r.right>=e.clientX&&r.top<=e.clientY&&r.bottom>=e.clientY)){enter();return;}
       const title=!!node.parentElement?.closest('.kb-card-title')||(mode==='仅标题'&&!!b.title);
-      const source=title?b.title!:b.text;
-      const start=source.indexOf(node.textContent||'');
-      pending.current={title,offset:start<0?source.length:start+hit.startOffset};
+      const before=document.createRange();
+      before.selectNodeContents(target.closest('.kb-card-title,.kb-markdown,.kb-card-content')!);
+      before.setEnd(node,hit.startOffset);
+      pending.current={title,offset:before.toString().length};
       edit(b.id);
     }}>
     {selected && mode!=='仅标题' && <Resize block={b} preview={data.preview}/>}
@@ -110,7 +121,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
       {b.window ? <>
         <button className="kb-entry nodrag" onClick={enter}>↗ {name}</button>
         {mode !== '仅标题' && <MiniWindow id={b.window}/>}
-      </> : mode === '仅标题' ? <strong>{name}</strong>
+      </> : mode === '仅标题' ? (raw.title?.trim()?<RichTitle text={raw.title}/>:<strong>{name}</strong>)
         : raw.kind === 'formula' || raw.kind === 'demo' || raw.title || raw.text ? <BlockBody b={raw}/> : <Render text="双击书写…"/>}
     </div>}
     <Handle type="source" position={Position.Right}/>
@@ -469,7 +480,7 @@ function Surface({page, windowBlock}: Props) {
     onClickCapture={e=>{if (ignoreClick.current) { ignoreClick.current=false; e.stopPropagation(); }}}
     tabIndex={0} onKeyDown={e => {
       if (e.key === 'Escape' && add) { dismiss(); return; }
-      if ((e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],dialog')) return;
+      if ((e.target as HTMLElement).closest('button,textarea,select,input,[contenteditable],math-field,dialog')) return;
       if (e.key === '0') {
         e.preventDefault(); void flow.zoomTo(1); return;
       }
@@ -531,7 +542,7 @@ function Surface({page, windowBlock}: Props) {
       onNodeClick={(e, node) => {
         clearTimeout(addTimer.current);
         setAdd(null);
-        if (!(e.target as HTMLElement).closest('button,textarea,input,a,select')) container.current?.focus({preventScroll:true});
+        if (!(e.target as HTMLElement).closest('button,textarea,input,a,select,[contenteditable],math-field')) container.current?.focus({preventScroll:true});
         if(multi&&!node.data.summary){choose(ids.includes(node.id)?ids.filter(i=>i!==node.id):[...ids,node.id]);return;}
         if (!node.data.summary && node.data.block.group && !e.shiftKey && !e.ctrlKey) choose(all.filter(i => i.group === node.data.block.group).map(i => i.id));
       }}

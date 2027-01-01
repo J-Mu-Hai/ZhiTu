@@ -29,9 +29,14 @@ export function textMarks(md:MarkdownIt) {
   });
 }
 
-export function emphasize(value:string,mark:Mark){
+export function emphasize(value:string,mark:Mark):string{
+  // Keep math, code and links intact when a range spans several paragraphs.
+  if(/\n/.test(value)){
+    const protectedParts=/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\x60\x60\x60[\s\S]*?\x60\x60\x60|\x60[^\x60\n]+\x60|\\\[[\s\S]*?\\\]|\\\([^\n]*?\\\)|\r?\n)/g;
+    return value.split(protectedParts).map((part,i)=>i%2?part:part.replace(/^(#{1,6}\s+|[-+*>]\s+|\d+\.\s+)?(.*)$/,(_,prefix,text)=>(prefix||'')+emphasize(text,mark))).join('');
+  }
   const trimmed=value.trim();
-  if(!trimmed || /[\r\n]/.test(trimmed))return value;
+  if(!trimmed)return value;
   const color=trimmed.match(/^\[([^\[\]]+)\]\(zt:(red|orange|green|blue|purple|highlight)\)$/);
   let inner=color?.[1] ?? trimmed;
   if(/[\[\]]/.test(inner))return value;
