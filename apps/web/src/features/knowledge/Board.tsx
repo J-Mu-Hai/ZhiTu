@@ -8,7 +8,7 @@ import { Resize, type Preview } from './Resize';
 import { arrange } from './arrange';
 import {
   Background, BaseEdge, type EdgeProps, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
-  SelectionMode, useReactFlow, useViewport, type Node, type NodeProps, type Edge,
+  SelectionMode, useReactFlow, useStore, type Node, type NodeProps, type Edge,
 } from '@xyflow/react';
 import { ArrowUpRight, Network, Pencil, Ellipsis, Trash2 } from 'lucide-react';
 import { useLayoutEffect, useEffect, useRef, useState } from 'react';
@@ -145,6 +145,16 @@ function RelationEdge(props: EdgeProps<Relation>) {
 }
 const edgeTypes = {relation: RelationEdge};
 const types = {card: Card};
+// Only the meter and grid need the intermediate zoom frames.
+function ZoomPercent() {
+  const percent = useStore(s => Math.round(s.transform[2]*100));
+  return <>{percent}%</>;
+}
+
+function CanvasGrid() {
+  const zoom = useStore(s => s.transform[2]);
+  return <Background gap={24*2**Math.ceil(Math.log2(.75/zoom))} size={1.1/zoom} color="#d9d7e1"/>;
+}
 type Props = {page: NotePage; windowBlock?: NoteBlock};
 
 function Surface({page, windowBlock}: Props) {
@@ -155,7 +165,6 @@ function Surface({page, windowBlock}: Props) {
   const [add, setAdd] = useState<{x: number; y: number; flowX: number; flowY: number} | null>(null);
   const addTimer = useRef(0);
   useEffect(() => () => clearTimeout(addTimer.current), []);
-  const {zoom,x:vx,y:vy} = useViewport();
   // View preferences stay on this device. Zoom never changes the user's choice.
   const key='zhitu.cards.v1:'+page.id+':'+(page.activeRegion||'');
   const [modes,setModes]=useState<{titles:boolean;exceptions:string[]}>(()=>{
@@ -193,6 +202,7 @@ function Surface({page, windowBlock}: Props) {
     else menu(id);
   },saveViewport,dismiss);
   const camera = windowBlock ? windowBlock.camera : page.canvas;
+  const zoom = camera?.zoom ?? (windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1);
   const indexed = new Map(d.blocks.map(b=>[b.id,b]));
   const all = d.blocks.filter(b => b.place === page.id && (windowBlock || inside(page,b)));
   const hidden=new Set<string>();
@@ -333,7 +343,8 @@ function Surface({page, windowBlock}: Props) {
     };
   });
   const container = useRef<HTMLDivElement>(null);
-  const {travel,remember}=useCamera(container);
+  const {travel,remember,wheeling,settle}=useCamera(container);
+  const dragTransform=useStore(s=>drag?.source ? s.transform : null);
   const jumpTarget = useRef('');
   useEffect(()=>{
     if(windowBlock||!flow.viewportInitialized)return;
@@ -518,9 +529,9 @@ function Surface({page, windowBlock}: Props) {
       fitView={!!page.activeRegion&&!camera&&!windowBlock&&!!nodes.length} fitViewOptions={{padding:.2,maxZoom:1}}
       nodeDragThreshold={0} zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={['Meta','Control','Shift']}
       selectionOnDrag={false} panOnDrag selectionMode={SelectionMode.Partial}
-      defaultViewport={camera || {x:0,y:0,zoom:windowBlock ? (window.innerWidth <= 760 ? .46 : .85) : 1}}
+      defaultViewport={camera || {x:0,y:0,zoom}}
       onMoveStart={() => { clearTimeout(addTimer.current); setAdd(null); }}
-      onMoveEnd={(_,v)=>saveViewport(v)}
+      onMoveEnd={(_,v)=>settle(()=>saveViewport(v))}
       onPaneClick={e => {
         if (add) { dismiss(); return; }
         choose([]); edit('');
@@ -537,7 +548,7 @@ function Surface({page, windowBlock}: Props) {
         addTimer.current = window.setTimeout(() => setAdd(next), 260);
       }}
 
-      onNodeMouseEnter={(_,node)=>hover(node.id)}
+      onNodeMouseEnter={(_,node)=>{if(!wheeling.current)hover(node.id);}}
       onNodeMouseLeave={()=>hover('')}
       onNodeClick={(e, node) => {
         clearTimeout(addTimer.current);
@@ -620,14 +631,14 @@ function Surface({page, windowBlock}: Props) {
         } else if (e.id.startsWith('ref-')) menu(e.id.slice(4));
       }}>
       {!windowBlock&&!!page.regions?.length&&<RegionFrames page={page} blocks={all} positions={positions} move={setPositions} zoom={zoom} hidden={hidden}/>}
-      <Background gap={24*2**Math.ceil(Math.log2(.75/zoom))} size={1.1/zoom} color="#d9d7e1"/>
+      <CanvasGrid/>
     </ReactFlow>
     {!windowBlock&&<div className="zr-meter">
       <button aria-pressed={multi} onClick={()=>toggle(!multi)}>多选</button>
       <button aria-label="上一个视野" title="上一个视野" onClick={()=>travel(true)}>←</button>
       <button aria-label="下一个视野" title="下一个视野" onClick={()=>travel(false)}>→</button>
       <button aria-label="缩小画布"  onClick={()=>{remember();void flow.zoomOut({duration:160});}}>−</button>
-      <button title="恢复 100%" onClick={()=>{remember();void flow.zoomTo(1,{duration:180});}}>{Math.round(zoom*100)}%</button>
+      <button title="恢复 100%" onClick={()=>{remember();void flow.zoomTo(1,{duration:180});}}><ZoomPercent/></button>
       <button aria-label="放大画布" onClick={()=>{remember();void flow.zoomIn({duration:160});}}>＋</button>
     {all.length>0 && <div className="kb-card-modes" role="group" aria-label="节点显示">
       <span>{ids.length?'选中 '+targets.length:'全部'}{mixed?' · 混合':''}</span>
@@ -652,7 +663,7 @@ function Surface({page, windowBlock}: Props) {
       {drag.kind === 'box'
         ? <rect x={Math.min(drag.x,drag.x+drag.dx)} y={Math.min(drag.y,drag.y+drag.dy)}
             width={Math.max(8,Math.abs(drag.dx))} height={Math.max(8,Math.abs(drag.dy))} rx="3"/>
-        : start && end ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${vx} ${vy}) scale(${zoom})`} d={route(start,end,centers,right)[0]}/>
+        : start && end && dragTransform ? <path fill="none" vectorEffect="non-scaling-stroke" transform={`translate(${dragTransform[0]} ${dragTransform[1]}) scale(${dragTransform[2]})`} d={route(start,end,centers,right)[0]}/>
         : <line x1={drag.x} y1={drag.y} x2={drag.x+drag.dx} y2={drag.y+drag.dy}/>}
     </svg>}
     {add && <div className="kb-add-menu" style={{left: add.x, top: add.y}}

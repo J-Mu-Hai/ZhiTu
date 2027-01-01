@@ -232,6 +232,20 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       setViewportSize({ width: entry.contentRect.width, height: entry.contentRect.height });
     });
     observer.observe(viewport);
+    // Trackpads can send multiple deltas per frame. Preserve each anchor but
+    // reconcile the cards, connections and minimap only once per paint.
+    let frame = 0;
+    let pending: Array<(v: typeof initialView) => typeof initialView> = [];
+    function enqueue(step: (v: typeof initialView) => typeof initialView) {
+      pending.push(step);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const steps = pending;
+        pending = [];
+        setView(view => steps.reduce((v, apply) => apply(v), view));
+      });
+    }
     const wheel = (event: WheelEvent) => {
       const target = (event.target as Element).closest<HTMLElement>('textarea, input, select, .web-canvas-markdown');
       if (target && (!target.classList.contains('web-canvas-markdown')
@@ -241,20 +255,23 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       const discrete = event.deltaMode !== 0 || (event.deltaX === 0 && event.deltaY !== 0 &&
         (event.deltaY % 100 === 0 || event.deltaY % 120 === 0));
       if (!event.ctrlKey && !event.metaKey && !discrete) {
-        setView(current => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
+        const {deltaX, deltaY} = event;
+        enqueue(current => ({ ...current, x: current.x - deltaX, y: current.y - deltaY }));
         return;
       }
       const rect = viewport.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
-      setView((current) => {
-        const next = clampZoom(current.zoom * Math.exp(-event.deltaY * .002));
+      const scale = Math.exp(-event.deltaY * .002);
+      enqueue(current => {
+        const next = clampZoom(current.zoom * scale);
         const ratio = next / current.zoom;
         return { zoom: next, x: x - (x - current.x) * ratio, y: y - (y - current.y) * ratio };
       });
     };
     viewport.addEventListener('wheel', wheel, { passive: false });
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       viewport.removeEventListener('wheel', wheel);
     };

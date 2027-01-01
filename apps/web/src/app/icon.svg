@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="leaf" x1=".1" y1="1" x2=".9" y2="0"><stop stop-color="#203650"/><stop offset=".55" stop-color="#526f94"/><stop offset="1" stop-color="#afc7df"/></linearGradient></defs>
-  <rect x="1" y="1" width="62" height="62" rx="16" fill="#fbfcfa" stroke="#e1e8ed"/>
-  <path fill="url(#leaf)" fill-rule="evenodd" d="M33 55C44 40 28 24 12 27C12 39 19 44 29 43C34 43 36 48 33 55ZM17 31C25 29 32 35 34 40C26 36 20 40 17 31ZM35 39C27 19 43 18 53 11C54 30 45 33 39 37C36 39 35 42 35 45C34 39 39 35 44 30C48 26 50 21 50 18C42 24 34 23 35 39Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke-linejoin="round">
+  <path d="M2 15 29 3 21 29 13 20Z" fill="#805fda"/>
+  <path d="M13 20 29 3 10 16 10 26Z" fill="#c7b6ff"/>
+  <path d="M10 26 13 20 16 23Z" fill="#513392"/>
+  <path d="M10 16 29 3 13 20Z" fill="#f7f5ff"/>
 </svg>

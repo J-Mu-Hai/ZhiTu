@@ -10,6 +10,19 @@ import { draw, source, hasMarkup, caretOffset, restoreCaret } from './paperDom';
 import { VisualText } from './VisualText';
 import { useDesk } from './desk';
 
+function selectedSource(root: HTMLElement, value: string): [number,number] | undefined {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return;
+  const selected = sel.getRangeAt(0);
+  if (!root.contains(selected.commonAncestorContainer)) return;
+  const before = document.createRange();
+  before.selectNodeContents(root);
+  before.setEnd(selected.startContainer, selected.startOffset);
+  const start = (root.dataset.prefix || '').length + source(before.cloneContents()).length;
+  const text = source(selected.cloneContents());
+  if (text.trim() && value.slice(start,start+text.length) === text) return [start,start+text.length];
+}
+
 export function PaperText({ b, level, large=false }: { b: NoteBlock; level: number; large?:boolean }) {
   const {change, edit, editing, detail, upload, insert, select, link, p, d, remove} = useDesk();
   const ref = useRef<HTMLDivElement>(null);
@@ -20,6 +33,7 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
   const active = editing === b.id;
   const composing=useRef(false);
   const raw=useRef(false);
+  const boldRun=useRef<{start:number; end:number; text:string} | null>(null);
   useLayoutEffect(() => {
     const root = ref.current!;
     if (last.current !== b.text) {
@@ -62,6 +76,28 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
   function input() {
     const value = read();
     const root=ref.current!;
+    const run=boldRun.current;
+    if(run && composing.current)return;
+    if(run){
+      // Extend one Markdown run, including a completed IME composition.
+      const previous=last.current || '';
+      const added=value.length-previous.length;
+      const insert=value.slice(run.end,run.end+added);
+      if(added>0 && !/[\r\n]/.test(insert) &&
+          previous===value.slice(0,run.end)+value.slice(run.end+added)){
+        run.text+=insert;
+        const marked=emphasize(run.text,'bold');
+        if(!run.text.trim() || marked.trim().startsWith('**') && marked.trim().endsWith('**')){
+          const next=previous.slice(0,run.start)+marked+previous.slice(run.end);
+          run.end=run.start+marked.length;
+          write(next);
+          draw(root,next);
+          restoreCaret(root,run.end-(root.dataset.prefix||'').length);
+          return;
+        }
+      }
+      boldRun.current=null;
+    }
     if(!large&&!b.source?.shared&&!composing.current&&!raw.current){
       const previous=last.current||'';
       if(value.includes('\n#')&&chunks(value).length>chunks(previous).length){
@@ -134,28 +170,27 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
   useEffect(()=>{
     if(!active)return;
     function selection() {
-      setRange(undefined);
-      const sel = window.getSelection();
-      const root = ref.current!;
-      if (!sel?.rangeCount || sel.isCollapsed) return;
-      const selected = sel.getRangeAt(0);
-      if (!root.contains(selected.commonAncestorContainer)) return;
-      const before = document.createRange();
-      before.selectNodeContents(root);
-      before.setEnd(selected.startContainer, selected.startOffset);
-      const start = (root.dataset.prefix || '').length + source(before.cloneContents()).length;
-      const text = source(selected.cloneContents());
-      if (text.trim() && b.text.slice(start,start + text.length) === text) setRange([start,start+text.length]);
+      if(ref.current)setRange(selectedSource(ref.current,b.text));
     }
     document.addEventListener('selectionchange',selection);
     return ()=>document.removeEventListener('selectionchange',selection);
   },[active,b.text]);
   function format(mark:Mark){
     const root=ref.current;
-    if(!root||!range||composing.current)return;
-    const [start,end]=range;
+    if(!root||composing.current)return;
     const value=read();
     if(value!==b.text)return;
+    const selected=selectedSource(root,value);
+    if(!selected){
+      const at=caretOffset(root);
+      if(mark==='bold' && at!==undefined && !raw.current){
+        const start=at+(root.dataset.prefix||'').length;
+        boldRun.current=boldRun.current?null:{start,end:start,text:''};
+      }
+      return;
+    }
+    boldRun.current=null;
+    const [start,end]=selected;
     const text=value.slice(start,end);
     const replacement=emphasize(text,mark);
     if(replacement===text)return;
@@ -216,6 +251,7 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
       onKeyDown={e=>{
         if(e.nativeEvent.isComposing) return;
         markKey(e,format);
+        if(e.defaultPrevented)return;
         if(!large){
           const root=e.currentTarget,offset=caretOffset(root);
           const depth=heading(b.text);
@@ -258,6 +294,7 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
         if(!large&&e.key==='F2') { e.preventDefault(); detail(b.id); }
       }}
       onBlur={e=>{
+        boldRun.current=null;
         setSlash(false); setRange(undefined);
         if(raw.current){raw.current=false;draw(e.currentTarget,last.current||'');}
         if(original.current !== undefined) {

@@ -1911,3 +1911,55 @@ test('ZT078 document selection preserves heading and formula across lines',async
   await button(page,'自由画布').click();
   await expect(page.locator('.kb-card .zt-ink-purple strong')).toHaveCount(3);
 });
+
+test('ZT079 document Ctrl+B toggles selection and newly typed text',async({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  const field=page.getByLabel('Markdown 正文');
+  await field.fill('选中加粗');
+  await field.press('Control+a');
+  await field.press('Control+b');
+  await expect(field.locator('strong')).toHaveText('选中加粗');
+  await field.press('Control+b');
+  await expect(field.locator('strong')).toHaveCount(0);
+  await field.press('End');
+  await field.press('Control+b');
+  await page.keyboard.type('Bold text');
+  await field.press('Control+b');
+  await page.keyboard.insertText('正文');
+  await expect(field.locator('strong')).toHaveText('Bold text');
+  await expect(field).toHaveText('选中加粗Bold text正文');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(page.locator('.kb-paper-text strong')).toHaveText('Bold text');
+});
+
+test('ZT079 wheel zoom settles once on a large board and persists',async({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill(Array.from({length:100},(_,i)=>'## 节点'+i).join('\n'));
+  await page.getByLabel('页面标题').click();
+  await button(page,'自由画布').click();
+  await expect(page.locator('.kb-card')).toHaveCount(100);
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  const board=page.locator('.kb-board');
+  await board.evaluate(async el=>{
+    const clone=window.structuredClone;
+    el.setAttribute('data-copies','0');
+    window.structuredClone=(value,options)=>{
+      if(value && typeof value==='object' && 'blocks' in value && 'pages' in value)el.setAttribute('data-copies',String(Number(el.getAttribute('data-copies'))+1));
+      return clone(value,options);
+    };
+    for (const deltaY of [2,2,2,2,592]){
+      el.dispatchEvent(new WheelEvent('wheel',{deltaY,clientX:700,clientY:320,bubbles:true,cancelable:true}));
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  const meter=page.locator('button[title="恢复 100%"]');
+  await expect(meter).toHaveText('44%');
+  await expect(board).toHaveAttribute('data-copies','1');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  expect(Number(await board.getAttribute('data-copies'))).toBeLessThanOrEqual(2);
+  await page.reload();
+  await expect(meter).toHaveText('44%');
+});
