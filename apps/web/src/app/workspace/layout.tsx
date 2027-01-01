@@ -6,6 +6,7 @@ import './paper.css';
 import './mobile.css';
 import './violet.css';
 import './knowledge.css';
+import './node-colors.css';
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return <WebWorkspaceShell>{children}</WebWorkspaceShell>;

@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from backend.contracts.v1 import NodeColor
+
 Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 
 
@@ -90,6 +92,7 @@ class NoteSource(Record):
 
 
 class NoteBlock(Record):
+    color: NodeColor | None = None
     spatial: bool = False
     region: str = ""
     autoSize: bool = False

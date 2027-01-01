@@ -372,7 +372,7 @@ async def _read_canvas(db: Db, canvas_id: UUID, user_id: UUID) -> CanvasEntry:
         revision=canvas.revision,
         nodes=[
             TextNodeEntry(
-                id=node.id, revision=node.revision, title=node.title, content_id=content.id,
+                id=node.id, revision=node.revision, title=node.title, content_id=content.id, color=node.color,
                 markdown=content.markdown, content_revision=content.revision,
                 x=node.x, y=node.y, width=node.width, height=node.height, z_index=node.z_index,
                 node_type=(
@@ -553,9 +553,11 @@ async def patch_node(
     node, content = row
     if payload.title == "" and node.node_type != "text":
         raise InvalidInput("此节点类型需要名称。")
-    if payload.title is None and payload.asset_id is None:
-        raise InvalidInput("需要提交节点名称或替换文件。")
-    values = {"title": payload.title} if payload.title is not None else {}
+    values = payload.model_dump(include={"color"}, exclude_unset=True)
+    if payload.title is not None:
+        values["title"] = payload.title
+    if not values and payload.asset_id is None:
+        raise InvalidInput("需要提交节点名称、颜色或替换文件。")
     if payload.asset_id is not None:
         if node.node_type not in {"image", "file"}:
             raise InvalidInput("只有图片和文件节点可以替换资源。")

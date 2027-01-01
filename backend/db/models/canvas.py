@@ -67,6 +67,7 @@ class CanvasNode(UuidPk, TimestampMixin, Base):
     plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("plans.id"), index=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)
     # Geometry lives with the node (view), never with the shared content.
+    color: Mapped[str | None] = mapped_column(String(8))
     x: Mapped[float] = mapped_column(Float, default=40, server_default=text("40"))
     y: Mapped[float] = mapped_column(Float, default=40, server_default=text("40"))
     width: Mapped[float] = mapped_column(Float, default=220, server_default=text("220"))

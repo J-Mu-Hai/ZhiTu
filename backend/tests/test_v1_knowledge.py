@@ -38,6 +38,41 @@ async def test_private_library_and_revisions(app_client):
     assert (await app_client.get(PATH)).json()["data"] is None
 
 
+async def test_node_colors_are_independent_of_content_and_each_other(app_client):
+    headers = await register(app_client, "node-colors@example.com")
+    _, canvas = await create_space(app_client, headers, "颜色")
+    response = await app_client.post(
+        f"/api/v1/canvases/{canvas}/nodes", json={"title": "节点", "markdown": "原文"},
+        headers={**headers, "Idempotency-Key": "color", "If-Match": '"1"'},
+    )
+    node = response.json()["data"]["nodes"][0]
+    assert node["color"] is None
+    path = "/api/v1/nodes/" + node["id"]
+    version = {**headers, "If-Match": '"1"'}
+    assert (await app_client.patch(path, json={"color": "#abc"}, headers=version)).status_code == 422
+    colored = await app_client.patch(path, json={"color": "蓝"}, headers=version)
+    assert colored.json()["data"]["nodes"][0]["color"] == "蓝"
+    assert (await app_client.patch(path, json={"color": None}, headers=version)).status_code == 412
+    renamed = await app_client.patch(path, json={"title": "新名称"}, headers={**headers, "If-Match": '"2"'})
+    updated = renamed.json()["data"]["nodes"][0]
+    assert updated["color"] == "蓝"
+    assert updated["content_revision"] == node["content_revision"]
+
+    library = deepcopy(LIBRARY)
+    block = library["blocks"][0]
+    block.update(text="原文", color="红", source={
+        "content": node["content_id"], "canvas": canvas, "node": node["id"],
+        "version": node["content_revision"], "shared": True,
+    })
+    library["blocks"].append({**LIBRARY["blocks"][0], "id": "ref", "ref": "item", "color": "绿"})
+    saved = await app_client.put(PATH, json=library, headers={**headers, "If-Match": '"0"'})
+    assert saved.status_code == 200, saved.text
+    cleared = await app_client.patch(path, json={"color": None}, headers={**headers, "If-Match": '"3"'})
+    assert cleared.json()["data"]["nodes"][0]["color"] is None
+    blocks = (await app_client.get(PATH)).json()["data"]["blocks"]
+    assert [b["color"] for b in blocks] == ["红", "绿"]
+
+
 async def test_shared_content_updates_and_rollback(app_client):
     headers = await register(app_client, "share-library@example.com")
     _, canvas = await create_space(app_client, headers, "成长")

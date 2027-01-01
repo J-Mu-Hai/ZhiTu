@@ -1,0 +1,55 @@
+[data-node-color="红"] { --node-color: #d34d5e; }
+[data-node-color="橙"] { --node-color: #df772d; }
+[data-node-color="黄"] { --node-color: #e7b321; }
+[data-node-color="绿"] { --node-color: #249568; }
+[data-node-color="蓝"] { --node-color: #397dd4; }
+[data-node-color="紫"] { --node-color: #8859ca; }
+
+.web-workspace :is(.kb-card, .web-canvas-node)[data-node-color] {
+  background-color: color-mix(in srgb, var(--node-color) 12%, white);
+  background-image: linear-gradient(to right, var(--node-color) 4px, transparent 4px);
+}
+.web-workspace .kb .kb-card[data-node-color]:not([data-active=true]),
+.web-workspace .web-canvas-node[data-node-color]:not([data-selected=true],[data-connect-target=true],[data-cut=true],[data-located=true]) {
+  border-color: var(--node-color);
+}
+.web-workspace .web-canvas-page .web-canvas-node[data-node-color] .web-canvas-node-head {
+  background: color-mix(in srgb, var(--node-color) 12%, transparent);
+}
+
+.node-colors {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+.node-swatches { display: flex; flex-wrap: wrap; }
+.web-workspace .node-colors .node-swatches button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 36px;
+  height: 38px;
+  background: transparent;
+  cursor: pointer;
+}
+.node-swatches button span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--node-color, #f1f1f5);
+}
+.web-workspace .node-swatches button span svg { width: 16px; height: 16px; color: #666574; }
+.web-workspace .node-swatches button[data-node-color] span svg { color: white; }
+.node-swatches button[data-node-color="黄"] span svg { stroke: #543e00; }
+.node-swatches button[aria-pressed=true] span,
+.node-swatches button:hover span { outline: 2px solid var(--node-color, #74717e); outline-offset: 2px; }
+.web-canvas-menu:has(.node-colors) {
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  max-width: calc(100vw - 20px);
+}
+.web-canvas-menu .node-colors { padding: 2px 4px; }

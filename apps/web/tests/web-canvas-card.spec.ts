@@ -37,7 +37,7 @@ const cardStyle = (page: Page, title: string) => page.getByLabel(`画布节点 $
   };
 });
 
-test('every node kind shares the same card skeleton and metrics', async ({ page }, testInfo) => {
+async function openBoard(page: Page) {
   await page.goto('/workspace/spaces');
   await page.getByRole('button', { name: '还没有账户？注册' }).click();
   await page.getByLabel('显示名').fill('卡片骨架');
@@ -48,6 +48,51 @@ test('every node kind shares the same card skeleton and metrics', async ({ page 
   await page.getByRole('button', { name: '新建空间' }).click();
   await page.getByLabel('空间名称').fill('卡片空间');
   await page.getByRole('button', { name: '创建并打开' }).click();
+}
+
+test('ZT076 growth canvas color via right click and more actions', async ({page}, info) => {
+  await openBoard(page);
+  await createAtBoard(page, 'text', '记录');
+  await page.getByRole('button', { name: '关闭节点详情' }).click();
+  const node = page.getByLabel('画布节点 记录');
+  const colors = page.getByRole('group', {name:'颜色', exact:true});
+  await node.locator('strong').click({button:'right'});
+  await expect(colors).toBeVisible();
+  await colors.getByLabel('绿色').click();
+  await expect(node).toHaveAttribute('data-node-color','绿');
+  await expect(node).not.toHaveCSS('background-color','rgb(255, 255, 255)');
+  await expect(page.locator('.web-canvas-connect-draft')).toHaveCount(0);
+  await page.reload();
+  await expect(node).toHaveAttribute('data-node-color','绿');
+  await node.getByRole('button',{name:/更多操作/}).click();
+  await expect(colors.getByLabel('绿色')).toHaveAttribute('aria-pressed','true');
+  await page.screenshot({path:info.outputPath('growth-colors.png')});
+  await colors.getByLabel('默认').click();
+  await expect(node).not.toHaveAttribute('data-node-color','绿');
+  await page.reload();
+  await expect(node).toBeVisible();
+  await expect(node).not.toHaveAttribute('data-node-color','绿');
+});
+
+test.describe('ZT076 growth touch', () => {
+  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  test('choose a color from the card menu', async ({page}, info) => {
+    await openBoard(page);
+    await page.getByLabel('画布视野').tap({position:{x:32,y:80}});
+    await page.getByRole('menuitem',{name:'文本节点'}).tap();
+    await page.getByRole('button',{name:'关闭节点详情'}).tap();
+    const card = page.locator('.web-canvas-node').first();
+    await card.getByRole('button',{name:/更多操作/}).tap();
+    const colors = page.getByRole('group',{name:'颜色',exact:true});
+    await expect(colors.getByLabel('紫色')).toBeInViewport();
+    await page.screenshot({path:info.outputPath('growth-touch.png')});
+    await colors.getByLabel('橙色').tap();
+    await expect(card).toHaveAttribute('data-node-color','橙');
+  });
+});
+
+test('every node kind shares the same card skeleton and metrics', async ({ page }, testInfo) => {
+  await openBoard(page);
 
   await createAtBoard(page, 'text', '产品设计思路');
   await createAtBoard(page, 'subspace', '产品开发子空间', 340, 240);

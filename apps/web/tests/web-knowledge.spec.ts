@@ -676,6 +676,62 @@ test('node detail renders math and directory folds independently',async ({page},
   await expect(page.getByLabel('节点正文').locator('[data-markdown]')).toHaveAttribute('data-markdown',/log_2/);
 });
 
+test('ZT076 right click marks independent cards, persists in title mode and resets', async ({page}, info) => {
+  await enter(page);
+  await button(page,'写正文').click();
+  await page.getByLabel('Markdown 正文').fill('## 起点\n观察\n## 终点\n解释');
+  await page.getByLabel('页面标题').click();
+  await button(page,'自由画布').click();
+  const cards = page.locator('.kb-card');
+  const first = cards.filter({hasText:'起点'});
+  const second = cards.filter({hasText:'终点'});
+  const palette = page.getByRole('group',{name:'颜色',exact:true});
+  const background = (card: typeof first) => card.evaluate(el => getComputedStyle(el).backgroundColor);
+  const original = await background(first);
+  await first.click({button:'right'});
+  await expect(palette.getByLabel('默认')).toHaveAttribute('aria-pressed','true');
+  await palette.getByLabel('红色').click();
+  await expect(first).toHaveAttribute('data-node-color','红');
+  expect(await background(first)).not.toBe(original);
+  expect(await background(second)).toBe(original);
+  await second.click({button:'right'});
+  await palette.getByLabel('蓝色').click();
+  await expect(second).toHaveAttribute('data-node-color','蓝');
+  expect(await background(second)).not.toBe(await background(first));
+  await page.screenshot({path:info.outputPath('colors.png')});
+  await button(page,'仅标题').click();
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(first).toHaveAttribute('data-mode','仅标题');
+  await expect(first).toHaveAttribute('data-node-color','红');
+  await expect(second).toHaveAttribute('data-node-color','蓝');
+  await first.click({button:'right'});
+  await expect(palette.getByLabel('红色')).toHaveAttribute('aria-pressed','true');
+  await palette.getByLabel('默认').click();
+  await expect(first).not.toHaveAttribute('data-node-color','红');
+  expect(await background(first)).toBe(original);
+  await button(page,'撤销').click();
+  await expect(first).toHaveAttribute('data-node-color','红');
+});
+
+test.describe('ZT076 touch', () => {
+  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  test('change color via node actions', async ({page},info) => {
+    await enter(page);
+    await button(page,'自由画布').tap();
+    const card = page.locator('.kb-card').first();
+    await button(page,'多选').tap();
+    await card.tap();
+    await button(page,'节点设置').tap();
+    await page.screenshot({path:info.outputPath('touch-colors.png')});
+    await page.getByRole('group',{name:'颜色'}).getByLabel('紫色').tap();
+    await expect(card).toHaveAttribute('data-node-color','紫');
+    await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+    await page.reload();
+    await expect(card).toHaveAttribute('data-node-color','紫');
+  });
+});
+
 test('right click guard and alternative link shortcut',async ({page})=>{
   await enter(page);
   await button(page,'写正文').click();
@@ -690,7 +746,8 @@ test('right click guard and alternative link shortcut',async ({page})=>{
   const mouse=page.mouse;
   await mouse.move(a.x+60,a.y+45);
   await mouse.down({button:'right'});
-  await mouse.move(a.x+30,a.y+230,{steps:6});
+  // Drop on open canvas, outside the second card in a vertical layout.
+  await mouse.move(Math.max(a.x+a.width,b.x+b.width)+50,a.y+45,{steps:6});
   await mouse.up({button:'right'});
   expect(await page.evaluate(()=>document.body.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})))).toBe(false);
   await expect(page.getByRole('dialog')).toHaveCount(0);

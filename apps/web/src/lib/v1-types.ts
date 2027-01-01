@@ -70,6 +70,7 @@ export type CanvasNodeOption = {
 };
 
 export type CanvasNodePatch = {
+  "color"?: "\u7ea2" | "\u6a59" | "\u9ec4" | "\u7eff" | "\u84dd" | "\u7d2b" | null;
   "title"?: string | null;
   "asset_id"?: string | null;
 };
@@ -444,6 +445,7 @@ export type NodePosition = {
 };
 
 export type NoteBlock = {
+  "color"?: "\u7ea2" | "\u6a59" | "\u9ec4" | "\u7eff" | "\u84dd" | "\u7d2b" | null;
   "spatial"?: boolean;
   "region"?: string;
   "autoSize"?: boolean;
@@ -723,6 +725,7 @@ export type TagWrite = {
 
 export type TextNodeEntry = {
   "id": string;
+  "color"?: "\u7ea2" | "\u6a59" | "\u9ec4" | "\u7eff" | "\u84dd" | "\u7d2b" | null;
   "revision": number;
   "title": string;
   "content_id": string;

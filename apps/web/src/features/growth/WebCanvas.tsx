@@ -3,6 +3,7 @@
 import { useSurfaceTouch } from './useSurfaceTouch';
 import { requestId } from '@/lib/request-id';
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
+import { NodeColors } from '@/components/NodeColors';
 
 import Link from 'next/link';
 import { DiaryBodyEditor } from '@/features/journal/DiaryBodyEditor';
@@ -177,7 +178,8 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   const [edgeType, setEdgeType] = useState<'related' | 'directed'>('related');
   const [edgeEditor, setEdgeEditor] = useState<{ id: string; x: number; y: number } | null>(null);
   const [edgeForm, setEdgeForm] = useState<EdgeForm>({ label: '', relation: 'related', lineStyle: 'solid', source: '', target: '' });
-  const [quickSource, setQuickSource] = useState<string | null>(null);
+  const [quickMenu, setQuickMenu] = useState<{id: string; x: number; y: number} | null>(null);
+  const quickSource = quickMenu?.id;
   const [hoverTarget, setHoverTarget] = useState<string | null>(null);
   const [connectDraft, setConnectDraft] = useState<ConnectDraft | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -358,7 +360,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       setConfirmBatchDelete(false);
       setConfirmNodeDelete(false);
       setImagePreview(null);
-      setQuickSource(null);
+      setQuickMenu(null);
       setHoverTarget(null);
       setConnectDraft(null);
       connect.current = null;
@@ -503,11 +505,11 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     if (selected) deleteNode(selected);
   }
 
-  function saveNodeMetadata(node: TextNodeEntry, patch: { title?: string; file?: File }) {
+  function saveNodeMetadata(node: TextNodeEntry, patch: { title?: string; file?: File; color?: TextNodeEntry['color'] }) {
     void write(async (csrf) => {
       const asset = patch.file ? await uploadAsset(patch.file, csrf) : undefined;
       const { data } = await v1Fetch<CanvasEntry>(`/nodes/${node.id}`, {
-        method: 'PATCH', body: { title: patch.title, asset_id: asset?.id },
+        method: 'PATCH', body: { title: patch.title, asset_id: asset?.id, color: patch.color },
         csrfToken: csrf, ifMatch: etag(node.revision),
       });
       setCanvas(data);
@@ -1126,7 +1128,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
 
   function cancelConnect() {
     connect.current = null;
-    setQuickSource(null);
+    setQuickMenu(null);
     setHoverTarget(null);
     setConnectDraft(null);
   }
@@ -1176,7 +1178,9 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     setEdgeEditor(null);
     setInspectorOpen(false);
     setSelectedForGroup(new Set([node.id]));
-    setQuickSource(node.id);
+    // Keep the palette over the source so the next node remains clickable.
+    const rect = document.getElementById('canvas-node-' + node.id)?.getBoundingClientRect();
+    setQuickMenu({ id: node.id, ...clampMenuPoint(rect?.left ?? event.clientX, rect?.top ?? event.clientY, 320, 82) });
     const point = boardPoint(event) ?? { x: node.x + node.width, y: node.y + node.height / 2 };
     updateQuickConnect(node, point);
   }
@@ -1375,9 +1379,10 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
   function openNodeMenu(event: ReactMouseEvent<HTMLButtonElement>, node: TextNodeEntry) {
     event.preventDefault();
     event.stopPropagation();
+    cancelConnect();
     if (!selectedForGroup.has(node.id)) setSelectedForGroup(new Set([node.id]));
     const anchor = event.currentTarget.getBoundingClientRect();
-    const point = clampMenuPoint(anchor.left, anchor.bottom, 220, 320);
+    const point = clampMenuPoint(anchor.left, anchor.bottom, 320, 420);
     setContextMenu({ kind: 'node', id: node.id, x: point.x, y: point.y });
   }
 
@@ -1496,6 +1501,14 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
     ? edgeChoices.filter((node) => node.title.toLocaleLowerCase().includes(directoryQuery.trim().toLocaleLowerCase()))
     : byCanvas.get(space?.root_canvas_id ?? canvasId) ?? [];
   const menuNode = contextMenu?.kind === 'node' ? nodeById.get(contextMenu.id) : undefined;
+  const quickNode = quickSource && nodeById.get(quickSource);
+  function colorOptions(node: TextNodeEntry) {
+    return <NodeColors value={node.color} disabled={busy || !!pendingLayout} onChange={color => {
+      cancelConnect();
+      setContextMenu(null);
+      if (color !== (node.color ?? null)) saveNodeMetadata(node, {color});
+    }}/>;
+  }
   const edgeEditorEntry = edgeEditor ? edges.find((edge) => edge.id === edgeEditor.id) : undefined;
   const edgeRemoteFrom = edgeEditorEntry && !nodeById.get(edgeEditorEntry.source_node_id);
   const edgeRemoteTo = edgeEditorEntry && !nodeById.get(edgeEditorEntry.target_node_id);
@@ -1745,7 +1758,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
                 x1={connectDraft.x1} y1={connectDraft.y1} x2={connectDraft.x2} y2={connectDraft.y2}/>}
             </svg>
             {displayNodes.map((node) => <div key={node.id} className="web-canvas-node"
-              id={`canvas-node-${node.id}`} aria-label={`画布节点 ${displayTitle(node)}`} data-node-id={node.id}
+              id={`canvas-node-${node.id}`} aria-label={`画布节点 ${displayTitle(node)}`} data-node-id={node.id} data-node-color={node.color}
               data-cut={heldNode === node.id || (cutTarget?.kind === 'node' && cutTarget.id === node.id)} data-node-type={node.node_type} data-connect-target={hoverTarget === node.id} data-located={locatedId === node.id} data-selected={selectedForGroup.has(node.id)}
               style={{
                 left: node.x, top: node.y, zIndex: node.z_index,
@@ -2034,8 +2047,13 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
       <button type="button" role="menuitem" disabled={!planOptions.length} onClick={() => startCreate('plan_ref')}>计划引用…</button>
     </div>}
 
+    {quickMenu && quickNode && <div className="web-canvas-menu"
+      style={{ left: quickMenu.x, top: quickMenu.y }} onPointerDown={event => event.stopPropagation()}>
+      {colorOptions(quickNode)}
+    </div>}
     {contextMenu?.kind === 'node' && menuNode && <div className="web-canvas-menu" role="menu" aria-label={`${displayTitle(menuNode)} 操作`}
       style={{ left: contextMenu.x, top: contextMenu.y }} onPointerDown={(event) => event.stopPropagation()}>
+      {colorOptions(menuNode)}
       {menuNode.node_type === 'text' && <button type="button" role="menuitem" onClick={() => { open(menuNode); setContextMenu(null); }}>编辑文本</button>}
       {menuNode.node_type === 'subspace' && menuNode.child_canvas_id && <button type="button" role="menuitem"
         onClick={() => { setContextMenu(null); navigateCanvas(menuNode.child_canvas_id!); }}>进入子空间</button>}

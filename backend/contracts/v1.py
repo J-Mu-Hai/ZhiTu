@@ -265,14 +265,19 @@ class MarkdownWrite(BaseModel):
     markdown: str
 
 
+NodeColor = Literal["红", "橙", "黄", "绿", "蓝", "紫"]
+
+
 class CanvasNodePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    color: NodeColor | None = None
     title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
     asset_id: UUID | None = None
 
 
 class TextNodeEntry(BaseModel):
     id: UUID
+    color: NodeColor | None = None
     revision: int
     title: str
     content_id: UUID

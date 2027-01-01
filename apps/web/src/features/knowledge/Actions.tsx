@@ -8,8 +8,18 @@ import type { Library, NoteBlock } from '@/lib/v1-types';
 import { useDesk } from './desk';
 import { detachParent, ancestors, append, blockBy, checkOrder, collect, connect, documentBlocks, label, ordered, pageBy, release, uid } from './model';
 import { Render } from './Editor';
+import { NodeColors } from '@/components/NodeColors';
 
 type Close = {close: () => void};
+
+function BlockColors({ id, close, label }: Close & {id: string; label?: string}) {
+  const {d, change} = useDesk();
+  const block = blockBy(d, id);
+  return <NodeColors value={block.color} label={label} onChange={color => {
+    if (color !== (block.color ?? null)) change(n => { blockBy(n, id).color = color; });
+    close();
+  }}/>;
+}
 
 export function Relation({ start, end, existing, close }: Close & {start: string; end?: string; existing?: string}) {
   const { d, change, p,selected } = useDesk();
@@ -63,6 +73,7 @@ export function Relation({ start, end, existing, close }: Close & {start: string
       <button disabled={multiple} title={multiple?'每个子节点只有一个主父级':undefined} onClick={()=>quick('child')}>无向 ─ 下一级</button>
       <button onClick={()=>quick('logic')}>虚线 · 逻辑关联</button>
       <small>虚线只在画布中表示关联，不改变目录和阅读顺序。</small>
+      <BlockColors id={end} label="目标节点颜色" close={close}/>
       {error && <p role="alert">{error}</p>}
       <button onClick={close}>取消</button>
     </>;
@@ -111,6 +122,7 @@ export function NodeMenu({ id, close }: Close & {id: string}) {
   const update = (props: Partial<NoteBlock>) => change(n => Object.assign(blockBy(n,id), props));
   return <>
     <h2>{label(d,b)}</h2>
+    <BlockColors id={id} close={close}/>
     <div className="kb-wrap">
       <button onClick={() => { close(); if (child) open(child.id); else if (b.ref) locate(b.ref); else { select([id]); edit(id); } }}>
         {child ? '进入空间' : b.ref ? '定位原文' : b.kind === 'formula' ? '编辑公式' : b.kind === 'demo' ? '编辑演示' : '原位编辑'}</button>

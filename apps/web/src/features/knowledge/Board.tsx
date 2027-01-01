@@ -74,7 +74,7 @@ function Card({data, selected}: NodeProps<CardNode>) {
     else if (b.ref || b.kind === 'formula' || b.kind === 'demo' || b.title?.trim() || b.text.trim()) detail(b.id);
     else { select([b.id]); edit(b.id); }
   };
-  return <div ref={card} className="kb-card"
+  return <div ref={card} className="kb-card" data-node-color={b.color}
     title={!writing && !b.window ? '点文字编辑 · 双击留白查看详情 · Ctrl 拖动分支 · 右键拖动连线' : undefined}
     data-snap={data.snap} data-active={selected} data-mode={writing ? '原位编辑' : mode}
     onClick={e=>{
