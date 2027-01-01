@@ -2,6 +2,8 @@
 .zt-visual:empty::before {content:attr(data-placeholder);color:#90899f;pointer-events:none;}
 .zt-visual [data-markdown] {white-space:normal;}
 .zt-visual [data-markdown]:has(.katex) {cursor:pointer;}
+/* Give inline formulas one hit area inside the editable text layer. */
+.zt-visual [data-markdown]:not(.kb-paper-object):has(.katex) {display:inline-block;}
 .zt-visual .kb-paper-object {display:block; overflow-x:auto;}
 .zt-visual .kb-paper-object .katex-display {margin:.35em 0;}
 .zt-visual[data-level]::first-line {font-size:1.15em;font-weight:650;}
