@@ -1,3 +1,4 @@
+import { TextMarks, emphasize, markKey, textMarks, type Mark } from '@/components/TextMarks';
 import {setText} from './editing';
 import MarkdownIt from 'markdown-it';
 import math from '@vscode/markdown-it-katex';
@@ -10,7 +11,7 @@ import { splitHeadings } from './markdown';
 import { Formula, FormulaEditor, normalizeMath } from './formula';
 import { Demo, DemoEditor } from './Demo';
 
-export const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(math, { throwOnError: false });
+export const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(textMarks).use(math, { throwOnError: false });
 export const templates: Record<string, string> = {
   '文字': '', '标题': '## ', '列表': '- ', '表格': '| 列一 | 列二 |\n| --- | --- |\n|   |   |\n',
   '代码': '```\n\n```\n', '引用': '> ',
@@ -45,6 +46,19 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
   const titleRef = useRef<HTMLInputElement>(null);
   const live = blockBy(d, b.id) ?? b;
   const titleField = live.title !== undefined;
+  const [selected,setSelected]=useState(false);
+  function format(mark:Mark){
+    const field=ref.current;
+    if(!field||composing.current)return;
+    const {selectionStart:start,selectionEnd:end,value}=field;
+    const text=value.slice(start,end);
+    const next=emphasize(text,mark);
+    if(next===text)return;
+    field.focus({preventScroll:true});
+    field.setRangeText(next,start,end,'select');
+    setDraft(field.value);
+    update(field.value);
+  }
   const [slash, setSlash] = useState(-1);
   // The card inside React Flow receives its block through the node store, which
   // updates one render behind the library. Keep the editor's own draft so an IME
@@ -151,7 +165,13 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
     {!!anchors.length && <div className="kb-insert-line" onMouseDown={e=>e.preventDefault()}>
       {anchors.map(a=><button key={a.label} onClick={()=>insertLine(a.offset)}>＋{a.label}</button>)}
     </div>}
-    {(!titleField || bodyOpen) && <textarea ref={ref} aria-label={compact || large ? '节点正文' : 'Markdown 正文'}
+    {selected && <TextMarks apply={format}/>}
+    {(!titleField || bodyOpen) && <textarea ref={ref}
+      onSelect={e=>{
+        const field=e.currentTarget;
+        const value=field.value.slice(field.selectionStart,field.selectionEnd);
+        setSelected(!!value.trim()&&!value.trim().includes('\n'));
+      }} aria-label={compact || large ? '节点正文' : 'Markdown 正文'}
       autoFocus={!titleField || bodyOpen} rows={compact && !titleField ? 3 : 1}
       placeholder={compact && titleField ? "正文" : "开始书写，输入 / 插入内容…"} value={draft}
       onChange={e => {
@@ -172,6 +192,7 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
       }}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing) return;
+        markKey(e,format);
         if (e.key === 'Escape') { setSlash(-1); edit(''); }
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
@@ -180,6 +201,7 @@ function TextEditor({ b, compact = false, large = false }: { b: NoteBlock; compa
         }
       }}
       onBlur={event => {
+        setSelected(false);
         composing.current = false;
         const live = blockBy(d, b.id);
         if (live && live.text !== draft) setDraft(live.text);

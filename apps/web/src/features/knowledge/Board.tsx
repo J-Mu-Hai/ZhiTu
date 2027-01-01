@@ -75,29 +75,27 @@ function Card({data, selected}: NodeProps<CardNode>) {
     else { select([b.id]); edit(b.id); }
   };
   return <div ref={card} className="kb-card" data-node-color={b.color}
-    title={!writing && !b.window ? '点文字编辑 · 双击留白查看详情 · Ctrl 拖动分支 · 右键拖动连线' : undefined}
+    title={!writing && !b.window ? '单击选中 · 拖动移动 · 双击文字编辑 · 双击留白查看详情 · Ctrl 拖动分支 · 右键拖动连线' : undefined}
     data-snap={data.snap} data-active={selected} data-mode={writing ? '原位编辑' : mode}
-    onClick={e=>{
-      if(writing||data.multi||b.ref||b.window||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.detail>1)return;
+    style={{fontSize:data.logic?titleFont(b):b.font||16}} onDoubleClick={e => {
+      e.stopPropagation();
       const target=e.target as HTMLElement;
-      if(target.closest('a,button,textarea,input,iframe,.react-flow__handle'))return;
+      if(writing||data.multi||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||
+        target.closest('a,button,textarea,input,iframe,.react-flow__handle'))return;
+      if(b.ref||b.window){enter();return;}
       if(b.kind==='formula'&&target.closest('.katex')){edit(b.id);return;}
-      if(b.kind&&b.kind!=='text')return;
+      if(b.kind&&b.kind!=='text'){enter();return;}
       const hit=document.caretRangeFromPoint?.(e.clientX,e.clientY);
       const node=hit?.startContainer;
-      if(!hit||!node||node.nodeType!==Node.TEXT_NODE||!target.closest('.kb-card-content')||!target.contains(node))return;
+      if(!hit||!node||node.nodeType!==Node.TEXT_NODE||!target.closest('.kb-card-content')||!target.contains(node)){enter();return;}
       const line=document.createRange();
       line.selectNodeContents(node);
-      if(!Array.from(line.getClientRects()).some(r=>r.left<=e.clientX&&r.right>=e.clientX&&r.top<=e.clientY&&r.bottom>=e.clientY))return;
+      if(!Array.from(line.getClientRects()).some(r=>r.left<=e.clientX&&r.right>=e.clientX&&r.top<=e.clientY&&r.bottom>=e.clientY)){enter();return;}
       const title=!!node.parentElement?.closest('.kb-card-title')||(mode==='仅标题'&&!!b.title);
       const source=title?b.title!:b.text;
       const start=source.indexOf(node.textContent||'');
       pending.current={title,offset:start<0?source.length:start+hit.startOffset};
       edit(b.id);
-    }}
-    style={{fontSize:data.logic?titleFont(b):b.font||16}} onDoubleClick={e => {
-      e.stopPropagation();
-      if (!writing && !(e.target as HTMLElement).closest('textarea,input,button,a')) enter();
     }}>
     {selected && mode!=='仅标题' && <Resize block={b} preview={data.preview}/>}
     <Handle type="target" position={Position.Left}/>
@@ -459,6 +457,7 @@ function Surface({page, windowBlock}: Props) {
       const node=(e.target as HTMLElement).closest<HTMLElement>('.react-flow__node');
       movingBranch.current=e.button===0&&(e.ctrlKey||e.metaKey)?node?.dataset.id||'':'';
       if(e.button===0&&(e.target as HTMLElement).classList.contains('react-flow__pane'))remember();
+      if(node){clearTimeout(addTimer.current);setAdd(null);}
       down(e);
     }}
     onContextMenuCapture={e => {

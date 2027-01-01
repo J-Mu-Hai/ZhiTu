@@ -130,3 +130,24 @@ test('every node kind shares the same card skeleton and metrics', async ({ page 
   await expect(text.locator('.web-canvas-node-more')).toHaveCSS('opacity', '1');
   await page.screenshot({ path: testInfo.outputPath('canvas-cards.png') });
 });
+
+test('ZT077 growth note emphasis and dragging from the body',async({page})=>{
+  await openBoard(page);
+  await createAtBoard(page,'text','信道');
+  const editor=page.getByLabel('文本内容',{exact:true});
+  await editor.fill('信道容量');
+  await editor.press('Control+a');
+  await editor.press('Control+b');
+  await page.getByRole('button',{name:'文字蓝色'}).click();
+  await page.getByRole('button',{name:'保存文本'}).click();
+  const body=page.locator('.web-canvas-node .zt-ink-blue strong');
+  await expect(body).toHaveText('信道容量');
+  await page.getByRole('button',{name:'关闭节点详情'}).click();
+  const pos=(await body.boundingBox())!;
+  await page.mouse.move(pos.x+5,pos.y+5);
+  await page.mouse.down();
+  await page.mouse.move(pos.x+65,pos.y+5,{steps:6});
+  await page.mouse.up();
+  await expect.poll(async ()=>(await body.boundingBox())!.x).toBeGreaterThan(pos.x+48);
+  await expect(editor).toHaveCount(0);
+});

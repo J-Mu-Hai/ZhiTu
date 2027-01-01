@@ -1,5 +1,6 @@
 'use client';
 
+import { TextMarks, emphasize, markKey, textMarks, type Mark } from '@/components/TextMarks';
 import { useSurfaceTouch } from './useSurfaceTouch';
 import { requestId } from '@/lib/request-id';
 import { WorkspaceSidebar } from '@/components/shell/WorkspaceSidebar';
@@ -21,7 +22,7 @@ import { WebPlans } from './WebPlans';
 import MarkdownIt from 'markdown-it';
 
 const etag = (revision: number) => `"${revision}"`;
-const markdown = new MarkdownIt({ html: false, linkify: true });
+const markdown = new MarkdownIt({ html: false, linkify: true }).use(textMarks);
 const initialView = { x: 0, y: 0, zoom: 1 };
 const clampZoom = (zoom: number) => Math.max(.15, Math.min(3, zoom));
 const clampPosition = (value: number) => Math.max(-1_000_000, Math.min(1_000_000, value));
@@ -48,6 +49,33 @@ const NODE_KIND_LABEL: Record<string, string> = {
 const CanvasMarkdown = memo(function CanvasMarkdown({ source }: { source: string }) {
   return <div className="web-canvas-markdown" dangerouslySetInnerHTML={{ __html: markdown.render(source) }}/>;
 });
+function NoteEditor({value,onChange}:{value:string;onChange:(value:string)=>void}){
+  const [selected,setSelected]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  function selection(){
+    const sel=window.getSelection();
+    if(!sel?.rangeCount||sel.isCollapsed||!root.current?.contains(sel.getRangeAt(0).commonAncestorContainer))return '';
+    return sel.toString();
+  }
+  function apply(mark:Mark){
+    const text=selection();
+    const next=emphasize(text,mark);
+    if(text===next)return;
+    document.execCommand('insertText',false,next);
+    const sel=window.getSelection();
+    const node=sel?.focusNode;
+    if(sel&&node?.nodeType===Node.TEXT_NODE&&sel.focusOffset>=next.length)
+      sel.setBaseAndExtent(node,sel.focusOffset-next.length,node,sel.focusOffset);
+  }
+  return <div ref={root} onSelect={()=>{
+    const text=selection().trim();
+    setSelected(!!text&&!text.includes('\n'));
+  }} onKeyDown={e=>markKey(e,apply)} onBlur={()=>setSelected(false)}>
+    {selected && <TextMarks apply={apply}/>}
+    <DiaryBodyEditor ref={null} label="文本内容" value={value} disabled={false} onChange={onChange}/>
+  </div>;
+}
+
 function SubspaceThumbnail({ nodes }: { nodes: CanvasNodeOption[] }) {
   const preview = nodes.slice(0, 40);
   if (!preview.length) return null;
@@ -522,7 +550,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
 
   function beginDrag(event: ReactPointerEvent<HTMLDivElement>, node: TextNodeEntry) {
     if (pendingLayout || busy || event.button !== 0
-      || quickSource || (event.target as Element).closest('a, button, input, textarea, select, summary, .web-canvas-markdown, .web-canvas-resize')) return;
+      || quickSource || (event.target as Element).closest('a, button, input, textarea, select, summary, .web-canvas-resize')) return;
     viewportRef.current?.focus({ preventScroll: true });
     if (event.shiftKey || event.ctrlKey || event.metaKey) return;
     const before = (selectedForGroup.has(node.id)
@@ -1955,8 +1983,7 @@ export function WebCanvas({ canvasId, focusNodeId, baseId = canvasId, depth = 0 
             ? <form onSubmit={save}>
               {!readingNode && <label>标题（选填）<input value={titleDraft} maxLength={120} placeholder="无标题"
                 onChange={(event) => { setTitleDraft(event.target.value); setBodySaved(false); setError(''); }}/></label>}
-              {readingNode ? <CanvasMarkdown source={text}/> : <DiaryBodyEditor
-                key={selected.id} ref={null} label="文本内容" value={text} disabled={false}
+              {readingNode ? <CanvasMarkdown source={text}/> : <NoteEditor key={selected.id} value={text}
                 onChange={(value) => { setText(value); setBodySaved(false); setError(''); }}/>}
               {<small className="web-canvas-saved web-canvas-save-status" role="status">
                 {bodySaved && !dirty ? '文本节点已保存' : ''}

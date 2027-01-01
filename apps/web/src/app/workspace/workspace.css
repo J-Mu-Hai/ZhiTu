@@ -1190,3 +1190,4 @@
 @media (prefers-reduced-motion: no-preference) {
   .web-workspace-sidebar a, .web-plan-heading button { transition: background-color .16s, color .16s; }
 }
+.web-canvas-node .web-canvas-node-body .web-canvas-markdown { cursor:grab; user-select:none; }

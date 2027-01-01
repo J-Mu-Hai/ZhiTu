@@ -241,17 +241,20 @@ test('one original, two chapter references and an ordinary link', async ({page})
   await page.locator('.kb-readable').click();
   await page.getByLabel('Markdown 正文').fill('## 傅里叶变换定义\n频域描述');
   await page.getByLabel('页面标题').click();
+  await button(page,'自由画布').click();
+  await page.locator('.kb-card').first().click();
   await button(page,'节点设置').click();
   await button(page,'建立关系').click();
   await page.getByLabel('关系目标').selectOption({index:1});
   await button(page,'保存关系').click();
+  await button(page,'文档').click();
   for (const title of ['图像处理','通信原理']) {
     await button(page,title).click();
     await expect(page.locator('.kb-entry')).toHaveText('傅里叶变换定义');
   }
   await expect(page.locator('.kb-tab')).toHaveCount(3);
   await page.locator('.kb-entry').click();
-  await button(page,'删除所选').click();
+  await button(page,'删除此节点').first().click();
   await expect(page.getByRole('dialog')).toContainText('2 个引用和 1 条连线');
   await button(page,'确认删除').click();
   await button(page,'通信原理').click();
@@ -521,7 +524,8 @@ test('held rectangle, menu dismissal, panning and right drag work together',asyn
   await move(10,y-16);
   await mouse.down();
   await expect(board.locator('.kb-drag rect')).toBeVisible();
-  await move(rect.width-10,y+195);
+  const secondBox=(await cards.nth(1).boundingBox())!;
+  await move(rect.width-10,Math.max(firstBox.y,secondBox.y)-rect.y+95);
   await mouse.up();
   await expect(board.locator('.kb-card[data-active=true]')).toHaveCount(2);
   await button(page,"仅标题").click();
@@ -538,9 +542,10 @@ test('held rectangle, menu dismissal, panning and right drag work together',asyn
   await expect.poll(()=>left(0)).toBeGreaterThan(x+44);
   await expect(menu).toHaveCount(0);
   async function wire() {
-    await mouse.move(await left(0)+50,firstBox.y+80);
+    await mouse.move(await left(0)+50,(await cards.first().boundingBox())!.y+80);
     await mouse.down({button:'right'});
-    await mouse.move(await left(1)-6,firstBox.y+80,{steps:6});
+    const target=(await cards.nth(1).boundingBox())!;
+    await mouse.move(target.x-6,target.y+80,{steps:6});
     await expect(cards.nth(1)).toHaveAttribute('data-snap','true');
     await expect(board.locator('.kb-drag path')).toHaveCount(1);
     await mouse.up({button:'right'});
@@ -1461,7 +1466,7 @@ test('uneven channel branches stay together despite dashed cross-links',async ()
   expect(d).toEqual(snapshot);
 });
 
-test('ZT069 direct text click, live detail and heading removal',async({page})=>{
+test('ZT077 select then double-click text, live detail and heading removal',async({page})=>{
   await enter(page);
   await button(page,'写正文').click();
   await page.getByLabel('Markdown 正文').fill('## 大标题\n正文\n### 小标题\n解释');
@@ -1471,6 +1476,8 @@ test('ZT069 direct text click, live detail and heading removal',async({page})=>{
   await button(page,'自由画布').click();
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
   await page.locator('.kb-card .kb-markdown h3').click({position:{x:8,y:10}});
+  await expect(page.getByLabel('节点正文')).toHaveCount(0);
+  await page.locator('.kb-card .kb-markdown h3').dblclick({position:{x:8,y:10}});
   await expect(page.getByLabel('节点正文')).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -1771,5 +1778,61 @@ test.describe('ZT075 touch tabs',()=>{
     await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await expect(tabs).toHaveText(['乙','甲']);
     await expect(title).toHaveValue('乙');
+  });
+});
+
+test('ZT077 mixed emphasis survives canvas drag, editing and reload', async ({page})=>{
+  await enter(page);
+  await button(page,'写正文').click();
+  const field=page.getByLabel('Markdown 正文');
+  await field.fill('信道容量');
+  await field.press('Control+a');
+  await button(page,'加粗').click();
+  await button(page,'文字红色').click();
+  await expect(field.locator('.zt-ink-red strong')).toHaveText('信道容量');
+  await button(page,'自由画布').click();
+  const card=page.locator('.kb-card').first();
+  const ink=card.locator('.zt-ink-red');
+  await ink.click();
+  await expect(card).toHaveAttribute('data-active','true');
+  const pos=(await ink.boundingBox())!;
+  await page.mouse.move(pos.x+5,pos.y+5);
+  await page.mouse.down();
+  await page.mouse.move(pos.x+65,pos.y+5,{steps:6});
+  await page.mouse.up();
+  await expect.poll(async ()=>(await ink.boundingBox())!.x).toBeGreaterThan(pos.x+48);
+  await expect(page.getByLabel('节点正文')).toHaveCount(0);
+  await ink.click({button:'right'});
+  await page.getByRole('group',{name:'颜色',exact:true}).getByLabel('蓝色').click();
+  await page.keyboard.press('Escape');
+  await ink.dblclick();
+  const body=page.getByLabel('节点正文');
+  await body.press('Control+a');
+  await button(page,'高亮').click();
+  await body.press('Escape');
+  await expect(card.locator('.zt-ink-highlight strong')).toHaveText('信道容量');
+  await expect(button(page,'保存知识库')).toHaveAttribute('title','已保存');
+  await page.reload();
+  await expect(card.locator('.zt-ink-highlight strong')).toHaveText('信道容量');
+  await expect(card).toHaveAttribute('data-node-color','蓝');
+});
+
+test.describe('ZT077 touch selection',()=>{
+  test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  test('apply and remove inline marks without disturbing nearby math',async({page})=>{
+    await enter(page);
+    await button(page,'写正文').tap();
+    const field=page.getByLabel('Markdown 正文');
+    await field.fill('容量上限 $C$');
+    await field.evaluate(el=>{
+      const text=el.firstChild!;
+      window.getSelection()!.setBaseAndExtent(text,0,text,4);
+    });
+    await button(page,'删除线').tap();
+    await expect(field.locator('s')).toHaveText('容量上限');
+    await button(page,'清除强调').tap();
+    await expect(field.locator('s')).toHaveCount(0);
+    await expect(field.locator('.katex')).toHaveCount(1);
+    await expect(field).toContainText('容量上限');
   });
 });

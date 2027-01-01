@@ -1,6 +1,7 @@
+import { TextMarks, emphasize, markKey, type Mark } from '@/components/TextMarks';
 import {addHeading,paragraphStyle,sectionIds} from './outline';
 import {setText} from './editing';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { NoteBlock } from '@/lib/v1-types';
 import { append, blockBy, collect, heading, uid } from './model';
 import { chunks, splitHeadings } from './markdown';
@@ -10,7 +11,7 @@ import { useDesk } from './desk';
 
 // Keep Markdown as the source of truth. The browser owns the caret and IME;
 // rendered objects retain their exact source, never KaTeX's duplicated DOM text.
-const objects = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\\\$|\$\$[\s\S]+?\$\$|\$(?!\$)(?:\\.|[^$\n\\])+\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\\begin\{(equation\*?|align\*?|alignat\*?|gather\*?|multline\*?|eqnarray\*?|flalign\*?)\}[\s\S]*?\\end\{\1\}|!?\[[^\]\n]*\]\([^\n)]+\)|\*\*[^\n]+?\*\*|__[^\n]+?__/g;
+const objects = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\\\$|\$\$[\s\S]+?\$\$|\$(?!\$)(?:\\.|[^$\n\\])+\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\\begin\{(equation\*?|align\*?|alignat\*?|gather\*?|multline\*?|eqnarray\*?|flalign\*?)\}[\s\S]*?\\end\{\1\}|!?\[[^\]\n]*\]\([^\n)]+\)|\*\*[^\n]+?\*\*|__[^\n]+?__|~~[^\n]+?~~/g;
 
 function draw(root: HTMLElement, text: string) {
   // Reuse unchanged formula elements across focus changes.
@@ -225,19 +226,48 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
     if (action === '关联已有知识') link(id);
     if (action === '设为知识节点') select([id]);
   }
-  function selection() {
-    setRange(undefined);
-    const sel = window.getSelection();
-    const root = ref.current!;
-    if (!sel?.rangeCount || sel.isCollapsed || b.source || (b.spatial?b.place:b.page) !== p.id) return;
-    const selected = sel.getRangeAt(0);
-    if (!root.contains(selected.commonAncestorContainer)) return;
-    const before = document.createRange();
-    before.selectNodeContents(root);
-    before.setEnd(selected.startContainer, selected.startOffset);
-    const start = (root.dataset.prefix || '').length + source(before.cloneContents()).length;
-    const text = source(selected.cloneContents());
-    if (text.trim() && b.text.slice(start,start + text.length) === text) setRange([start,start+text.length]);
+  // React's synthetic select event skips contenteditable="plaintext-only".
+  useEffect(()=>{
+    if(!active)return;
+    function selection() {
+      setRange(undefined);
+      const sel = window.getSelection();
+      const root = ref.current!;
+      if (!sel?.rangeCount || sel.isCollapsed) return;
+      const selected = sel.getRangeAt(0);
+      if (!root.contains(selected.commonAncestorContainer)) return;
+      const before = document.createRange();
+      before.selectNodeContents(root);
+      before.setEnd(selected.startContainer, selected.startOffset);
+      const start = (root.dataset.prefix || '').length + source(before.cloneContents()).length;
+      const text = source(selected.cloneContents());
+      if (text.trim() && b.text.slice(start,start + text.length) === text) setRange([start,start+text.length]);
+    }
+    document.addEventListener('selectionchange',selection);
+    return ()=>document.removeEventListener('selectionchange',selection);
+  },[active,b.text]);
+  function format(mark:Mark){
+    const root=ref.current;
+    if(!root||!range||composing.current)return;
+    const [start,end]=range;
+    const value=read();
+    if(value!==b.text)return;
+    const text=value.slice(start,end);
+    const replacement=emphasize(text,mark);
+    if(replacement===text)return;
+    const next=value.slice(0,start)+replacement+value.slice(end);
+    write(next);
+    draw(root,next);
+    // Keep the same source span selected so color and bold can be combined.
+    const offset=start-(root.dataset.prefix||'').length;
+    restoreCaret(root,offset);
+    const sel=window.getSelection();
+    if(sel?.anchorNode){
+      const anchor=sel.anchorNode,at=sel.anchorOffset;
+      restoreCaret(root,offset+replacement.length);
+      if(sel.anchorNode)sel.setBaseAndExtent(anchor,at,sel.anchorNode,sel.anchorOffset);
+    }
+    setRange([start,start+replacement.length]);
   }
   function choose(key:string) {
     setSlash(false);
@@ -255,7 +285,7 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
     <div ref={ref} role="textbox" aria-multiline="true" aria-label={large?'节点正文':active?'Markdown 正文':'正文'}
       className="kb-markdown kb-paper-text" data-level={heading(b.text)||(b.heading?level:undefined)}
       contentEditable="plaintext-only" suppressContentEditableWarning
-      onFocus={()=>edit(b.id)} onInput={input} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;input();}} onSelect={selection}
+      onFocus={()=>edit(b.id)} onInput={input} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;input();}}
       onPaste={e=>{
         const file=e.clipboardData.files[0];
         if(file) {e.preventDefault(); upload(file,b.id);}
@@ -282,6 +312,7 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
       }}
       onKeyDown={e=>{
         if(e.nativeEvent.isComposing) return;
+        markKey(e,format);
         if(!large){
           const root=e.currentTarget,offset=caretOffset(root);
           const depth=heading(b.text);
@@ -337,8 +368,9 @@ export function PaperText({ b, level, large=false }: { b: NoteBlock; level: numb
         }
         if(active) edit('');
       }}/>
-    {!large&&range && <div className="kb-wrap kb-paper-selection" onMouseDown={e=>e.preventDefault()}>
-      {['设为知识节点','关联已有知识','提为子页'].map(action =>
+    {range && <div className="kb-wrap kb-paper-selection" onMouseDown={e=>e.preventDefault()}>
+      {!b.text.slice(...range).trim().includes('\n') && <TextMarks apply={format}/>}
+      {!large&&!b.source&&(b.spatial?b.place:b.page)===p.id&&['设为知识节点','关联已有知识','提为子页'].map(action =>
         <button key={action} onClick={()=>{ setRange(undefined); extract(action); }}>{action}</button>)}
     </div>}
     {slash && <div className="kb-slash" role="menu" onMouseDown={e=>e.preventDefault()}>

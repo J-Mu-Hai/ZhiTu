@@ -406,3 +406,18 @@
     & .kb-grip { display:inline-flex; align-items:center; justify-content:center; width:28px; height:100%; margin-left:-10px; vertical-align:middle; touch-action:none; color:var(--muted); }
   }
 }
+
+/* Extend the grab area beyond the painted edge without shifting connection geometry. */
+.kb-board .kb-card:not([data-mode=原位编辑])::before {
+  content:""; position:absolute; inset:-5px; border-radius:12px; z-index:-1;
+}
+.web-workspace .kb .kb-card-content,
+.web-workspace .kb .kb-card-content :is(.kb-markdown,.kb-card-title) { cursor:grab; user-select:none; }
+.web-workspace .kb .kb-card-content:active { cursor:grabbing; }
+.web-workspace .kb .kb-card-content a { cursor:pointer; }
+.web-workspace .kb-card .kb-editor .zt-marks {
+  position:absolute; top:calc(100% + 5px); left:0; z-index:2; width:max-content;
+  max-width:none; box-shadow:var(--lift);
+}
+.web-workspace .kb-card .kb-editor .zt-marks button { width:26px; }
+.kb .kb-paper-selection {max-width:min(94%,calc(100vw - 40px));}

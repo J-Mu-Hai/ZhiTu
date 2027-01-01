@@ -1,0 +1,17 @@
+.zt-ink-red { color:#bd263c; }
+.zt-ink-orange { color:#a74a05; }
+.zt-ink-green { color:#087452; }
+.zt-ink-blue { color:#155ac3; }
+.zt-ink-purple { color:#7534bb; }
+.zt-ink-highlight { background:#ffed90; color:#3c3409; border-radius:3px; }
+.web-workspace .zt-marks {
+  display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:3px;
+  background:white; border:1px solid #e7e1f5; border-radius:9px; width:fit-content; max-width:100%;
+}
+.web-workspace .zt-marks button {
+  display:grid; place-items:center; flex:none; width:28px; min-width:0; height:29px; min-height:0;
+  border:0; border-radius:6px; padding:0; background:transparent; color:#574b71;
+}
+.web-workspace .zt-marks button:hover { background:#eeeafe; }
+.zt-marks svg { width:16px; height:16px; }
+.zt-marks i { width:14px; height:14px; border-radius:50%; background:currentColor; }

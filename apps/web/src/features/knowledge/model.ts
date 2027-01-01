@@ -23,7 +23,7 @@ export function label(d: Library, item: NoteBlock) {
     : '公式';
   if (b.kind === 'demo') return b.text.trim() || '交互演示';
   if (b.title?.trim()) return b.title.trim();
-  return b.text.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!?\[(.*?)\]\(.*?\)/g, '$1').slice(0, 60) || '未命名节点';
+  return b.text.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/!?\[(.*?)\]\(.*?\)/g, '$1').replace(/(\*\*|~~)(.+?)\1/g, '$2').slice(0, 60) || '未命名节点';
 }
 
 export function addPage(d: Library, section: string, name = '', parent = '') {
